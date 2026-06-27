@@ -7,6 +7,7 @@ import type { DiffHunk, DiffLine } from '@/features/diff/UnifiedDiffView';
 import { UnifiedDiffView } from '@/features/diff/UnifiedDiffView';
 
 export type RevisionHistoryProps = {
+  lang: string;
   slug: string;
   revisionID?: string;
   currentMarkdown?: string;
@@ -20,6 +21,7 @@ const dateFormatter = new Intl.DateTimeFormat('ru', {
 });
 
 export function RevisionHistory({
+  lang,
   slug,
   revisionID,
   currentMarkdown,
@@ -41,7 +43,7 @@ export function RevisionHistory({
     setListError(null);
 
     wikiApiClient
-      .listRevisions(slug)
+      .listRevisions(lang, slug)
       .then((result: RevisionListResponse) => {
         if (cancelled) return;
         setRevisions(result.revisions);
@@ -57,7 +59,7 @@ export function RevisionHistory({
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [lang, slug]);
 
   useEffect(() => {
     if (!revisionID) {

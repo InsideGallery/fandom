@@ -1,0 +1,309 @@
+{
+  "id": "202604060002",
+  "description": "codify temporal ttl policy and cleanup_at backfill for provisioning and async event logs",
+  "operations": [
+    {
+      "type": "update_many",
+      "collection": "provisioning_sessions",
+      "filter": {
+        "status": "finalized"
+      },
+      "update": [
+        {
+          "$set": {
+            "cleanup_at": {
+              "$dateAdd": {
+                "startDate": {
+                  "$ifNull": [
+                    "$finalized_at",
+                    {
+                      "$ifNull": [
+                        "$updated_at",
+                        {
+                          "$ifNull": [
+                            "$created_at",
+                            "$$NOW"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "unit": "day",
+                "amount": 90
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "update_many",
+      "collection": "provisioning_sessions",
+      "filter": {
+        "status": {
+          "$in": [
+            "canceled",
+            "expired",
+            "failed_recoverable",
+            "failed_terminal"
+          ]
+        }
+      },
+      "update": [
+        {
+          "$set": {
+            "cleanup_at": {
+              "$dateAdd": {
+                "startDate": {
+                  "$ifNull": [
+                    "$canceled_at",
+                    {
+                      "$ifNull": [
+                        "$expired_at",
+                        {
+                          "$ifNull": [
+                            "$failed_at",
+                            {
+                              "$ifNull": [
+                                "$updated_at",
+                                {
+                                  "$ifNull": [
+                                    "$created_at",
+                                    "$$NOW"
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "unit": "day",
+                "amount": 14
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "update_many",
+      "collection": "provisioning_sessions",
+      "filter": {
+        "status": {
+          "$in": [
+            "created",
+            "reserved",
+            "write_started",
+            "write_reported",
+            "chip_verified"
+          ]
+        }
+      },
+      "update": {
+        "$unset": {
+          "cleanup_at": ""
+        }
+      }
+    },
+    {
+      "type": "update_many",
+      "collection": "async_event_logs",
+      "filter": {
+        "status": "sent"
+      },
+      "update": [
+        {
+          "$set": {
+            "cleanup_at": {
+              "$dateAdd": {
+                "startDate": {
+                  "$ifNull": [
+                    "$processed_at",
+                    {
+                      "$ifNull": [
+                        "$updated_at",
+                        {
+                          "$ifNull": [
+                            "$created_at",
+                            "$$NOW"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "unit": "day",
+                "amount": 30
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "update_many",
+      "collection": "async_event_logs",
+      "filter": {
+        "status": "failed_terminal"
+      },
+      "update": [
+        {
+          "$set": {
+            "cleanup_at": {
+              "$dateAdd": {
+                "startDate": {
+                  "$ifNull": [
+                    "$processed_at",
+                    {
+                      "$ifNull": [
+                        "$updated_at",
+                        {
+                          "$ifNull": [
+                            "$created_at",
+                            "$$NOW"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "unit": "day",
+                "amount": 90
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "update_many",
+      "collection": "async_event_logs",
+      "filter": {
+        "status": {
+          "$in": [
+            "queued",
+            "processing",
+            "failed_retryable"
+          ]
+        }
+      },
+      "update": {
+        "$unset": {
+          "cleanup_at": ""
+        }
+      }
+    },
+    {
+      "type": "create_index",
+      "collection": "challenge_sessions",
+      "name": "expires_at_1",
+      "keys": [
+        {
+          "field": "expires_at",
+          "order": 1
+        }
+      ],
+      "expire_after_seconds": 0
+    },
+    {
+      "type": "create_index",
+      "collection": "mfa_challenges",
+      "name": "expires_at_1",
+      "keys": [
+        {
+          "field": "expires_at",
+          "order": 1
+        }
+      ],
+      "expire_after_seconds": 0
+    },
+    {
+      "type": "create_index",
+      "collection": "email_rate_limit",
+      "name": "expires_at_1",
+      "keys": [
+        {
+          "field": "expires_at",
+          "order": 1
+        }
+      ],
+      "expire_after_seconds": 0
+    },
+    {
+      "type": "create_index",
+      "collection": "passkey_lockout",
+      "name": "expires_at_1",
+      "keys": [
+        {
+          "field": "expires_at",
+          "order": 1
+        }
+      ],
+      "expire_after_seconds": 0
+    },
+    {
+      "type": "create_index",
+      "collection": "email_verifications",
+      "name": "expires_at_1",
+      "keys": [
+        {
+          "field": "expires_at",
+          "order": 1
+        }
+      ],
+      "expire_after_seconds": 0
+    },
+    {
+      "type": "create_index",
+      "collection": "password_resets",
+      "name": "expires_at_1",
+      "keys": [
+        {
+          "field": "expires_at",
+          "order": 1
+        }
+      ],
+      "expire_after_seconds": 0
+    },
+    {
+      "type": "create_index",
+      "collection": "stripe_events",
+      "name": "expires_at_1",
+      "keys": [
+        {
+          "field": "expires_at",
+          "order": 1
+        }
+      ],
+      "expire_after_seconds": 0
+    },
+    {
+      "type": "create_index",
+      "collection": "provisioning_sessions",
+      "name": "cleanup_at_1",
+      "keys": [
+        {
+          "field": "cleanup_at",
+          "order": 1
+        }
+      ],
+      "expire_after_seconds": 0
+    },
+    {
+      "type": "create_index",
+      "collection": "async_event_logs",
+      "name": "cleanup_at_1",
+      "keys": [
+        {
+          "field": "cleanup_at",
+          "order": 1
+        }
+      ],
+      "expire_after_seconds": 0
+    }
+  ]
+}

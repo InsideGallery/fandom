@@ -1,0 +1,207 @@
+replicaCount: 1
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: ghcr.io/insidegallery/fandom-wiki
+  # Empty defaults to Chart.appVersion. Override with an immutable version or image digest for production.
+  tag: ""
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+ports:
+  http: 8080
+  monitor: 8011
+
+app:
+  # Required. Set the real public host for APP_HOST, ingress, TLS, and derived media URLs.
+  host: ""
+  scheme: https
+  shutdownTimeout: 10s
+  siteTitle: Ackordion Wiki
+  extraEnv: {}
+
+secret:
+  # Runtime credentials must come from an external or sealed Kubernetes Secret.
+  # Required keys by default: WIKI_JWT_SECRET, MONGO_USER, MONGO_PASS, S3_ACCESS_KEY, S3_SECRET_KEY.
+  create: false
+  # Required. Name of the external/sealed Secret containing the keys below.
+  name: ""
+  keys:
+    WIKI_JWT_SECRET: WIKI_JWT_SECRET
+    MONGO_USER: MONGO_USER
+    MONGO_PASS: MONGO_PASS
+    S3_ACCESS_KEY: S3_ACCESS_KEY
+    S3_SECRET_KEY: S3_SECRET_KEY
+  # Only used when secret.create=true for non-production smoke installs; no defaults are shipped.
+  data: {}
+  extraData: {}
+
+mongodb:
+  enabled: false
+  mode: external
+  hosts:
+    - mongo:27017
+  subchart:
+    serviceName: ""
+    port: 27017
+  database: fandom
+  scheme: mongodb
+  args: ""
+  modePreference: secondarypreferred
+  retryWrites: "false"
+  authSource: admin
+  authMechanism: SCRAM-SHA-256
+
+minio:
+  enabled: false
+  mode: external
+  endpoint: minio:9000
+  subchart:
+    serviceName: ""
+    port: 9000
+  region: us-east-1
+  bucket: wiki-media
+  useSSL: "false"
+  # Empty derives from app.scheme://app.host/wiki-media.
+  publicBaseURL: ""
+
+backup:
+  enabled: false
+  schedule: "17 3 * * *"
+  suspend: false
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  activeDeadlineSeconds: 7200
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  serviceAccount:
+    create: true
+    name: ""
+    annotations: {}
+  mongodb:
+    image:
+      repository: docker.io/mongodb/mongodb-community-server
+      tag: 7.0-ubuntu2204
+      pullPolicy: IfNotPresent
+    extraArgs: []
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+  objectStorage:
+    cliImage:
+      repository: public.ecr.aws/aws-cli/aws-cli
+      tag: "2"
+      pullPolicy: IfNotPresent
+    endpoint: ""
+    region: ""
+    bucket: wiki-backups
+    prefix: ackordion-wiki/mongodb
+    pathStyle: true
+    lifecycle:
+      enabled: true
+      retentionDays: 30
+      abortIncompleteMultipartUploadDays: 7
+    resources:
+      requests:
+        cpu: 25m
+        memory: 64Mi
+      limits:
+        cpu: 250m
+        memory: 256Mi
+  bucketSetup:
+    enabled: true
+    backoffLimit: 3
+    ttlSecondsAfterFinished: 300
+    resources:
+      requests:
+        cpu: 25m
+        memory: 64Mi
+      limits:
+        cpu: 250m
+        memory: 256Mi
+  mediaBucket:
+    versioning:
+      enabled: true
+    lifecycle:
+      enabled: true
+      noncurrentVersionExpirationDays: 180
+      expireDeleteMarkers: true
+      abortIncompleteMultipartUploadDays: 7
+
+service:
+  type: ClusterIP
+  port: 80
+  annotations: {}
+  monitor:
+    enabled: false
+    port: 8011
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    kubernetes.io/tls-acme: "true"
+  # Empty derives from app.host.
+  host: ""
+  paths:
+    - path: /
+      pathType: Prefix
+  tls:
+    enabled: true
+    secretName: ""
+
+probes:
+  startup:
+    path: /startupz
+    failureThreshold: 30
+    periodSeconds: 2
+    timeoutSeconds: 1
+  liveness:
+    path: /livez
+    periodSeconds: 10
+    timeoutSeconds: 1
+  readiness:
+    path: /readyz
+    periodSeconds: 5
+    timeoutSeconds: 1
+
+migrations:
+  enabled: true
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 300
+  args:
+    - --apply
+    - --path
+    - migrations/mongodb
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 250m
+    memory: 256Mi
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 70
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+labels: {}

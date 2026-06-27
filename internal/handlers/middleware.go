@@ -30,14 +30,12 @@ func (h *Handler) useGlobalMiddleware() {
 	)
 }
 
-func newWikiRouteGroups(api fiber.Router, jwtSecret, jwtIssuer, jwtAudience string) wikiRouteGroups {
-	wiki := api.Group("/wiki")
-
+func newWikiRouteGroups(base fiber.Router, jwtSecret, jwtIssuer, jwtAudience string) wikiRouteGroups {
 	return wikiRouteGroups{
-		Public:     wiki,
-		Proposals:  wiki.Group("/proposals", append([]any{noStore}, newWikiScopeChain(jwtSecret, jwtIssuer, jwtAudience)...)...),
-		Moderation: wiki.Group("/moderation", append([]any{noStore}, newWikiWriteScopeChain(jwtSecret, jwtIssuer, jwtAudience)...)...),
-		Admin:      wiki.Group("/admin", append([]any{noStore}, newWikiWriteScopeChain(jwtSecret, jwtIssuer, jwtAudience)...)...),
+		Public:     base,
+		Proposals:  base.Group("/proposals", append([]any{noStore}, newWikiScopeChain(jwtSecret, jwtIssuer, jwtAudience)...)...),
+		Moderation: base.Group("/moderation", append([]any{noStore}, newWikiWriteScopeChain(jwtSecret, jwtIssuer, jwtAudience)...)...),
+		Admin:      base.Group("/admin", append([]any{noStore}, newWikiWriteScopeChain(jwtSecret, jwtIssuer, jwtAudience)...)...),
 	}
 }
 

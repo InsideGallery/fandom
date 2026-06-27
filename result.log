@@ -1,0 +1,142 @@
+podman compose -f compose.yaml build wiki
+[4m>>>> Executing external compose provider "/usr/bin/podman-compose". Please see podman-compose(1) for how to disable this message. <<<<
+
+[0m[1/3] STEP 1/8: FROM docker.io/library/node:22-alpine AS spa
+[1/3] STEP 2/8: WORKDIR /src/fandom/frontend
+--> Using cache f715754386f685dd16c9106e94a14cadfa6e9d6040499c786b74ebdfa1d5abf0
+--> f715754386f6
+[1/3] STEP 3/8: COPY frontend/package.json frontend/package-lock.json ./
+--> Using cache 19e2df33ba3ba2ebcea48fd3edb63259bda94b468384beb15eb94f4aec19b57e
+--> 19e2df33ba3b
+[1/3] STEP 4/8: RUN --mount=type=cache,target=/root/.npm     npm ci --cache /root/.npm --prefer-offline --no-audit --no-fund
+--> Using cache 6e6a4d199ad21681cf71b0c8f54554bfe97a49997966d8f286ef636e8626d561
+--> 6e6a4d199ad2
+[1/3] STEP 5/8: COPY frontend/index.html frontend/tsconfig*.json frontend/vite.config.ts frontend/playwright.config.ts ./
+--> Using cache f643493675972437afcef873eb4e36390252001243e5a3ddf53fcdd3a62b088c
+--> f64349367597
+[1/3] STEP 6/8: COPY frontend/src ./src
+--> 72e2b679c43b
+[1/3] STEP 7/8: COPY Костя/assets ./../Костя/assets
+--> 1080d1253bdc
+[1/3] STEP 8/8: RUN npm run build
+
+> fandom-frontend@0.0.0 build
+> tsc -b && vite build
+
+vite v8.0.16 building client environment for production...
+[2Ktransforming...✓ 32 modules transformed.
+rendering chunks...
+computing gzip size...
+../internal/handlers/dist/index.html                               1.41 kB │ gzip:  0.54 kB
+../internal/handlers/dist/assets/story-cover-DblRhCMG.png      2,427.16 kB
+../internal/handlers/dist/assets/index-BMnkvu9C.css               17.50 kB │ gzip:  4.13 kB
+../internal/handlers/dist/assets/rolldown-runtime-D9-fqq9M.js      0.08 kB │ gzip:  0.08 kB
+../internal/handlers/dist/assets/index-wdKCOESA.js                42.46 kB │ gzip: 11.85 kB │ map: 142.39 kB
+../internal/handlers/dist/assets/vendor-react-DXf8hR2M.js        189.68 kB │ gzip: 59.69 kB │ map: 840.93 kB
+
+✓ built in 243ms
+npm notice
+npm notice New major version of npm available! 10.9.4 -> 11.17.0
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v11.17.0
+npm notice To update run: npm install -g npm@11.17.0
+npm notice
+--> b644214f3660
+[2/3] STEP 1/13: FROM docker.io/library/golang:1.26.3-alpine AS build
+[2/3] STEP 2/13: ARG GOPRIVATE=github.com/InsideGallery,github.com/FrogoAI
+--> Using cache 7598528dc506ac36bbd6541c6f76f56f73250aa467b8a98848ea20ca9e796b9f
+--> 7598528dc506
+[2/3] STEP 3/13: ENV GOPRIVATE=${GOPRIVATE}
+--> Using cache 4c48c57bdc233b300a18ae5a46269017fb05eee0ba2e43c4fa27966384256100
+--> 4c48c57bdc23
+[2/3] STEP 4/13: RUN apk add --no-cache ca-certificates git
+--> Using cache 49dda6f22cc9d2aad255878b67fdc5cd47e98252fd49635ba7b4a42040d4a5cc
+--> 49dda6f22cc9
+[2/3] STEP 5/13: WORKDIR /src/fandom
+--> Using cache a03be89990713edb683ae567bbf48f5c0bfbe25daa6aa9e48c845bff393427f4
+--> a03be8999071
+[2/3] STEP 6/13: COPY go.mod go.sum ./
+--> Using cache f980428454e50ff3a1a945e11fb4f3e1414621616cb41ac239f02c8389856c52
+--> f980428454e5
+[2/3] STEP 7/13: RUN --mount=type=cache,target=/go/pkg/mod go mod download
+--> Using cache ce0420ae8fe4d001afd81159be20cce4ead35385a96d5a57aca75d0d3428d046
+--> ce0420ae8fe4
+[2/3] STEP 8/13: COPY cmd ./cmd
+--> Using cache 69e7838301c2557ddb35022d6e6ba79578574bb6e904677bcfb3353e3d9f464d
+--> 69e7838301c2
+[2/3] STEP 9/13: COPY internal ./internal
+--> 119e74d7d449
+[2/3] STEP 10/13: COPY migrations ./migrations
+--> e6e033863f8f
+[2/3] STEP 11/13: COPY pkg ./pkg
+--> fd6ef0143af8
+[2/3] STEP 12/13: COPY --from=spa /src/fandom/internal/handlers/dist ./internal/handlers/dist
+--> c6d867d06e9e
+[2/3] STEP 13/13: RUN --mount=type=cache,target=/go/pkg/mod     --mount=type=cache,target=/root/.cache/go-build     CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/wiki ./cmd/wiki &&     CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/migrate ./cmd/migrate
+--> 1bd42f729f68
+[3/3] STEP 1/11: FROM docker.io/library/alpine:3.22 AS runtime
+[3/3] STEP 2/11: RUN apk add --no-cache ca-certificates wget &&     addgroup -S fandom &&     adduser -S -G fandom -H -h /app fandom
+--> Using cache 345509663894d837f9bbc64665dd31f965c115bb083cb0002b548fa85b62b63f
+--> 345509663894
+[3/3] STEP 3/11: WORKDIR /app
+--> Using cache c3cca44219447d6b0ce0ed9efb184cd1953e209d5b26ae92173ee83044f54872
+--> c3cca4421944
+[3/3] STEP 4/11: COPY --from=build /out/wiki /usr/local/bin/wiki
+--> 5e00e732825c
+[3/3] STEP 5/11: COPY --from=build /out/migrate /usr/local/bin/migrate
+--> 15a68d5842a6
+[3/3] STEP 6/11: COPY --from=build /src/fandom/migrations ./migrations
+--> 1bbc327b6a95
+[3/3] STEP 7/11: ENV SERVICE=wiki     APP_ADDR=:8080     APP_MONITOR_ADDR=:8011
+--> 64a945c980ee
+[3/3] STEP 8/11: EXPOSE 8080 8011
+--> 9d1de2109c8f
+[3/3] STEP 9/11: USER fandom
+--> b148f5f95673
+[3/3] STEP 10/11: HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3     CMD wget -qO- http://127.0.0.1:8011/healthz >/dev/null || exit 1
+time="2026-06-22T01:26:21+03:00" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> d8b58c076789
+[3/3] STEP 11/11: ENTRYPOINT ["/bin/sh", "-c", "exec /usr/local/bin/${SERVICE:-wiki} \"$@\"", "--"]
+[3/3] COMMIT fandom-wiki:local
+time="2026-06-22T01:26:21+03:00" level=warning msg="HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format"
+--> 72156fc8b02d
+Successfully tagged localhost/fandom-wiki:local
+72156fc8b02de29cdbebbff0fb9a52ba80fd92fdc99369b7328b3933fcc5f705
+podman compose -f compose.yaml up -d mongo minio
+[4m>>>> Executing external compose provider "/usr/bin/podman-compose". Please see podman-compose(1) for how to disable this message. <<<<
+
+[0ma2617bd3a533321ac14e09d9532875ce85ba6ad2befddba2e16cfd9ecaaec346
+f11e597346d9ff4af6fc7878308e48b200d82cb4768c51b78bf043e0b12ef658
+fandom_mongo_1
+fe71a6bfa084c688c0db9b14344e35307d41dfabbae6e3e10e229653906fdb33
+fandom_minio_1
+podman compose -f compose.yaml run --rm minio-init
+[4m>>>> Executing external compose provider "/usr/bin/podman-compose". Please see podman-compose(1) for how to disable this message. <<<<
+
+[0m]11;?\[6n[32;1mmc: [0m[32;1mConfiguration written to `/root/.mc/config.json`. Please update your access credentials.[0;22m
+[32;1mmc: [0m[32;1mSuccessfully created `/root/.mc/share`.
+[0m[32;1mmc: [0m[32;1mInitialized share uploads `/root/.mc/share/uploads.json` file.
+[0m[32;1mmc: [0m[32;1mInitialized share downloads `/root/.mc/share/downloads.json` file.
+[0m[m[32mAdded `local` successfully.[0m[m
+]11;?\[6n[m[32;1mBucket created successfully `local/wiki-media`.[0;22m[m
+]11;?\[6n[m[32;1mAccess permission for `local/wiki-media` is set to `download`[0;22m[m
+podman compose -f compose.yaml run --rm migrate
+[4m>>>> Executing external compose provider "/usr/bin/podman-compose". Please see podman-compose(1) for how to disable this message. <<<<
+
+[0mID            FILE                                                STATUS   DESCRIPTION
+202604060001  202604060001_schema_migrations_applied_at_idx.json  APPLIED  bootstrap schema_migrations applied_at index
+202604060002  202604060002_ttl_policy_and_cleanup_backfill.json   APPLIED  codify temporal ttl policy and cleanup_at backfill for provisioning and async event logs
+202604060003  202604060003_auth_temporal_index_baseline.json      APPLIED  add auth account and temporal token index baseline
+202604060004  202604060004_core_operational_index_baseline.json   APPLIED  add core operational index baseline for cards challenge provisioning and transfers
+202604080001  202604080001_notification_index_baseline.json       APPLIED  add notification delivery and retention index baseline
+202604190001  202604190001_seed_rbac_roles.json                   APPLIED  seed canonical wiki rbac roles with scopes and capabilities
+202604190002  202604190002_seed_superadmin_account.json           APPLIED  seed admin at inside.gallery as wiki superadmin account
+202606200001  202606200001_pages_text_index.json                  APPLIED  add pages text search index
+202606210001  202606210001_seed_ackordion_articles.json           PENDING  seed initial Ackordion wiki articles and linked stubs
+2026/06/21 22:26:38 INFO mongo migrations applied total=9 applied=1 skipped=8
+podman compose -f compose.yaml up -d wiki
+[4m>>>> Executing external compose provider "/usr/bin/podman-compose". Please see podman-compose(1) for how to disable this message. <<<<
+
+[0m069dda0ee3ca4fe42876d1c22808b7dc6ad55c7261c4da60af8367b5f05e4684
+fandom_wiki_1
+Waiting for http://localhost:8011/healthz ...
+Wiki is ready: http://localhost:8080

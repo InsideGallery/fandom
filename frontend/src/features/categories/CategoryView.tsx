@@ -4,11 +4,12 @@ import type { CategoryPage } from '@/api/client';
 import { wikiApiClient } from '@/api/client';
 
 export type CategoryViewProps = {
+  lang: string;
   name: string;
   onNavigate: (slug: string) => void;
 };
 
-export function CategoryView({ name, onNavigate }: CategoryViewProps) {
+export function CategoryView({ lang, name, onNavigate }: CategoryViewProps) {
   const [data, setData] = useState<CategoryPage | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -21,7 +22,7 @@ export function CategoryView({ name, onNavigate }: CategoryViewProps) {
     setData(null);
 
     wikiApiClient
-      .getCategory(name)
+      .getCategory(lang, name)
       .then((result) => {
         if (!cancelled) {
           setData(result);
@@ -38,7 +39,7 @@ export function CategoryView({ name, onNavigate }: CategoryViewProps) {
     return () => {
       cancelled = true;
     };
-  }, [name]);
+  }, [lang, name]);
 
   function loadMore() {
     if (!data?.next_cursor || isLoadingMore) {
@@ -48,7 +49,7 @@ export function CategoryView({ name, onNavigate }: CategoryViewProps) {
     setIsLoadingMore(true);
 
     wikiApiClient
-      .getCategory(name, { cursor: data.next_cursor })
+      .getCategory(lang, name, { cursor: data.next_cursor })
       .then((result) => {
         setData((prev) => (prev ? { ...result, pages: [...prev.pages, ...result.pages] } : result));
         setIsLoadingMore(false);

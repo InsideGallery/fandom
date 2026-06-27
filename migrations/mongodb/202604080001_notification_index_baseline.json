@@ -1,0 +1,65 @@
+{
+  "id": "202604080001",
+  "description": "add notification delivery and retention index baseline",
+  "operations": [
+    {
+      "type": "create_index",
+      "collection": "notifications",
+      "name": "idx_user_status_created_at",
+      "keys": [
+        {
+          "field": "user_id",
+          "order": 1
+        },
+        {
+          "field": "status",
+          "order": 1
+        },
+        {
+          "field": "created_at",
+          "order": 1
+        }
+      ]
+    },
+    {
+      "type": "create_index",
+      "collection": "notifications",
+      "name": "idx_status_created_at",
+      "keys": [
+        {
+          "field": "status",
+          "order": 1
+        },
+        {
+          "field": "created_at",
+          "order": 1
+        }
+      ]
+    },
+    {
+      "type": "create_index",
+      "collection": "notifications",
+      "name": "idx_dedup_key",
+      "keys": [
+        {
+          "field": "dedup_key",
+          "order": 1
+        }
+      ],
+      "unique": true,
+      "sparse": true
+    },
+    {
+      "type": "create_index",
+      "collection": "notifications",
+      "name": "idx_created_at_ttl_180d",
+      "keys": [
+        {
+          "field": "created_at",
+          "order": 1
+        }
+      ],
+      "expire_after_seconds": 15552000
+    }
+  ]
+}

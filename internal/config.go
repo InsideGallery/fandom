@@ -11,7 +11,12 @@ import (
 	webserver "github.com/InsideGallery/core/server/webserver"
 )
 
-const EnvPrefix = "WIKI"
+const (
+	EnvPrefix = "WIKI"
+
+	ServiceName   = "fandom-wiki"
+	WikiAPIPrefix = "/api/v1/wiki"
+)
 
 type Config struct {
 	SiteTitle              string        `env:"_SITE_TITLE" envDefault:"Ackordion Wiki"`

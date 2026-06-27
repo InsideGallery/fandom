@@ -50,7 +50,7 @@ describe('AppShell', () => {
 
     await waitFor(() => {
       expect(fetch).toHaveBeenCalledWith(
-        expect.stringContaining('/api/v1/wiki/search?'),
+        expect.stringContaining('/api/v1/wiki/ru/search?'),
         expect.any(Object),
       );
     });
@@ -140,17 +140,17 @@ function mockWikiFetch(input: Parameters<typeof fetch>[0]): Promise<Response> {
     return jsonResponse<SiteInfo>({ main_page_slug: 'Аккардион', site_title: 'Test Wiki' });
   }
 
-  if (url === '/api/v1/wiki/categories') {
+  if (url.match(/^\/api\/v1\/wiki\/[a-z]{2}\/categories$/)) {
     return jsonResponse<{ categories: { name: string; count: number }[] }>({
       categories: [{ name: 'Персонажи', count: 3 }],
     });
   }
 
-  if (url.startsWith('/api/v1/wiki/categories/')) {
+  if (url.match(/^\/api\/v1\/wiki\/[a-z]{2}\/categories\//)) {
     return jsonResponse<PageList>({ pages: [] });
   }
 
-  if (url.startsWith('/api/v1/wiki/pages?')) {
+  if (url.match(/^\/api\/v1\/wiki\/[a-z]{2}\/pages\?/)) {
     return jsonResponse<PageList>({
       pages: [
         pageSummary('page-2', 'Виренор', '2026-06-21T11:00:00Z'),
@@ -159,20 +159,22 @@ function mockWikiFetch(input: Parameters<typeof fetch>[0]): Promise<Response> {
     });
   }
 
-  if (url.startsWith('/api/v1/wiki/search?')) {
+  if (url.match(/^\/api\/v1\/wiki\/[a-z]{2}\/search\?/)) {
     return jsonResponse<PageList>({
       pages: [pageSummary('page-2', 'Виренор')],
     });
   }
 
-  if (url.match(/^\/api\/v1\/wiki\/pages\/[^/]+\/graph$/)) {
-    const slug = decodeURIComponent(url.replace('/api/v1/wiki/pages/', '').replace('/graph', ''));
+  if (url.match(/^\/api\/v1\/wiki\/[a-z]{2}\/pages\/[^/]+\/graph$/)) {
+    const slug = decodeURIComponent(
+      url.replace(/^\/api\/v1\/wiki\/[a-z]{2}\/pages\//, '').replace('/graph', ''),
+    );
 
     return jsonResponse<PageGraph>(pageGraph(slug));
   }
 
-  if (url.startsWith('/api/v1/wiki/pages/')) {
-    const slug = decodeURIComponent(url.replace('/api/v1/wiki/pages/', ''));
+  if (url.match(/^\/api\/v1\/wiki\/[a-z]{2}\/pages\//)) {
+    const slug = decodeURIComponent(url.replace(/^\/api\/v1\/wiki\/[a-z]{2}\/pages\//, ''));
 
     return jsonResponse<PageRead>(pageRead(slug));
   }
@@ -217,6 +219,7 @@ function pageSummary(id: string, title: string, updatedAt = '2026-06-20T11:00:00
     id,
     slug: title,
     title,
+    language: 'ru',
     media_urls: [],
     is_stub: false,
     created_at: '2026-06-20T10:00:00Z',
@@ -248,6 +251,7 @@ function pageRead(slug: string): PageRead {
       { level: 3, id: `${slug}-history`, text: 'История' },
       { level: 2, id: `${slug}-people`, text: 'Народы' },
     ],
+    translations: [],
     published_at: '2026-06-20T12:00:00Z',
   };
 }

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "app": {
+      "type": "object",
+      "required": ["host"],
+      "properties": {
+        "host": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "secret": {
+      "type": "object",
+      "required": ["name", "keys"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "keys": {
+          "type": "object",
+          "required": [
+            "WIKI_JWT_SECRET",
+            "MONGO_USER",
+            "MONGO_PASS",
+            "S3_ACCESS_KEY",
+            "S3_SECRET_KEY"
+          ],
+          "properties": {
+            "WIKI_JWT_SECRET": {
+              "type": "string",
+              "minLength": 1
+            },
+            "MONGO_USER": {
+              "type": "string",
+              "minLength": 1
+            },
+            "MONGO_PASS": {
+              "type": "string",
+              "minLength": 1
+            },
+            "S3_ACCESS_KEY": {
+              "type": "string",
+              "minLength": 1
+            },
+            "S3_SECRET_KEY": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    }
+  }
+}

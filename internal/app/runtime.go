@@ -26,10 +26,7 @@ import (
 
 type Config = wiki.Config
 
-const (
-	serviceName          = "fandom-wiki"
-	mongoShutdownTimeout = 5 * time.Second
-)
+const mongoShutdownTimeout = 5 * time.Second
 
 func RunInstance(fiberApp *fiber.App, cfg *Config) error {
 	if fiberApp == nil {
@@ -68,7 +65,7 @@ func RunInstance(fiberApp *fiber.App, cfg *Config) error {
 		return mongoClient.Ping(ctx, nil)
 	})
 
-	startupPolicy, err := mongomigrate.ResolveRuntimeOwnership(ctx, mongoClient, serviceName)
+	startupPolicy, err := mongomigrate.ResolveRuntimeOwnership(ctx, mongoClient, wiki.ServiceName)
 	if err != nil {
 		return err
 	}

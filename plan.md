@@ -427,7 +427,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Duplicated literals drift (the `artworks` vs `wiki-media` bucket bug in ACK-050 is exactly this class), and the inherited inside.gallery seller/NFC/art code is dead weight and an unnecessary authz surface in a wiki — removing it shrinks the attack surface and maintenance load (KISS).
 - References: `internal/app/runtime.go:29`, `cmd/wiki/main.go:15`, `internal/handlers/media.go:23,94`, `cmd/import/main.go:36,38,645,680`, `internal/domain/account/roles.go:18-23`, `internal/handlers/middleware.go:33-41`, `pkg/middlewares/scope_auth.go:79-94`, `pkg/middlewares/rate_limit.go:13-40`, `pkg/storage/models/role.go`, `docs/aic.md` (KISS).
 - Backward compatibility: Yes (behavior-preserving dedupe + removal of unreachable code; verified by grep + tests).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-055 (NEW): Frontend central config module (`frontend/src/config.ts`)
 

@@ -232,7 +232,7 @@ func (h *Handler) InitRoutes() error {
 
 	api := h.app.Group("/api/v1")
 
-	wikiRoutes := newWikiRouteGroups(api, h.jwtSecret, h.jwtIssuer, h.jwtAudience)
+	wikiRoutes := newWikiRouteGroups(h.app.Group(wiki.WikiAPIPrefix), h.jwtSecret, h.jwtIssuer, h.jwtAudience)
 	wikiRoutes.Public.Get("/site", h.GetSiteInfo)
 
 	if h.graphService != nil {

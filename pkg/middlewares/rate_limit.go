@@ -21,18 +21,6 @@ const (
 	// AuthIPWindow is the time window for authentication rate limits.
 	AuthIPWindow = 15 * time.Minute
 
-	// ScanIPMax is the per-IP limit for NFC scan endpoints.
-	ScanIPMax = 30
-
-	// ScanIPWindow is the time window for scan rate limits.
-	ScanIPWindow = 1 * time.Minute
-
-	// ChallengePollingMax is the per-IP limit for challenge status polling (2 req/sec).
-	ChallengePollingMax = 2
-
-	// ChallengePollingWindow is the time window for challenge polling limits.
-	ChallengePollingWindow = 1 * time.Second
-
 	// UserMax is the per-user request limit per window.
 	UserMax = 60
 

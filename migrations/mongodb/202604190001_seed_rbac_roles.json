@@ -1,0 +1,133 @@
+{
+  "id": "202604190001",
+  "description": "seed canonical wiki rbac roles with scopes and capabilities",
+  "operations": [
+    {
+      "type": "create_index",
+      "collection": "roles",
+      "name": "name_1",
+      "keys": [
+        {
+          "field": "name",
+          "order": 1
+        }
+      ],
+      "unique": true
+    },
+    {
+      "type": "update_one",
+      "collection": "roles",
+      "upsert": true,
+      "filter": {
+        "_id": "reader"
+      },
+      "update": {
+        "$set": {
+          "name": "reader",
+          "scopes": [],
+          "capabilities": [],
+          "is_system": true
+        },
+        "$setOnInsert": {
+          "created_at": {
+            "$date": "2026-04-19T00:00:00Z"
+          }
+        }
+      }
+    },
+    {
+      "type": "update_one",
+      "collection": "roles",
+      "upsert": true,
+      "filter": {
+        "_id": "contributor"
+      },
+      "update": {
+        "$set": {
+          "name": "contributor",
+          "scopes": [
+            "write:own:/api/v1/wiki/proposals"
+          ],
+          "capabilities": [],
+          "is_system": true
+        },
+        "$setOnInsert": {
+          "created_at": {
+            "$date": "2026-04-19T00:00:00Z"
+          }
+        }
+      }
+    },
+    {
+      "type": "update_one",
+      "collection": "roles",
+      "upsert": true,
+      "filter": {
+        "_id": "moderator"
+      },
+      "update": {
+        "$set": {
+          "name": "moderator",
+          "scopes": [
+            "write:admin:/api/v1/wiki/moderation",
+            "write:admin:/api/v1/wiki/media",
+            "write:admin:/api/v1/wiki/publish"
+          ],
+          "capabilities": [],
+          "is_system": true
+        },
+        "$setOnInsert": {
+          "created_at": {
+            "$date": "2026-04-19T00:00:00Z"
+          }
+        }
+      }
+    },
+    {
+      "type": "update_one",
+      "collection": "roles",
+      "upsert": true,
+      "filter": {
+        "_id": "admin"
+      },
+      "update": {
+        "$set": {
+          "name": "admin",
+          "scopes": [
+            "write:admin:/api/v1/wiki/admin"
+          ],
+          "capabilities": [],
+          "is_system": true
+        },
+        "$setOnInsert": {
+          "created_at": {
+            "$date": "2026-04-19T00:00:00Z"
+          }
+        }
+      }
+    },
+    {
+      "type": "update_one",
+      "collection": "roles",
+      "upsert": true,
+      "filter": {
+        "_id": "superadmin"
+      },
+      "update": {
+        "$set": {
+          "name": "superadmin",
+          "scopes": [
+            "*"
+          ],
+          "capabilities": [],
+          "is_system": true
+        },
+        "$setOnInsert": {
+          "created_at": {
+            "$date": "2026-04-19T00:00:00Z"
+          }
+        }
+      }
+    }
+  ]
+}

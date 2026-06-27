@@ -221,6 +221,7 @@ function pageRead(overrides: Partial<PageRead> = {}): PageRead {
     id: 'page-1',
     slug: 'Аккардион',
     title: 'Аккардион',
+    language: 'ru',
     current_revision: 'revision-1',
     media_urls: [],
     is_stub: false,
@@ -247,6 +248,7 @@ function pageRead(overrides: Partial<PageRead> = {}): PageRead {
       },
     ],
     headings: [],
+    translations: [],
     published_at: '2026-06-20T12:00:00Z',
     ...overrides,
   };

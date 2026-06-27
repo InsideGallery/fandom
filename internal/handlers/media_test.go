@@ -49,7 +49,7 @@ type mediaDeleteEnvelope struct {
 func newMediaHandlerFixture(t *testing.T) *mediaHandlerFixture {
 	t.Helper()
 
-	app := fiber.New(fiber.Config{BodyLimit: maxMediaSize + (1 << 20)})
+	app := fiber.New(fiber.Config{BodyLimit: domainpage.MaxMediaSize + (1 << 20)})
 	pages := newHandlerPageRepository()
 	revisions := &handlerRevisionRepository{
 		byID:  make(map[string]*domainpage.PageRevision),
@@ -189,7 +189,7 @@ func TestUploadMediaRejectsFilesOverTenMegabytes(t *testing.T) {
 		"",
 		"large.png",
 		"image/png",
-		bytes.Repeat([]byte("x"), maxMediaSize+1),
+		bytes.Repeat([]byte("x"), domainpage.MaxMediaSize+1),
 	)
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusBadRequest, body)

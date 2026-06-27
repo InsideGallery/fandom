@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ackordion-wiki.configName" . }}
+  labels:
+    {{- include "ackordion-wiki.labels" . | nindent 4 }}
+data:
+  APP_ADDR: {{ printf ":%v" .Values.ports.http | quote }}
+  APP_HOST: {{ include "ackordion-wiki.appHost" . | quote }}
+  APP_SCHEME: {{ .Values.app.scheme | quote }}
+  APP_MONITOR_ADDR: {{ printf ":%v" .Values.ports.monitor | quote }}
+  APP_SHUTDOWN_TIMEOUT: {{ .Values.app.shutdownTimeout | quote }}
+  WIKI_SITE_TITLE: {{ .Values.app.siteTitle | quote }}
+  MONGO_HOSTS: {{ include "ackordion-wiki.mongodbHosts" . | quote }}
+  MONGO_SCHEME: {{ .Values.mongodb.scheme | quote }}
+  MONGO_DATABASE: {{ .Values.mongodb.database | quote }}
+  MONGO_ARGS: {{ .Values.mongodb.args | quote }}
+  MONGO_MODE: {{ .Values.mongodb.modePreference | quote }}
+  MONGO_RETRYWRITES: {{ .Values.mongodb.retryWrites | quote }}
+  MONGO_AUTH_SOURCE: {{ .Values.mongodb.authSource | quote }}
+  MONGO_AUTH_MECHANISM: {{ .Values.mongodb.authMechanism | quote }}
+  S3_ENDPOINT: {{ include "ackordion-wiki.minioEndpoint" . | quote }}
+  S3_REGION: {{ .Values.minio.region | quote }}
+  S3_BUCKET: {{ .Values.minio.bucket | quote }}
+  S3_USE_SSL: {{ .Values.minio.useSSL | quote }}
+  S3_PUBLIC_BASE_URL: {{ include "ackordion-wiki.minioPublicBaseURL" . | quote }}
+  {{- range $key, $value := .Values.app.extraEnv }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}

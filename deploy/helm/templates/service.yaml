@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ackordion-wiki.fullname" . }}
+  labels:
+    {{- include "ackordion-wiki.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "ackordion-wiki.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP
+    {{- if .Values.service.monitor.enabled }}
+    - name: monitor
+      port: {{ .Values.service.monitor.port }}
+      targetPort: monitor
+      protocol: TCP
+    {{- end }}

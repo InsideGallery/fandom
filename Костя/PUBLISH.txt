@@ -1,0 +1,18 @@
+Website files created for the Obsidian story vault.
+
+Preview locally:
+  python3 -m http.server 4173
+  open http://127.0.0.1:4173/
+
+After adding or editing markdown notes:
+  node package-site.mjs
+
+Deploy:
+  Upload the public-site folder to any static hosting service.
+
+Clean public files currently included:
+  public-site/index.html
+  public-site/site.css
+  public-site/site.js
+  public-site/website-data.js
+  public-site/assets/story-cover.png

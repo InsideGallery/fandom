@@ -1,0 +1,17 @@
+{
+  "id": "202606270002",
+  "description": "add pages categories multikey index",
+  "operations": [
+    {
+      "type": "create_index",
+      "collection": "pages",
+      "name": "categories_1",
+      "keys": [
+        {
+          "field": "categories",
+          "order": 1
+        }
+      ]
+    }
+  ]
+}

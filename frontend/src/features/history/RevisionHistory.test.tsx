@@ -23,7 +23,7 @@ describe('RevisionHistory', () => {
       ),
     );
 
-    render(<RevisionHistory slug="Аккардион" />);
+    render(<RevisionHistory lang="ru" slug="Аккардион" />);
 
     expect(screen.getByTestId('revision-history')).toBeInTheDocument();
 
@@ -45,7 +45,7 @@ describe('RevisionHistory', () => {
       ),
     );
 
-    render(<RevisionHistory slug="Аккардион" onSelectRevision={onSelectRevision} />);
+    render(<RevisionHistory lang="ru" slug="Аккардион" onSelectRevision={onSelectRevision} />);
 
     const button = await screen.findByRole('button', { name: /Правка/ });
     fireEvent.click(button);
@@ -70,7 +70,7 @@ describe('RevisionHistory', () => {
       }),
     );
 
-    render(<RevisionHistory slug="Аккардион" revisionID="rev-1" />);
+    render(<RevisionHistory lang="ru" slug="Аккардион" revisionID="rev-1" />);
 
     await waitFor(() => {
       expect(screen.getByTestId('old-version-banner')).toBeInTheDocument();
@@ -103,6 +103,7 @@ describe('RevisionHistory', () => {
 
     render(
       <RevisionHistory
+        lang="ru"
         slug="Аккардион"
         revisionID="rev-1"
         currentMarkdown={'Новая строка\nОбщая строка'}
@@ -125,7 +126,7 @@ describe('RevisionHistory', () => {
       vi.fn(() => jsonResponse<RevisionListResponse>({ revisions: [] })),
     );
 
-    render(<RevisionHistory slug="Аккардион" />);
+    render(<RevisionHistory lang="ru" slug="Аккардион" />);
 
     await waitFor(() => {
       expect(screen.getByText('Нет ревизий.')).toBeInTheDocument();
@@ -140,7 +141,7 @@ describe('RevisionHistory', () => {
       vi.fn(() => jsonResponse<RevisionListResponse>({ revisions: [] })),
     );
 
-    render(<RevisionHistory slug="Аккардион" onBack={onBack} />);
+    render(<RevisionHistory lang="ru" slug="Аккардион" onBack={onBack} />);
 
     await waitFor(() => {
       expect(screen.getByText('Нет ревизий.')).toBeInTheDocument();

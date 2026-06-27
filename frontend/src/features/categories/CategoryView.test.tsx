@@ -20,7 +20,7 @@ describe('CategoryView', () => {
       ),
     );
 
-    render(<CategoryView name="Города" onNavigate={vi.fn()} />);
+    render(<CategoryView lang="ru" name="Города" onNavigate={vi.fn()} />);
 
     expect(screen.getByRole('heading', { name: 'Города', level: 1 })).toBeInTheDocument();
 
@@ -39,7 +39,7 @@ describe('CategoryView', () => {
       vi.fn(() => jsonResponse<PageList>({ pages: [pageItem('p1', 'Виренор', 'Виренор')] })),
     );
 
-    render(<CategoryView name="Города" onNavigate={onNavigate} />);
+    render(<CategoryView lang="ru" name="Города" onNavigate={onNavigate} />);
 
     const link = await screen.findByRole('link', { name: /Виренор/ });
     fireEvent.click(link);
@@ -63,7 +63,7 @@ describe('CategoryView', () => {
       }),
     );
 
-    render(<CategoryView name="Города" onNavigate={vi.fn()} />);
+    render(<CategoryView lang="ru" name="Города" onNavigate={vi.fn()} />);
 
     const loadMore = await screen.findByRole('button', { name: 'Ещё' });
     fireEvent.click(loadMore);
@@ -82,7 +82,7 @@ describe('CategoryView', () => {
       vi.fn(() => jsonResponse<PageList>({ pages: [] })),
     );
 
-    render(<CategoryView name="Пусто" onNavigate={vi.fn()} />);
+    render(<CategoryView lang="ru" name="Пусто" onNavigate={vi.fn()} />);
 
     await waitFor(() => {
       expect(screen.getByText('В этой категории пока нет страниц.')).toBeInTheDocument();
@@ -95,6 +95,7 @@ function pageItem(id: string, title: string, slug: string): PageSummary {
     id,
     slug,
     title,
+    language: 'ru',
     media_urls: [],
     is_stub: false,
     created_at: '2026-01-01',

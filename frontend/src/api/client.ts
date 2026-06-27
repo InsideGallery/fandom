@@ -50,10 +50,19 @@ export type Heading = {
   id: string;
 };
 
+export type TranslationLink = {
+  language: string;
+  page_id: string;
+  slug: string;
+  title: string;
+};
+
 export type PageSummary = {
   id: string;
   slug: string;
   title: string;
+  language: string;
+  translation_group?: string;
   current_revision?: string;
   media_urls: string[];
   categories?: string[];
@@ -85,6 +94,7 @@ export type PageRead = PageSummary & {
   infobox: Infobox;
   links: WikiLink[];
   headings: Heading[];
+  translations: TranslationLink[];
   published_at?: string;
   redirected_from?: string;
   redirect_loop?: boolean;
@@ -167,15 +177,15 @@ export class WikiApiError extends Error {
 }
 
 export type WikiApiClient = {
-  listPages(query?: PageQuery): Promise<PageList>;
-  searchPages(query: SearchQuery): Promise<PageList>;
-  getPage(slug: string, opts?: { redirectNo?: boolean }): Promise<PageRead>;
+  listPages(lang: string, query?: PageQuery): Promise<PageList>;
+  searchPages(lang: string, query: SearchQuery): Promise<PageList>;
+  getPage(lang: string, slug: string, opts?: { redirectNo?: boolean }): Promise<PageRead>;
   getWikiGraph(): Promise<WikiGraph>;
-  getPageGraph(slug: string): Promise<PageGraph>;
+  getPageGraph(lang: string, slug: string): Promise<PageGraph>;
   getSite(): Promise<SiteInfo>;
-  listCategories(): Promise<CategorySummary[]>;
-  getCategory(name: string, query?: PageQuery): Promise<CategoryPage>;
-  listRevisions(slug: string, query?: PageQuery): Promise<RevisionListResponse>;
+  listCategories(lang: string): Promise<CategorySummary[]>;
+  getCategory(lang: string, name: string, query?: PageQuery): Promise<CategoryPage>;
+  listRevisions(lang: string, slug: string, query?: PageQuery): Promise<RevisionListResponse>;
   getRevision(id: string): Promise<RevisionRead>;
 };
 
@@ -185,40 +195,44 @@ export function createWikiApiClient(baseURL = defaultBaseURL): WikiApiClient {
   const normalizedBaseURL = baseURL.replace(/\/+$/, '');
 
   return {
-    listPages(query) {
-      return request<PageList>(`${normalizedBaseURL}/pages${queryString(query)}`);
+    listPages(lang, query) {
+      return request<PageList>(`${normalizedBaseURL}/${lang}/pages${queryString(query)}`);
     },
-    searchPages(query) {
-      return request<PageList>(`${normalizedBaseURL}/search${queryString(query)}`);
+    searchPages(lang, query) {
+      return request<PageList>(`${normalizedBaseURL}/${lang}/search${queryString(query)}`);
     },
-    getPage(slug, opts) {
+    getPage(lang, slug, opts) {
       const suffix = opts?.redirectNo ? '?redirect=no' : '';
-      return request<PageRead>(`${normalizedBaseURL}/pages/${encodeURIComponent(slug)}${suffix}`);
+      return request<PageRead>(
+        `${normalizedBaseURL}/${lang}/pages/${encodeURIComponent(slug)}${suffix}`,
+      );
     },
     getWikiGraph() {
       return request<WikiGraph>(`${normalizedBaseURL}/graph`);
     },
-    getPageGraph(slug) {
-      return request<PageGraph>(`${normalizedBaseURL}/pages/${encodeURIComponent(slug)}/graph`);
+    getPageGraph(lang, slug) {
+      return request<PageGraph>(
+        `${normalizedBaseURL}/${lang}/pages/${encodeURIComponent(slug)}/graph`,
+      );
     },
     getSite() {
       return request<SiteInfo>(`${normalizedBaseURL}/site`);
     },
-    async listCategories() {
+    async listCategories(lang) {
       const payload = await request<{ categories: CategorySummary[] }>(
-        `${normalizedBaseURL}/categories`,
+        `${normalizedBaseURL}/${lang}/categories`,
       );
       return payload.categories;
     },
-    async getCategory(name, query) {
+    async getCategory(lang, name, query) {
       const list = await request<PageList>(
-        `${normalizedBaseURL}/categories/${encodeURIComponent(name)}${queryString(query)}`,
+        `${normalizedBaseURL}/${lang}/categories/${encodeURIComponent(name)}${queryString(query)}`,
       );
       return { name, ...list };
     },
-    listRevisions(slug, query) {
+    listRevisions(lang, slug, query) {
       return request<RevisionListResponse>(
-        `${normalizedBaseURL}/pages/${encodeURIComponent(slug)}/revisions${queryString(query)}`,
+        `${normalizedBaseURL}/${lang}/pages/${encodeURIComponent(slug)}/revisions${queryString(query)}`,
       );
     },
     getRevision(id) {

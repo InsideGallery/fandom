@@ -1,0 +1,175 @@
+{
+  "id": "202604060004",
+  "description": "add core operational index baseline for cards challenge provisioning and transfers",
+  "operations": [
+    {
+      "type": "create_index",
+      "collection": "cards",
+      "name": "idx_passport_uid",
+      "keys": [
+        {
+          "field": "passport_uid",
+          "order": 1
+        }
+      ]
+    },
+    {
+      "type": "create_index",
+      "collection": "cards",
+      "name": "idx_tag_uid",
+      "keys": [
+        {
+          "field": "tag_uid",
+          "order": 1
+        }
+      ]
+    },
+    {
+      "type": "create_index",
+      "collection": "cards",
+      "name": "idx_artist_id_cursor",
+      "keys": [
+        {
+          "field": "artist",
+          "order": 1
+        },
+        {
+          "field": "_id",
+          "order": 1
+        }
+      ]
+    },
+    {
+      "type": "create_index",
+      "collection": "challenge_sessions",
+      "name": "idx_card_status_created_at_desc",
+      "keys": [
+        {
+          "field": "card_uuid",
+          "order": 1
+        },
+        {
+          "field": "status",
+          "order": 1
+        },
+        {
+          "field": "created_at",
+          "order": -1
+        }
+      ]
+    },
+    {
+      "type": "create_index",
+      "collection": "challenge_sessions",
+      "name": "idx_artwork_status_created_at_desc",
+      "keys": [
+        {
+          "field": "artwork_uuid",
+          "order": 1
+        },
+        {
+          "field": "status",
+          "order": 1
+        },
+        {
+          "field": "created_at",
+          "order": -1
+        }
+      ]
+    },
+    {
+      "type": "create_index",
+      "collection": "provisioning_sessions",
+      "name": "idx_card_side_status_updated_at",
+      "keys": [
+        {
+          "field": "card_uuid",
+          "order": 1
+        },
+        {
+          "field": "side",
+          "order": 1
+        },
+        {
+          "field": "status",
+          "order": 1
+        },
+        {
+          "field": "updated_at",
+          "order": -1
+        }
+      ]
+    },
+    {
+      "type": "create_index",
+      "collection": "provisioning_sessions",
+      "name": "idx_status_lease_expires_at",
+      "keys": [
+        {
+          "field": "status",
+          "order": 1
+        },
+        {
+          "field": "lease_expires_at",
+          "order": 1
+        }
+      ]
+    },
+    {
+      "type": "create_index",
+      "collection": "transfers",
+      "name": "idx_artwork_status",
+      "keys": [
+        {
+          "field": "artwork_id",
+          "order": 1
+        },
+        {
+          "field": "status",
+          "order": 1
+        }
+      ]
+    },
+    {
+      "type": "create_index",
+      "collection": "transfers",
+      "name": "idx_confirm_code",
+      "keys": [
+        {
+          "field": "confirm_code",
+          "order": 1
+        }
+      ]
+    },
+    {
+      "type": "create_index",
+      "collection": "transfers",
+      "name": "idx_status_expires_at",
+      "keys": [
+        {
+          "field": "status",
+          "order": 1
+        },
+        {
+          "field": "expires_at",
+          "order": 1
+        }
+      ]
+    },
+    {
+      "type": "create_index",
+      "collection": "transfers",
+      "name": "idx_status_id",
+      "keys": [
+        {
+          "field": "status",
+          "order": 1
+        },
+        {
+          "field": "_id",
+          "order": 1
+        }
+      ]
+    }
+  ]
+}

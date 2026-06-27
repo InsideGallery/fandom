@@ -1,7 +1,7 @@
 // biome-ignore-all lint/security/noDangerouslySetInnerHtml: Page bodies are sanitized by the public read API before storage.
 import { type ReactNode, useEffect, useRef } from 'react';
 
-import type { GraphNode, InfoboxItem, PageRead, WikiLink } from '@/api/client';
+import type { GraphNode, InfoboxItem, PageRead, TranslationLink, WikiLink } from '@/api/client';
 import { slugify } from '@/lib/slug';
 
 export type ReaderArticleProps = {
@@ -15,11 +15,14 @@ export type ReaderArticleProps = {
   relevant?: GraphNode[];
   showCover?: boolean;
   siteTitle?: string;
+  currentLang?: string;
+  activeSlug?: string;
   onEdit?: (page: PageRead) => void;
   onHistory?: (page: PageRead) => void;
   onNavigate?: (slug: string) => void;
   onNavigateCategory?: (name: string) => void;
   onNavigateNoRedirect?: (slug: string) => void;
+  onNavigateLang?: (lang: string, slug: string) => void;
   onProposeMissing?: (defaults: MissingProposalDefaults) => void;
 };
 
@@ -29,6 +32,8 @@ const wikiReferencePattern = /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/g;
 export type MissingProposalDefaults = {
   slug?: string;
   title?: string;
+  language?: string;
+  translationGroup?: string;
 };
 
 export function ReaderArticle({
@@ -42,11 +47,14 @@ export function ReaderArticle({
   relevant = [],
   showCover,
   siteTitle = 'BLACK HORIZON 1908',
+  currentLang,
+  activeSlug,
   onEdit,
   onHistory,
   onNavigate,
   onNavigateCategory,
   onNavigateNoRedirect,
+  onNavigateLang,
   onProposeMissing,
 }: ReaderArticleProps) {
   const noteBodyRef = useRef<HTMLDivElement>(null);
@@ -91,7 +99,11 @@ export function ReaderArticle({
         {isLoading ? <div className="empty-note">Загрузка страницы.</div> : null}
         {!isLoading && error ? <div className="empty-note">{error}</div> : null}
         {!isLoading && !error && !page ? (
-          <div className="empty-note">Нет опубликованных страниц.</div>
+          <MissingPageState
+            activeSlug={activeSlug}
+            currentLang={currentLang}
+            onProposeMissing={onProposeMissing}
+          />
         ) : null}
         {!isLoading && !error && page ? (
           <>
@@ -210,6 +222,14 @@ export function ReaderArticle({
               relevant={relevant}
               onNavigate={onNavigate}
             />
+
+            {page.translations && page.translations.length > 0 ? (
+              <TranslationLinks
+                currentLang={page.language}
+                translations={page.translations}
+                onNavigateLang={onNavigateLang}
+              />
+            ) : null}
 
             <div className="article-tools">
               {publishedAt ? <span>Опубликовано {publishedAt}</span> : null}
@@ -557,4 +577,72 @@ function pageStatus(page: PageRead): string {
   }
 
   return 'BLACK HORIZON 1908';
+}
+
+type MissingPageStateProps = {
+  currentLang?: string;
+  activeSlug?: string;
+  onProposeMissing?: (defaults: MissingProposalDefaults) => void;
+};
+
+function MissingPageState({ currentLang, activeSlug, onProposeMissing }: MissingPageStateProps) {
+  if (currentLang && onProposeMissing) {
+    const defaults: MissingProposalDefaults = { slug: activeSlug, language: currentLang };
+
+    return (
+      <div className="empty-note">
+        <p>Страница не найдена на {langLabel(currentLang)}.</p>
+        <button type="button" onClick={() => onProposeMissing(defaults)}>
+          Предложить перевод
+        </button>
+      </div>
+    );
+  }
+
+  return <div className="empty-note">Нет опубликованных страниц.</div>;
+}
+
+type TranslationLinksProps = {
+  currentLang: string;
+  translations: TranslationLink[];
+  onNavigateLang?: (lang: string, slug: string) => void;
+};
+
+function TranslationLinks({ currentLang, translations, onNavigateLang }: TranslationLinksProps) {
+  const others = translations.filter((t) => t.language !== currentLang);
+
+  if (others.length === 0) {
+    return null;
+  }
+
+  return (
+    <nav className="language-links" aria-label="Другие языки">
+      <span>Другие языки:</span>
+      {others.map((t) => (
+        <a
+          key={t.language}
+          href={`/${t.language}/pages/${encodeURIComponent(t.slug)}`}
+          onClick={(event) => {
+            event.preventDefault();
+            onNavigateLang?.(t.language, t.slug);
+          }}
+        >
+          {langLabel(t.language)}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function langLabel(lang: string): string {
+  switch (lang) {
+    case 'ru':
+      return 'Русский';
+    case 'uk':
+      return 'Українська';
+    case 'en':
+      return 'English';
+    default:
+      return lang;
+  }
 }

@@ -1,0 +1,393 @@
+{{- if .Values.backup.enabled }}
+{{- $fullName := include "ackordion-wiki.fullname" . -}}
+{{- $backupPrefix := trimPrefix "/" (trimSuffix "/" .Values.backup.objectStorage.prefix) -}}
+{{- $s3Scheme := ternary "https" "http" (eq (toString .Values.minio.useSSL) "true") -}}
+{{- $s3Endpoint := default (printf "%s://%s" $s3Scheme (include "ackordion-wiki.minioEndpoint" .)) .Values.backup.objectStorage.endpoint -}}
+{{- $s3Region := default .Values.minio.region .Values.backup.objectStorage.region -}}
+{{- if .Values.backup.serviceAccount.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "ackordion-wiki.backupServiceAccountName" . }}
+  labels:
+    {{- include "ackordion-wiki.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+  {{- with .Values.backup.serviceAccount.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+---
+{{- end }}
+{{- if .Values.backup.bucketSetup.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullName }}-backup-lifecycle
+  labels:
+    {{- include "ackordion-wiki.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+data:
+  backup-lifecycle.json: |-
+    {
+      "Rules": [
+        {
+          "ID": "ackordion-mongodb-backup-retention",
+          "Status": "Enabled",
+          "Filter": {
+            "Prefix": "{{ if $backupPrefix }}{{ $backupPrefix }}/{{ end }}"
+          },
+          "Expiration": {
+            "Days": {{ .Values.backup.objectStorage.lifecycle.retentionDays }}
+          },
+          "AbortIncompleteMultipartUpload": {
+            "DaysAfterInitiation": {{ .Values.backup.objectStorage.lifecycle.abortIncompleteMultipartUploadDays }}
+          }
+        }
+      ]
+    }
+  media-lifecycle.json: |-
+    {
+      "Rules": [
+        {
+          "ID": "ackordion-media-noncurrent-retention",
+          "Status": "Enabled",
+          "Filter": {
+            "Prefix": ""
+          },
+          "NoncurrentVersionExpiration": {
+            "NoncurrentDays": {{ .Values.backup.mediaBucket.lifecycle.noncurrentVersionExpirationDays }}
+          },
+          "AbortIncompleteMultipartUpload": {
+            "DaysAfterInitiation": {{ .Values.backup.mediaBucket.lifecycle.abortIncompleteMultipartUploadDays }}
+          }
+        }{{- if .Values.backup.mediaBucket.lifecycle.expireDeleteMarkers }},
+        {
+          "ID": "ackordion-media-delete-marker-retention",
+          "Status": "Enabled",
+          "Filter": {
+            "Prefix": ""
+          },
+          "Expiration": {
+            "ExpiredObjectDeleteMarker": true
+          }
+        }{{- end }}
+      ]
+    }
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $fullName }}-backup-setup
+  labels:
+    {{- include "ackordion-wiki.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "-4"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.backup.bucketSetup.backoffLimit }}
+  ttlSecondsAfterFinished: {{ .Values.backup.bucketSetup.ttlSecondsAfterFinished }}
+  template:
+    metadata:
+      labels:
+        {{- include "ackordion-wiki.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: backup
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: {{ include "ackordion-wiki.backupServiceAccountName" . }}
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: configure-buckets
+          image: "{{ .Values.backup.objectStorage.cliImage.repository }}:{{ .Values.backup.objectStorage.cliImage.tag }}"
+          imagePullPolicy: {{ .Values.backup.objectStorage.cliImage.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              {{- if .Values.backup.objectStorage.pathStyle }}
+              aws configure set default.s3.addressing_style path
+              {{- end }}
+
+              aws_s3api() {
+                if [ -n "${S3_ENDPOINT_URL}" ]; then
+                  aws --endpoint-url "${S3_ENDPOINT_URL}" s3api "$@"
+                else
+                  aws s3api "$@"
+                fi
+              }
+
+              ensure_bucket() {
+                bucket="$1"
+                if aws_s3api head-bucket --bucket "${bucket}" >/dev/null 2>&1; then
+                  return
+                fi
+
+                if [ -z "${AWS_DEFAULT_REGION}" ] || [ "${AWS_DEFAULT_REGION}" = "us-east-1" ]; then
+                  aws_s3api create-bucket --bucket "${bucket}"
+                else
+                  aws_s3api create-bucket --bucket "${bucket}" --create-bucket-configuration "LocationConstraint=${AWS_DEFAULT_REGION}"
+                fi
+              }
+
+              ensure_bucket "${BACKUP_S3_BUCKET}"
+              ensure_bucket "${MEDIA_BUCKET}"
+
+              if [ "${BACKUP_LIFECYCLE_ENABLED}" = "true" ]; then
+                aws_s3api put-bucket-lifecycle-configuration \
+                  --bucket "${BACKUP_S3_BUCKET}" \
+                  --lifecycle-configuration file:///etc/backup-lifecycle/backup-lifecycle.json
+              fi
+
+              if [ "${MEDIA_VERSIONING_ENABLED}" = "true" ]; then
+                aws_s3api put-bucket-versioning \
+                  --bucket "${MEDIA_BUCKET}" \
+                  --versioning-configuration Status=Enabled
+              fi
+
+              if [ "${MEDIA_LIFECYCLE_ENABLED}" = "true" ]; then
+                aws_s3api put-bucket-lifecycle-configuration \
+                  --bucket "${MEDIA_BUCKET}" \
+                  --lifecycle-configuration file:///etc/backup-lifecycle/media-lifecycle.json
+              fi
+          env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ackordion-wiki.secretName" . }}
+                  key: {{ include "ackordion-wiki.secretKey" (list . "S3_ACCESS_KEY") | quote }}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ackordion-wiki.secretName" . }}
+                  key: {{ include "ackordion-wiki.secretKey" (list . "S3_SECRET_KEY") | quote }}
+            - name: AWS_DEFAULT_REGION
+              value: {{ $s3Region | quote }}
+            - name: AWS_EC2_METADATA_DISABLED
+              value: "true"
+            - name: S3_ENDPOINT_URL
+              value: {{ $s3Endpoint | quote }}
+            - name: BACKUP_S3_BUCKET
+              value: {{ .Values.backup.objectStorage.bucket | quote }}
+            - name: BACKUP_LIFECYCLE_ENABLED
+              value: {{ .Values.backup.objectStorage.lifecycle.enabled | quote }}
+            - name: MEDIA_BUCKET
+              value: {{ .Values.minio.bucket | quote }}
+            - name: MEDIA_VERSIONING_ENABLED
+              value: {{ .Values.backup.mediaBucket.versioning.enabled | quote }}
+            - name: MEDIA_LIFECYCLE_ENABLED
+              value: {{ .Values.backup.mediaBucket.lifecycle.enabled | quote }}
+          volumeMounts:
+            - name: lifecycle
+              mountPath: /etc/backup-lifecycle
+              readOnly: true
+          {{- with .Values.backup.bucketSetup.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: lifecycle
+          configMap:
+            name: {{ $fullName }}-backup-lifecycle
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+{{- end }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $fullName }}-mongodb-backup
+  labels:
+    {{- include "ackordion-wiki.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: {{ .Values.backup.concurrencyPolicy }}
+  failedJobsHistoryLimit: {{ .Values.backup.failedJobsHistoryLimit }}
+  successfulJobsHistoryLimit: {{ .Values.backup.successfulJobsHistoryLimit }}
+  suspend: {{ .Values.backup.suspend }}
+  {{- with .Values.backup.startingDeadlineSeconds }}
+  startingDeadlineSeconds: {{ . }}
+  {{- end }}
+  jobTemplate:
+    spec:
+      backoffLimit: {{ .Values.backup.backoffLimit }}
+      ttlSecondsAfterFinished: {{ .Values.backup.ttlSecondsAfterFinished }}
+      {{- with .Values.backup.activeDeadlineSeconds }}
+      activeDeadlineSeconds: {{ . }}
+      {{- end }}
+      template:
+        metadata:
+          labels:
+            {{- include "ackordion-wiki.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "ackordion-wiki.backupServiceAccountName" . }}
+          {{- with .Values.image.pullSecrets }}
+          imagePullSecrets:
+            {{- range . }}
+            - name: {{ . }}
+            {{- end }}
+          {{- end }}
+          volumes:
+            - name: dump
+              emptyDir: {}
+          initContainers:
+            - name: dump-mongodb
+              image: "{{ .Values.backup.mongodb.image.repository }}:{{ .Values.backup.mongodb.image.tag }}"
+              imagePullPolicy: {{ .Values.backup.mongodb.image.pullPolicy }}
+              command:
+                - /bin/sh
+                - -ec
+              args:
+                - |
+                  timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
+                  archive="/backup/${MONGO_DATABASE}-${timestamp}.archive.gz"
+                  query="authSource=${MONGO_AUTH_SOURCE}&authMechanism=${MONGO_AUTH_MECHANISM}&retryWrites=${MONGO_RETRYWRITES}"
+                  if [ -n "${MONGO_ARGS:-}" ]; then
+                    extra="${MONGO_ARGS#\?}"
+                    extra="${extra#&}"
+                    query="${query}&${extra}"
+                  fi
+                  uri="${MONGO_SCHEME}://${MONGO_HOSTS}/?${query}"
+
+                  set -- --uri "${uri}" --db "${MONGO_DATABASE}" --archive="${archive}" --gzip
+                  if [ -n "${MONGO_USER:-}" ]; then
+                    set -- "$@" --username "${MONGO_USER}" --password "${MONGO_PASS}"
+                  fi
+                  {{- with .Values.backup.mongodb.extraArgs }}
+                  set -- "$@" {{ range . }}{{ . | quote }} {{ end }}
+                  {{- end }}
+
+                  mongodump "$@"
+                  (cd /backup && sha256sum "$(basename "${archive}")") > "${archive}.sha256"
+                  printf '%s\n' "${timestamp}" > /backup/timestamp
+              env:
+                {{- include "ackordion-wiki.secretEnv" . | nindent 16 }}
+              envFrom:
+                - configMapRef:
+                    name: {{ include "ackordion-wiki.configName" . }}
+              volumeMounts:
+                - name: dump
+                  mountPath: /backup
+              {{- with .Values.backup.mongodb.resources }}
+              resources:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+          containers:
+            - name: upload-backup
+              image: "{{ .Values.backup.objectStorage.cliImage.repository }}:{{ .Values.backup.objectStorage.cliImage.tag }}"
+              imagePullPolicy: {{ .Values.backup.objectStorage.cliImage.pullPolicy }}
+              command:
+                - /bin/sh
+                - -ec
+              args:
+                - |
+                  {{- if .Values.backup.objectStorage.pathStyle }}
+                  aws configure set default.s3.addressing_style path
+                  {{- end }}
+
+                  aws_s3api() {
+                    if [ -n "${S3_ENDPOINT_URL}" ]; then
+                      aws --endpoint-url "${S3_ENDPOINT_URL}" s3api "$@"
+                    else
+                      aws s3api "$@"
+                    fi
+                  }
+
+                  aws_s3() {
+                    if [ -n "${S3_ENDPOINT_URL}" ]; then
+                      aws --endpoint-url "${S3_ENDPOINT_URL}" s3 "$@"
+                    else
+                      aws s3 "$@"
+                    fi
+                  }
+
+                  ensure_bucket() {
+                    bucket="$1"
+                    if aws_s3api head-bucket --bucket "${bucket}" >/dev/null 2>&1; then
+                      return
+                    fi
+
+                    if [ -z "${AWS_DEFAULT_REGION}" ] || [ "${AWS_DEFAULT_REGION}" = "us-east-1" ]; then
+                      aws_s3api create-bucket --bucket "${bucket}"
+                    else
+                      aws_s3api create-bucket --bucket "${bucket}" --create-bucket-configuration "LocationConstraint=${AWS_DEFAULT_REGION}"
+                    fi
+                  }
+
+                  timestamp="$(cat /backup/timestamp)"
+                  archive="/backup/${MONGO_DATABASE}-${timestamp}.archive.gz"
+                  checksum="${archive}.sha256"
+                  object_name="$(basename "${archive}")"
+                  prefix="${BACKUP_S3_PREFIX%/}"
+                  if [ -n "${prefix}" ]; then
+                    key="${prefix}/${object_name}"
+                  else
+                    key="${object_name}"
+                  fi
+
+                  ensure_bucket "${BACKUP_S3_BUCKET}"
+                  aws_s3 cp "${archive}" "s3://${BACKUP_S3_BUCKET}/${key}"
+                  aws_s3 cp "${checksum}" "s3://${BACKUP_S3_BUCKET}/${key}.sha256"
+              env:
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "ackordion-wiki.secretName" . }}
+                      key: {{ include "ackordion-wiki.secretKey" (list . "S3_ACCESS_KEY") | quote }}
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "ackordion-wiki.secretName" . }}
+                      key: {{ include "ackordion-wiki.secretKey" (list . "S3_SECRET_KEY") | quote }}
+                - name: AWS_DEFAULT_REGION
+                  value: {{ $s3Region | quote }}
+                - name: AWS_EC2_METADATA_DISABLED
+                  value: "true"
+                - name: S3_ENDPOINT_URL
+                  value: {{ $s3Endpoint | quote }}
+                - name: BACKUP_S3_BUCKET
+                  value: {{ .Values.backup.objectStorage.bucket | quote }}
+                - name: BACKUP_S3_PREFIX
+                  value: {{ $backupPrefix | quote }}
+              envFrom:
+                - configMapRef:
+                    name: {{ include "ackordion-wiki.configName" . }}
+              volumeMounts:
+                - name: dump
+                  mountPath: /backup
+              {{- with .Values.backup.objectStorage.resources }}
+              resources:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+          {{- with .Values.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.affinity }}
+          affinity:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}

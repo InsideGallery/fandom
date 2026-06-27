@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+env:
+  GOPRIVATE: github.com/InsideGallery,github.com/FrogoAI
+
+jobs:
+  backend:
+    name: backend gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Backend tests
+        run: make test
+
+      - name: Backend race tests
+        run: make test-race
+
+      - name: Backend coverage report
+        run: make coverage-report
+        continue-on-error: true
+
+      - name: Backend lint
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: v2.12.2
+          args: ./...
+
+  frontend:
+    name: frontend gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+
+      - name: Frontend build
+        run: make frontend-build
+
+      - name: Frontend lint
+        run: make frontend-lint
+
+  deploy:
+    name: deploy chart gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      - name: Helm rejects missing host
+        run: |
+          if helm lint deploy/helm > /tmp/helm-lint-missing-host.log 2>&1; then
+            cat /tmp/helm-lint-missing-host.log
+            exit 1
+          fi
+
+          grep -q "app.host" /tmp/helm-lint-missing-host.log
+
+          if helm template ackordion-wiki deploy/helm > /tmp/helm-template-missing-host.log 2>&1; then
+            cat /tmp/helm-template-missing-host.log
+            exit 1
+          fi
+
+          grep -q "app.host" /tmp/helm-template-missing-host.log
+
+      - name: Helm rejects missing external secret
+        run: |
+          if helm lint deploy/helm \
+            --set-string app.host=wiki.test \
+            > /tmp/helm-lint-missing-secret.log 2>&1; then
+            cat /tmp/helm-lint-missing-secret.log
+            exit 1
+          fi
+
+          grep -q "secret.name" /tmp/helm-lint-missing-secret.log
+
+          if helm template ackordion-wiki deploy/helm \
+            --set-string app.host=wiki.test \
+            > /tmp/helm-template-missing-secret.log 2>&1; then
+            cat /tmp/helm-template-missing-secret.log
+            exit 1
+          fi
+
+          grep -q "secret.name" /tmp/helm-template-missing-secret.log
+
+      - name: Helm renders with required overrides
+        run: |
+          helm lint deploy/helm \
+            --set-string app.host=wiki.test \
+            --set-string secret.name=ackordion-wiki-runtime
+
+          helm template ackordion-wiki deploy/helm \
+            --set-string app.host=wiki.test \
+            --set-string secret.name=ackordion-wiki-runtime \
+            > /tmp/ackordion-wiki-rendered.yaml
+
+          grep -q 'image: "ghcr.io/insidegallery/fandom-wiki:0.1.0"' /tmp/ackordion-wiki-rendered.yaml
+          grep -q 'host: "wiki.test"' /tmp/ackordion-wiki-rendered.yaml

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>BLACK HORIZON 1908</title>
+    <link rel="preload" href="assets/story-cover.png" as="image" />
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body>
+    <div class="site-shell">
+      <aside class="sidebar" aria-label="Страницы">
+        <a class="brand" href="#/" aria-label="BLACK HORIZON 1908">
+          <span>BLACK HORIZON</span>
+          <strong>1908</strong>
+        </a>
+
+        <label class="search-box">
+          <span>Поиск</span>
+          <input id="search-input" type="search" autocomplete="off" />
+        </label>
+
+        <nav id="page-list" class="page-list" aria-label="Список страниц"></nav>
+
+        <div class="sidebar-meta">
+          <span id="page-count"></span>
+          <span id="word-count"></span>
+        </div>
+      </aside>
+
+      <main class="reader" id="reader">
+        <section class="cover" aria-label="BLACK HORIZON 1908">
+          <img id="cover-image" src="assets/story-cover.png" alt="" />
+          <div class="cover-text">
+            <p id="cover-kicker"></p>
+            <h1 id="cover-title">BLACK HORIZON 1908</h1>
+          </div>
+        </section>
+
+        <article class="note" id="note" tabindex="-1"></article>
+      </main>
+
+      <aside class="network-panel" aria-label="Связи">
+        <div class="panel-header">
+          <h2>Связи</h2>
+          <span id="link-count"></span>
+        </div>
+        <svg id="graph" class="graph" role="img" aria-label="Граф страниц"></svg>
+        <section id="backlinks" class="backlinks"></section>
+      </aside>
+    </div>
+
+    <noscript>
+      <p class="noscript">Для просмотра сайта нужен JavaScript.</p>
+    </noscript>
+
+    <script src="website-data.js"></script>
+    <script src="site.js"></script>
+  </body>
+</html>

@@ -1,0 +1,26 @@
+package account
+
+import (
+	"context"
+	"time"
+
+	"github.com/InsideGallery/fandom/pkg/storage/models"
+)
+
+type AccountRepository interface {
+	CreateAccount(ctx context.Context, account *Account) error
+	GetByEmail(ctx context.Context, email string) (*Account, error)
+	GetByID(ctx context.Context, id string) (*Account, error)
+	ListAccounts(ctx context.Context, offset, limit int64) ([]*Account, error)
+	CountAccounts(ctx context.Context) (int64, error)
+	UpdateRole(ctx context.Context, id, roleID string) error
+	SetExtraScopes(ctx context.Context, id string, scopes []string) error
+	UpdatePassword(ctx context.Context, id, passwordHash string) error
+	SetEmailConfirmation(ctx context.Context, id, tokenHash string, expiresAt time.Time) error
+	GetByEmailConfirmationTokenHash(ctx context.Context, tokenHash string) (*Account, error)
+	ConfirmEmail(ctx context.Context, id string, confirmedAt time.Time) error
+}
+
+type RoleRepository interface {
+	GetByID(ctx context.Context, id string) (*models.Role, error)
+}

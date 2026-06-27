@@ -1,0 +1,17 @@
+{
+  "id": "202604060001",
+  "description": "bootstrap schema_migrations applied_at index",
+  "operations": [
+    {
+      "type": "create_index",
+      "collection": "schema_migrations",
+      "name": "schema_migrations_applied_at_idx",
+      "keys": [
+        {
+          "field": "applied_at",
+          "order": -1
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+{
+  "id": "202604060003",
+  "description": "add auth account and temporal token index baseline",
+  "operations": [
+    {
+      "type": "create_index",
+      "collection": "accounts",
+      "name": "email_1",
+      "keys": [
+        {
+          "field": "email",
+          "order": 1
+        }
+      ],
+      "unique": true
+    },
+    {
+      "type": "create_index",
+      "collection": "accounts",
+      "name": "role_id_1",
+      "keys": [
+        {
+          "field": "role_id",
+          "order": 1
+        }
+      ]
+    },
+    {
+      "type": "create_index",
+      "collection": "email_verifications",
+      "name": "token_1",
+      "keys": [
+        {
+          "field": "token",
+          "order": 1
+        }
+      ],
+      "unique": true
+    },
+    {
+      "type": "create_index",
+      "collection": "email_verifications",
+      "name": "expires_at_1",
+      "keys": [
+        {
+          "field": "expires_at",
+          "order": 1
+        }
+      ],
+      "expire_after_seconds": 0
+    },
+    {
+      "type": "create_index",
+      "collection": "password_resets",
+      "name": "token_1",
+      "keys": [
+        {
+          "field": "token",
+          "order": 1
+        }
+      ],
+      "unique": true
+    },
+    {
+      "type": "create_index",
+      "collection": "password_resets",
+      "name": "expires_at_1",
+      "keys": [
+        {
+          "field": "expires_at",
+          "order": 1
+        }
+      ],
+      "expire_after_seconds": 0
+    },
+    {
+      "type": "create_index",
+      "collection": "email_rate_limit",
+      "name": "expires_at_1",
+      "keys": [
+        {
+          "field": "expires_at",
+          "order": 1
+        }
+      ],
+      "expire_after_seconds": 0
+    },
+    {
+      "type": "create_index",
+      "collection": "mfa_challenges",
+      "name": "challenge_token_1",
+      "keys": [
+        {
+          "field": "challenge_token",
+          "order": 1
+        }
+      ],
+      "unique": true
+    },
+    {
+      "type": "create_index",
+      "collection": "mfa_challenges",
+      "name": "expires_at_1",
+      "keys": [
+        {
+          "field": "expires_at",
+          "order": 1
+        }
+      ],
+      "expire_after_seconds": 0
+    },
+    {
+      "type": "create_index",
+      "collection": "passkey_lockout",
+      "name": "expires_at_1",
+      "keys": [
+        {
+          "field": "expires_at",
+          "order": 1
+        }
+      ],
+      "expire_after_seconds": 0
+    }
+  ]
+}

@@ -306,6 +306,12 @@ export function ModerationDashboard({
                   </h2>
                   <div className="moderation-review-meta">
                     <span>{activeProposalID}</span>
+                    {activeProposal?.language ? (
+                      <span title="Язык контента">{activeProposal.language}</span>
+                    ) : null}
+                    {activeProposal?.translation_group ? (
+                      <span title="Группа переводов">{activeProposal.translation_group}</span>
+                    ) : null}
                     {activeProposal?.base_revision ? (
                       <span>{activeProposal.base_revision}</span>
                     ) : null}
@@ -405,9 +411,10 @@ function proposalKindLabel(proposal: ProposalResponse): string {
 
 function proposalMeta(proposal: ProposalResponse): string {
   const target = proposal.kind === 'new' ? proposal.slug || proposal.title : proposal.page_id;
+  const lang = proposal.language;
   const createdAt = formatDate(proposal.created_at);
 
-  return [target, createdAt].filter(Boolean).join(' · ');
+  return [target, lang, createdAt].filter(Boolean).join(' · ');
 }
 
 function approvalMessage(result: ProposalApprovalResponse): string {

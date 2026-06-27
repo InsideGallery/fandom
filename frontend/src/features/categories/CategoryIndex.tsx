@@ -4,10 +4,11 @@ import type { CategorySummary } from '@/api/client';
 import { wikiApiClient } from '@/api/client';
 
 export type CategoryIndexProps = {
+  lang: string;
   onNavigate: (name: string) => void;
 };
 
-export function CategoryIndex({ onNavigate }: CategoryIndexProps) {
+export function CategoryIndex({ lang, onNavigate }: CategoryIndexProps) {
   const [categories, setCategories] = useState<CategorySummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -18,7 +19,7 @@ export function CategoryIndex({ onNavigate }: CategoryIndexProps) {
     setError(null);
 
     wikiApiClient
-      .listCategories()
+      .listCategories(lang)
       .then((data) => {
         if (!cancelled) {
           setCategories(data);
@@ -35,7 +36,7 @@ export function CategoryIndex({ onNavigate }: CategoryIndexProps) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [lang]);
 
   return (
     <article className="note page-index" data-testid="category-index">

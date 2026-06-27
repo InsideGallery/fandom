@@ -1,0 +1,19 @@
+{
+  "id": "202604190002",
+  "description": "bootstrap superadmin through WIKI_BOOTSTRAP_ADMIN_EMAIL and WIKI_BOOTSTRAP_ADMIN_PASSWORD only",
+  "operations": [
+    {
+      "type": "update_one",
+      "collection": "accounts",
+      "upsert": false,
+      "filter": {
+        "_id": "bootstrap-superadmin-env-only"
+      },
+      "update": {
+        "$set": {
+          "bootstrap_note": "Set WIKI_BOOTSTRAP_ADMIN_EMAIL and WIKI_BOOTSTRAP_ADMIN_PASSWORD; this migration no longer seeds credentials."
+        }
+      }
+    }
+  ]
+}

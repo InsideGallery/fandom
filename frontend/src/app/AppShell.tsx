@@ -26,8 +26,10 @@ const pageDateFormatter = new Intl.DateTimeFormat('ru', {
   timeStyle: 'short',
 });
 
+const defaultLang = 'ru';
+
 type AppRoute =
-  | { kind: 'reader'; slug: string | null }
+  | { kind: 'reader'; slug: string | null; lang: string }
   | { kind: 'allPages' }
   | { kind: 'categories' }
   | { kind: 'category'; name: string }
@@ -35,9 +37,15 @@ type AppRoute =
   | { kind: 'login' }
   | { kind: 'register' }
   | { kind: 'changePassword' }
-  | { kind: 'newProposal'; slug?: string; title?: string }
-  | { kind: 'editProposal'; slug: string }
-  | { kind: 'history'; slug: string; revisionID?: string }
+  | {
+      kind: 'newProposal';
+      slug?: string;
+      title?: string;
+      language?: string;
+      translationGroup?: string;
+    }
+  | { kind: 'editProposal'; slug: string; lang: string }
+  | { kind: 'history'; slug: string; lang: string; revisionID?: string }
   | { kind: 'moderation'; proposalID: string | null };
 
 function AppShell() {
@@ -46,6 +54,7 @@ function AppShell() {
   const { proposals: pendingProposals, rememberProposal } = usePendingProposals(auth.account?.id);
   const [route, setRoute] = useState<AppRoute>(() => initialRoute);
   const [activeSlug, setActiveSlug] = useState<string | null>(() => routeSlug(initialRoute));
+  const [contentLang, setContentLang] = useState<string>(() => routeLang(initialRoute));
   const [pageList, setPageList] = useState<PageSummary[]>([]);
   const [pageListError, setPageListError] = useState<string | null>(null);
   const [activePage, setActivePage] = useState<PageRead | null>(null);
@@ -74,7 +83,7 @@ function AppShell() {
 
   const navigateToRoute = useCallback(
     (nextRoute: AppRoute) => {
-      const nextPath = routePath(nextRoute, homeSlug);
+      const nextPath = routePath(nextRoute, homeSlug, contentLang);
 
       if (currentLocationPath() !== nextPath) {
         window.history.pushState(null, '', nextPath);
@@ -86,14 +95,19 @@ function AppShell() {
       if (nextSlug) {
         setActiveSlug(nextSlug);
       }
+
+      const nextLang = routeLang(nextRoute);
+      if (nextLang) {
+        setContentLang(nextLang);
+      }
     },
-    [homeSlug],
+    [homeSlug, contentLang],
   );
 
   const navigateTo = useCallback(
     (slug: string) => {
-      const nextRoute: AppRoute = { kind: 'reader', slug };
-      const nextPath = routePath(nextRoute, homeSlug);
+      const nextRoute: AppRoute = { kind: 'reader', slug, lang: contentLang };
+      const nextPath = routePath(nextRoute, homeSlug, contentLang);
 
       if (currentLocationPath() !== nextPath) {
         window.history.pushState(null, '', nextPath);
@@ -102,7 +116,7 @@ function AppShell() {
       setRoute(nextRoute);
       setActiveSlug(slug);
     },
-    [homeSlug],
+    [homeSlug, contentLang],
   );
 
   const navigateHome = useCallback(() => {
@@ -111,8 +125,8 @@ function AppShell() {
       return;
     }
 
-    navigateToRoute({ kind: 'reader', slug: null });
-  }, [homeSlug, navigateTo, navigateToRoute]);
+    navigateToRoute({ kind: 'reader', slug: null, lang: contentLang });
+  }, [homeSlug, contentLang, navigateTo, navigateToRoute]);
 
   const navigateRandomPage = useCallback(() => {
     if (sortedPages.length === 0) {
@@ -125,6 +139,22 @@ function AppShell() {
       navigateTo(page.slug);
     }
   }, [navigateTo, sortedPages]);
+
+  const navigateLang = useCallback(
+    (lang: string, slug: string) => {
+      const nextRoute: AppRoute = { kind: 'reader', slug, lang };
+      const nextPath = routePath(nextRoute, homeSlug, lang);
+
+      if (currentLocationPath() !== nextPath) {
+        window.history.pushState(null, '', nextPath);
+      }
+
+      setRoute(nextRoute);
+      setActiveSlug(slug);
+      setContentLang(lang);
+    },
+    [homeSlug],
+  );
 
   const navigateNoRedirect = useCallback(
     (slug: string) => {
@@ -142,7 +172,7 @@ function AppShell() {
       setPageListError(null);
 
       try {
-        const result = await wikiApiClient.listPages({ limit: pageLimit });
+        const result = await wikiApiClient.listPages(contentLang, { limit: pageLimit });
 
         if (cancelled) {
           return;
@@ -170,7 +200,7 @@ function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [contentLang]);
 
   useEffect(() => {
     let cancelled = false;
@@ -209,6 +239,10 @@ function AppShell() {
       const nextRoute = readRouteFromLocation();
       setRoute(nextRoute);
       setActiveSlug(routeSlug(nextRoute) ?? homeSlug ?? null);
+      const nextLang = routeLang(nextRoute);
+      if (nextLang) {
+        setContentLang(nextLang);
+      }
     };
 
     window.addEventListener('popstate', handlePopState);
@@ -238,7 +272,7 @@ function AppShell() {
       setReaderError(null);
 
       try {
-        const page = await wikiApiClient.getPage(slug, { redirectNo });
+        const page = await wikiApiClient.getPage(contentLang, slug, { redirectNo });
 
         if (cancelled) {
           return;
@@ -248,7 +282,11 @@ function AppShell() {
         document.title = `${page.title} - BLACK HORIZON 1908`;
 
         if (page.redirected_from && !redirectNo) {
-          window.history.replaceState(null, '', `/pages/${encodeURIComponent(page.slug)}`);
+          window.history.replaceState(
+            null,
+            '',
+            `/${contentLang}/pages/${encodeURIComponent(page.slug)}`,
+          );
         }
       } catch (error) {
         if (!cancelled) {
@@ -267,7 +305,7 @@ function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, [activeSlug]);
+  }, [activeSlug, contentLang]);
 
   useEffect(() => {
     if (!activeSlug) {
@@ -285,7 +323,7 @@ function AppShell() {
       setPageGraph(null);
 
       try {
-        const graph = await wikiApiClient.getPageGraph(slug);
+        const graph = await wikiApiClient.getPageGraph(contentLang, slug);
 
         if (!cancelled) {
           setPageGraph(graph);
@@ -307,7 +345,7 @@ function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, [activeSlug]);
+  }, [activeSlug, contentLang]);
 
   useEffect(() => {
     const trimmedQuery = query.trim();
@@ -326,7 +364,10 @@ function AppShell() {
       setSearchError(null);
 
       try {
-        const result = await wikiApiClient.searchPages({ q: trimmedQuery, limit: pageLimit });
+        const result = await wikiApiClient.searchPages(contentLang, {
+          q: trimmedQuery,
+          limit: pageLimit,
+        });
 
         if (!cancelled) {
           setSearchResults(sortPagesByTitle(result.pages));
@@ -348,7 +389,7 @@ function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, [query]);
+  }, [query, contentLang]);
 
   return (
     <>
@@ -416,7 +457,9 @@ function AppShell() {
           {route.kind === 'changePassword' ? (
             <ChangePasswordPage
               onCancel={() =>
-                activeSlug ? navigateToRoute({ kind: 'reader', slug: activeSlug }) : undefined
+                activeSlug
+                  ? navigateToRoute({ kind: 'reader', slug: activeSlug, lang: contentLang })
+                  : undefined
               }
               onLoginLink={() => navigateToRoute({ kind: 'login' })}
             />
@@ -426,9 +469,13 @@ function AppShell() {
             <ProposeEditor
               initialSlug={route.slug}
               initialTitle={route.title}
+              language={route.language}
+              translationGroup={route.translationGroup}
               mode="new"
               onCancel={() =>
-                activeSlug ? navigateToRoute({ kind: 'reader', slug: activeSlug }) : undefined
+                activeSlug
+                  ? navigateToRoute({ kind: 'reader', slug: activeSlug, lang: contentLang })
+                  : undefined
               }
               onLogin={() => navigateToRoute({ kind: 'login' })}
               onRegister={() => navigateToRoute({ kind: 'register' })}
@@ -442,7 +489,9 @@ function AppShell() {
               mode="edit"
               page={activePage}
               onCancel={() =>
-                activeSlug ? navigateToRoute({ kind: 'reader', slug: activeSlug }) : undefined
+                activeSlug
+                  ? navigateToRoute({ kind: 'reader', slug: activeSlug, lang: contentLang })
+                  : undefined
               }
               onLogin={() => navigateToRoute({ kind: 'login' })}
               onRegister={() => navigateToRoute({ kind: 'register' })}
@@ -465,6 +514,7 @@ function AppShell() {
               error={pageListError}
               homeSlug={homeSlug}
               isLoading={isLoadingPages}
+              lang={contentLang}
               pages={sortedPages}
               title="Все страницы"
               onNavigate={navigateTo}
@@ -472,11 +522,14 @@ function AppShell() {
           ) : null}
 
           {route.kind === 'categories' ? (
-            <CategoryIndex onNavigate={(name) => navigateToRoute({ kind: 'category', name })} />
+            <CategoryIndex
+              lang={contentLang}
+              onNavigate={(name) => navigateToRoute({ kind: 'category', name })}
+            />
           ) : null}
 
           {route.kind === 'category' ? (
-            <CategoryView name={route.name} onNavigate={navigateTo} />
+            <CategoryView lang={contentLang} name={route.name} onNavigate={navigateTo} />
           ) : null}
 
           {route.kind === 'recentChanges' ? (
@@ -485,6 +538,7 @@ function AppShell() {
               error={pageListError}
               homeSlug={homeSlug}
               isLoading={isLoadingPages}
+              lang={contentLang}
               pages={recentPages}
               title="Свежие правки"
               variant="recent"
@@ -494,7 +548,9 @@ function AppShell() {
 
           {route.kind === 'reader' ? (
             <ReaderArticle
+              activeSlug={activeSlug ?? undefined}
               backlinks={pageGraph?.backlinks ?? []}
+              currentLang={contentLang}
               error={readerError}
               fallbackCoverImage={storyCover}
               homeSlug={homeSlug}
@@ -502,10 +558,15 @@ function AppShell() {
               outboundIds={pageGraph?.graph.adjacency[pageGraph.center.id] ?? []}
               page={activePage}
               relevant={pageGraph?.relevant ?? []}
-              onEdit={(page) => navigateToRoute({ kind: 'editProposal', slug: page.slug })}
-              onHistory={(page) => navigateToRoute({ kind: 'history', slug: page.slug })}
+              onEdit={(page) =>
+                navigateToRoute({ kind: 'editProposal', slug: page.slug, lang: contentLang })
+              }
+              onHistory={(page) =>
+                navigateToRoute({ kind: 'history', slug: page.slug, lang: contentLang })
+              }
               onNavigate={navigateTo}
               onNavigateCategory={(name) => navigateToRoute({ kind: 'category', name })}
+              onNavigateLang={navigateLang}
               onNavigateNoRedirect={navigateNoRedirect}
               onProposeMissing={(defaults) => navigateToRoute({ kind: 'newProposal', ...defaults })}
             />
@@ -513,12 +574,13 @@ function AppShell() {
 
           {route.kind === 'history' ? (
             <RevisionHistory
+              lang={route.lang}
               slug={route.slug}
               revisionID={route.revisionID}
               currentMarkdown={activePage?.markdown}
-              onBack={() => navigateToRoute({ kind: 'reader', slug: route.slug })}
+              onBack={() => navigateToRoute({ kind: 'reader', slug: route.slug, lang: route.lang })}
               onSelectRevision={(revisionID) =>
-                navigateToRoute({ kind: 'history', slug: route.slug, revisionID })
+                navigateToRoute({ kind: 'history', slug: route.slug, lang: route.lang, revisionID })
               }
             />
           ) : null}
@@ -543,6 +605,7 @@ type PageIndexViewProps = {
   error?: string | null;
   homeSlug?: string;
   isLoading: boolean;
+  lang?: string;
   pages: PageSummary[];
   title: string;
   variant?: 'default' | 'recent';
@@ -554,6 +617,7 @@ function PageIndexView({
   error,
   homeSlug,
   isLoading,
+  lang,
   pages,
   title,
   variant = 'default',
@@ -578,7 +642,11 @@ function PageIndexView({
           {pages.map((page) => (
             <li key={page.id || page.slug}>
               <a
-                href={routePath({ kind: 'reader', slug: page.slug }, homeSlug)}
+                href={routePath(
+                  { kind: 'reader', slug: page.slug, lang: lang ?? defaultLang },
+                  homeSlug,
+                  lang,
+                )}
                 onClick={(event) => {
                   event.preventDefault();
                   onNavigate(page.slug);
@@ -644,31 +712,47 @@ function readRouteFromLocation(): AppRoute {
     return { kind: 'moderation', proposalID: decodeSlug(moderationMatch[1]) };
   }
 
-  const editMatch = pathname.match(/^\/pages\/([^/]+)\/edit$/);
-  if (editMatch?.[1]) {
-    return { kind: 'editProposal', slug: decodeSlug(editMatch[1]) };
+  const langEditMatch = pathname.match(/^\/([a-z]{2})\/pages\/([^/]+)\/edit$/);
+  if (langEditMatch?.[1] && langEditMatch?.[2]) {
+    return { kind: 'editProposal', slug: decodeSlug(langEditMatch[2]), lang: langEditMatch[1] };
   }
 
-  const historyRevisionMatch = pathname.match(/^\/pages\/([^/]+)\/history\/([^/]+)$/);
-  if (historyRevisionMatch?.[1] && historyRevisionMatch?.[2]) {
+  const langHistoryRevisionMatch = pathname.match(
+    /^\/([a-z]{2})\/pages\/([^/]+)\/history\/([^/]+)$/,
+  );
+  if (
+    langHistoryRevisionMatch?.[1] &&
+    langHistoryRevisionMatch?.[2] &&
+    langHistoryRevisionMatch?.[3]
+  ) {
     return {
       kind: 'history',
-      slug: decodeSlug(historyRevisionMatch[1]),
-      revisionID: decodeSlug(historyRevisionMatch[2]),
+      slug: decodeSlug(langHistoryRevisionMatch[2]),
+      lang: langHistoryRevisionMatch[1],
+      revisionID: decodeSlug(langHistoryRevisionMatch[3]),
     };
   }
 
-  const historyMatch = pathname.match(/^\/pages\/([^/]+)\/history$/);
-  if (historyMatch?.[1]) {
-    return { kind: 'history', slug: decodeSlug(historyMatch[1]) };
+  const langHistoryMatch = pathname.match(/^\/([a-z]{2})\/pages\/([^/]+)\/history$/);
+  if (langHistoryMatch?.[1] && langHistoryMatch?.[2]) {
+    return {
+      kind: 'history',
+      slug: decodeSlug(langHistoryMatch[2]),
+      lang: langHistoryMatch[1],
+    };
   }
 
-  const pageMatch = pathname.match(/^\/pages\/([^/]+)$/);
-  if (pageMatch?.[1]) {
-    return { kind: 'reader', slug: decodeSlug(pageMatch[1]) };
+  const langPageMatch = pathname.match(/^\/([a-z]{2})\/pages\/([^/]+)$/);
+  if (langPageMatch?.[1] && langPageMatch?.[2]) {
+    return { kind: 'reader', slug: decodeSlug(langPageMatch[2]), lang: langPageMatch[1] };
   }
 
-  return { kind: 'reader', slug: null };
+  const langRootMatch = pathname.match(/^\/([a-z]{2})\/?$/);
+  if (langRootMatch?.[1]) {
+    return { kind: 'reader', slug: null, lang: langRootMatch[1] };
+  }
+
+  return { kind: 'reader', slug: null, lang: defaultLang };
 }
 
 function sortPagesByUpdatedDesc(pages: PageSummary[]): PageSummary[] {
@@ -727,7 +811,17 @@ function routeSlug(route: AppRoute): string | null {
   return null;
 }
 
-function routePath(route: AppRoute, homeSlug?: string): string {
+function routeLang(route: AppRoute): string {
+  if (route.kind === 'reader' || route.kind === 'editProposal' || route.kind === 'history') {
+    return route.lang;
+  }
+
+  return defaultLang;
+}
+
+function routePath(route: AppRoute, homeSlug?: string, contentLang?: string): string {
+  const lang = contentLang ?? defaultLang;
+
   switch (route.kind) {
     case 'allPages':
       return '/pages';
@@ -746,13 +840,13 @@ function routePath(route: AppRoute, homeSlug?: string): string {
     case 'newProposal':
       return proposalPath(route);
     case 'editProposal':
-      return `/pages/${encodeURIComponent(route.slug)}/edit`;
+      return `/${route.lang}/pages/${encodeURIComponent(route.slug)}/edit`;
     case 'history':
       if (route.revisionID) {
-        return `/pages/${encodeURIComponent(route.slug)}/history/${encodeURIComponent(route.revisionID)}`;
+        return `/${route.lang}/pages/${encodeURIComponent(route.slug)}/history/${encodeURIComponent(route.revisionID)}`;
       }
 
-      return `/pages/${encodeURIComponent(route.slug)}/history`;
+      return `/${route.lang}/pages/${encodeURIComponent(route.slug)}/history`;
     case 'moderation':
       if (!route.proposalID) {
         return '/moderation';
@@ -761,10 +855,10 @@ function routePath(route: AppRoute, homeSlug?: string): string {
       return `/moderation/proposals/${encodeURIComponent(route.proposalID)}`;
     case 'reader':
       if (!route.slug || route.slug === homeSlug) {
-        return '/';
+        return `/${lang}/`;
       }
 
-      return `/pages/${encodeURIComponent(route.slug)}`;
+      return `/${route.lang}/pages/${encodeURIComponent(route.slug)}`;
   }
 }
 

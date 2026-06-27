@@ -16,8 +16,7 @@ const wikiScopeRouteTestSecret = "wiki-scope-route-secret" //nolint:gosec // tes
 
 func TestWikiRouteGroupsScopeMatrix(t *testing.T) {
 	app := fiber.New()
-	api := app.Group("/api/v1")
-	routes := newWikiRouteGroups(api, wikiScopeRouteTestSecret, middlewares.JWTIssuer, middlewares.JWTAudienceEmail)
+	routes := newWikiRouteGroups(app.Group("/api/v1/wiki"), wikiScopeRouteTestSecret, middlewares.JWTIssuer, middlewares.JWTAudienceEmail)
 	registerWikiScopeProbeRoutes(routes)
 
 	publicStatus := wikiScopeRequestStatus(t, app, http.MethodGet, "/api/v1/wiki/ru/pages", "")
@@ -159,8 +158,7 @@ func TestWikiScopePrefixesDoNotWidenToSiblingRoutes(t *testing.T) {
 
 func TestNoStoreHeaderOnWriteRouteGroups(t *testing.T) {
 	app := fiber.New()
-	api := app.Group("/api/v1")
-	routes := newWikiRouteGroups(api, wikiScopeRouteTestSecret, middlewares.JWTIssuer, middlewares.JWTAudienceEmail)
+	routes := newWikiRouteGroups(app.Group("/api/v1/wiki"), wikiScopeRouteTestSecret, middlewares.JWTIssuer, middlewares.JWTAudienceEmail)
 	routes.Proposals.Post("/", wikiScopeProbeOK)
 	routes.Moderation.Get("/proposals", wikiScopeProbeOK)
 	routes.Admin.Post("/users/:id/role", wikiScopeProbeOK)

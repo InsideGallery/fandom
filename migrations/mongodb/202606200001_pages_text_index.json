@@ -1,0 +1,21 @@
+{
+  "id": "202606200001",
+  "description": "add pages text search index",
+  "operations": [
+    {
+      "type": "create_index",
+      "collection": "pages",
+      "name": "pages_text_search",
+      "keys": [
+        {
+          "field": "title",
+          "order": "text"
+        },
+        {
+          "field": "slug",
+          "order": "text"
+        }
+      ]
+    }
+  ]
+}
