@@ -1,0 +1,505 @@
+// biome-ignore-all lint/security/noDangerouslySetInnerHtml: Page bodies are sanitized by the public read API before storage.
+import { type ReactNode, useEffect, useRef } from 'react';
+
+import type { GraphNode, InfoboxItem, PageRead, WikiLink } from '@/api/client';
+import { slugify } from '@/lib/slug';
+
+export type ReaderArticleProps = {
+  backlinks?: GraphNode[];
+  error?: string | null;
+  fallbackCoverImage: string;
+  homeSlug?: string;
+  isLoading?: boolean;
+  page?: PageRead | null;
+  showCover?: boolean;
+  siteTitle?: string;
+  onEdit?: (page: PageRead) => void;
+  onHistory?: (page: PageRead) => void;
+  onNavigate?: (slug: string) => void;
+  onNavigateCategory?: (name: string) => void;
+  onProposeMissing?: (defaults: MissingProposalDefaults) => void;
+};
+
+const publishedDateFormatter = new Intl.DateTimeFormat('ru');
+const wikiReferencePattern = /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/g;
+
+export type MissingProposalDefaults = {
+  slug?: string;
+  title?: string;
+};
+
+export function ReaderArticle({
+  backlinks = [],
+  error,
+  fallbackCoverImage,
+  homeSlug,
+  isLoading = false,
+  page,
+  showCover,
+  siteTitle = 'BLACK HORIZON 1908',
+  onEdit,
+  onHistory,
+  onNavigate,
+  onNavigateCategory,
+  onProposeMissing,
+}: ReaderArticleProps) {
+  const noteBodyRef = useRef<HTMLDivElement>(null);
+  const cover = page?.infobox.cover;
+  const coverTitle = cover?.title || page?.title || siteTitle;
+  const coverKicker = cover?.kicker || (page ? pageStatus(page) : '');
+  const coverImage = cover?.image || page?.media_urls[0] || fallbackCoverImage;
+  const categories = page?.categories ?? [];
+  const firstCategory = categories[0];
+  const shouldShowCover = showCover ?? page?.slug === homeSlug;
+  const publishedAt = page?.published_at ? formatPublishedDate(page.published_at) : null;
+
+  useEffect(() => {
+    const noteBody = noteBodyRef.current;
+
+    if (!noteBody || (!onNavigate && !onProposeMissing)) {
+      return;
+    }
+
+    const handleClick = (event: globalThis.MouseEvent) => {
+      handleArticleClick(event, onNavigate, onProposeMissing);
+    };
+
+    noteBody.addEventListener('click', handleClick);
+
+    return () => noteBody.removeEventListener('click', handleClick);
+  }, [onNavigate, onProposeMissing]);
+
+  return (
+    <>
+      {shouldShowCover ? (
+        <section className="cover" aria-label={coverTitle}>
+          <img id="cover-image" src={coverImage} alt="" />
+          <div className="cover-text">
+            <p>{coverKicker}</p>
+            <h1>{coverTitle}</h1>
+          </div>
+        </section>
+      ) : null}
+
+      <article className="note" data-testid="reader-article" id="note" tabIndex={-1}>
+        {isLoading ? <div className="empty-note">Загрузка страницы.</div> : null}
+        {!isLoading && error ? <div className="empty-note">{error}</div> : null}
+        {!isLoading && !error && !page ? (
+          <div className="empty-note">Нет опубликованных страниц.</div>
+        ) : null}
+        {!isLoading && !error && page ? (
+          <>
+            <nav className="breadcrumbs" aria-label="Хлебные крошки">
+              <button
+                type="button"
+                onClick={() => {
+                  if (homeSlug) {
+                    onNavigate?.(homeSlug);
+                  }
+                }}
+              >
+                Главная
+              </button>
+              <span aria-hidden="true">›</span>
+              {firstCategory ? (
+                <>
+                  <button type="button" onClick={() => onNavigateCategory?.(firstCategory)}>
+                    {firstCategory}
+                  </button>
+                  <span aria-hidden="true">›</span>
+                </>
+              ) : null}
+              <span aria-current="page">{page.title}</span>
+            </nav>
+
+            <ul className="article-tabs">
+              <li>
+                <button className="is-active" type="button" aria-current="page">
+                  Читать
+                </button>
+              </li>
+              {onEdit ? (
+                <li>
+                  <button type="button" onClick={() => onEdit(page)}>
+                    Править
+                  </button>
+                </li>
+              ) : null}
+              <li className="tab-right">
+                <button type="button" onClick={() => onHistory?.(page)}>
+                  История
+                </button>
+              </li>
+            </ul>
+
+            <header className="note-header">
+              <h1>{page.title}</h1>
+            </header>
+
+            {page.infobox.items.length > 0 ? (
+              <FactGrid
+                items={page.infobox.items}
+                links={page.links}
+                onNavigate={onNavigate}
+                onProposeMissing={onProposeMissing}
+              />
+            ) : null}
+
+            {page.html ? (
+              <div
+                className="note-body"
+                ref={noteBodyRef}
+                dangerouslySetInnerHTML={{ __html: page.html }}
+              />
+            ) : (
+              <div className="empty-note">Эта страница пока пуста.</div>
+            )}
+
+            {categories.length > 0 ? (
+              <footer className="page-categories">
+                <span>Категории:</span>
+                {categories.map((category) => (
+                  <a
+                    href={categoryHref(category)}
+                    key={category}
+                    onClick={(event) => {
+                      if (!onNavigateCategory) {
+                        return;
+                      }
+
+                      event.preventDefault();
+                      onNavigateCategory(category);
+                    }}
+                  >
+                    {category}
+                  </a>
+                ))}
+              </footer>
+            ) : null}
+
+            <div className="article-tools">
+              <BacklinksInline backlinks={backlinks} onNavigate={onNavigate} />
+              {publishedAt ? <span>Опубликовано {publishedAt}</span> : null}
+            </div>
+          </>
+        ) : null}
+      </article>
+    </>
+  );
+}
+
+type BacklinksInlineProps = {
+  backlinks: GraphNode[];
+  onNavigate?: (slug: string) => void;
+};
+
+function BacklinksInline({ backlinks, onNavigate }: BacklinksInlineProps) {
+  return (
+    <section className="backlinks-inline" aria-label="Что ссылается сюда">
+      <h2>Что ссылается сюда</h2>
+      {backlinks.length === 0 ? <p>Нет обратных ссылок</p> : null}
+      {backlinks.length > 0 ? (
+        <ul>
+          {backlinks.map((node) => {
+            if (!node.slug) {
+              return (
+                <li key={node.id}>
+                  <span>{node.title}</span>
+                </li>
+              );
+            }
+
+            const slug = node.slug;
+
+            return (
+              <li key={node.id}>
+                <a
+                  href={`/pages/${encodeURIComponent(slug)}`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    onNavigate?.(slug);
+                  }}
+                >
+                  {node.title}
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
+type FactGridProps = {
+  items: InfoboxItem[];
+  links: WikiLink[];
+  onNavigate?: (slug: string) => void;
+  onProposeMissing?: (defaults: MissingProposalDefaults) => void;
+};
+
+function FactGrid({ items, links, onNavigate, onProposeMissing }: FactGridProps) {
+  return (
+    <dl className="fact-grid" data-testid="fact-grid">
+      {items.map((item) => (
+        <div className="fact-row" key={item.key}>
+          <dt>{item.key}</dt>
+          <dd>{renderInfoboxValue(item.value, links, onNavigate, onProposeMissing)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function renderInfoboxValue(
+  value: string,
+  links: WikiLink[],
+  onNavigate?: (slug: string) => void,
+  onProposeMissing?: (defaults: MissingProposalDefaults) => void,
+): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  let cursor = 0;
+
+  for (const match of value.matchAll(wikiReferencePattern)) {
+    const raw = match[0] ?? '';
+    const target = match[1] ?? '';
+    const label = match[2];
+    const index = match.index ?? 0;
+
+    if (!raw || !target) {
+      continue;
+    }
+
+    if (index > cursor) {
+      nodes.push(value.slice(cursor, index));
+    }
+
+    const displayLabel = label?.trim() || displayTarget(target);
+    const resolvedLink = resolveWikiLink(target, links);
+
+    if (resolvedLink?.resolved && resolvedLink.slug) {
+      const slug = resolvedLink.slug;
+
+      nodes.push(
+        <a
+          className="wiki-link"
+          href={`/pages/${encodeURIComponent(slug)}`}
+          key={`${target}-${index}`}
+          onClick={(event) => {
+            event.preventDefault();
+            onNavigate?.(slug);
+          }}
+        >
+          {displayLabel}
+        </a>,
+      );
+    } else {
+      const defaults = missingDefaults(target, displayLabel);
+
+      nodes.push(
+        <a
+          className="missing-link"
+          href={proposalHref(defaults)}
+          key={`${target}-${index}`}
+          onClick={(event) => {
+            event.preventDefault();
+            onProposeMissing?.(defaults);
+          }}
+        >
+          {displayLabel}
+        </a>,
+      );
+    }
+
+    cursor = index + raw.length;
+  }
+
+  if (cursor < value.length) {
+    nodes.push(value.slice(cursor));
+  }
+
+  return nodes.length > 0 ? nodes : [value];
+}
+
+export function slugFromWikiHref(href: string): string | null {
+  const trimmed = href.trim();
+
+  if (!trimmed) {
+    return null;
+  }
+
+  const hashMatch = trimmed.match(/^#\/(.+)$/);
+  if (hashMatch?.[1]) {
+    return decodeSlug(hashMatch[1]);
+  }
+
+  const pathMatch = trimmed.match(/^\/pages\/([^?#]+)$/);
+  if (pathMatch?.[1]) {
+    return decodeSlug(pathMatch[1]);
+  }
+
+  const absolute = sameOriginPath(trimmed);
+  if (absolute && absolute !== trimmed) {
+    return slugFromWikiHref(absolute);
+  }
+
+  return null;
+}
+
+export function proposalDefaultsFromHref(href: string): MissingProposalDefaults | null {
+  const trimmed = href.trim();
+
+  if (!trimmed) {
+    return null;
+  }
+
+  const path = sameOriginPath(trimmed) ?? trimmed;
+  const url = new URL(path, window.location.origin);
+
+  if (url.pathname !== '/propose') {
+    return null;
+  }
+
+  const slug = url.searchParams.get('slug')?.trim() || undefined;
+  const title = url.searchParams.get('title')?.trim() || undefined;
+
+  if (!slug && !title) {
+    return null;
+  }
+
+  return { slug, title };
+}
+
+function handleArticleClick(
+  event: globalThis.MouseEvent,
+  onNavigate?: (slug: string) => void,
+  onProposeMissing?: (defaults: MissingProposalDefaults) => void,
+) {
+  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey) {
+    return;
+  }
+
+  const target = event.target;
+
+  if (!(target instanceof Element)) {
+    return;
+  }
+
+  const anchor = target.closest('a');
+
+  if (!anchor) {
+    return;
+  }
+
+  const href = anchor.getAttribute('href') ?? '';
+  const defaults = proposalDefaultsFromHref(href);
+
+  if (defaults && onProposeMissing) {
+    event.preventDefault();
+    onProposeMissing(defaults);
+
+    return;
+  }
+
+  const slug = slugFromWikiHref(href);
+
+  if (!slug || !onNavigate) {
+    return;
+  }
+
+  event.preventDefault();
+  onNavigate(slug);
+}
+
+function resolveWikiLink(target: string, links: WikiLink[]): WikiLink | undefined {
+  const normalizedTarget = normalizeLookup(target);
+
+  return links.find((link) => {
+    return (
+      normalizeLookup(link.target) === normalizedTarget ||
+      normalizeLookup(link.title ?? '') === normalizedTarget ||
+      normalizeLookup(link.slug ?? '') === normalizedTarget
+    );
+  });
+}
+
+function proposalHref(defaults: MissingProposalDefaults): string {
+  const params = new URLSearchParams();
+
+  if (defaults.slug) {
+    params.set('slug', defaults.slug);
+  }
+
+  if (defaults.title) {
+    params.set('title', defaults.title);
+  }
+
+  const query = params.toString();
+
+  return query ? `/propose?${query}` : '/propose';
+}
+
+function categoryHref(category: string): string {
+  return `/categories/${encodeURIComponent(category)}`;
+}
+
+function formatPublishedDate(value: string): string {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return publishedDateFormatter.format(date);
+}
+
+function missingDefaults(target: string, title: string): MissingProposalDefaults {
+  const cleanTarget = displayTarget(target);
+  const cleanTitle = title.trim() || cleanTarget;
+
+  return {
+    slug: slugify(cleanTarget || cleanTitle),
+    title: cleanTitle,
+  };
+}
+
+function displayTarget(target: string): string {
+  const clean = target.split('|')[0].split('#')[0].trim().replace(/\\/g, '/').replace(/\.md$/i, '');
+  const parts = clean.split('/').filter(Boolean);
+
+  return parts[parts.length - 1] || clean;
+}
+
+function normalizeLookup(value: string): string {
+  return displayTarget(value).toLocaleLowerCase('ru');
+}
+
+function decodeSlug(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function sameOriginPath(href: string): string | null {
+  try {
+    const url = new URL(href, window.location.origin);
+
+    if (url.origin !== window.location.origin) {
+      return null;
+    }
+
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return null;
+  }
+}
+
+function pageStatus(page: PageRead): string {
+  if (page.is_stub) {
+    return 'Заготовка';
+  }
+
+  return 'BLACK HORIZON 1908';
+}

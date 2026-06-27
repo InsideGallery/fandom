@@ -118,7 +118,9 @@ describe('AppShell', () => {
     fireEvent.click(within(rail).getByRole('link', { name: 'Категории' }));
 
     expect(screen.getByRole('heading', { name: 'Категории', level: 1 })).toBeInTheDocument();
-    expect(screen.getByText(/скоро/i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: /Персонажи/ })).toBeInTheDocument();
+    });
 
     fireEvent.click(within(rail).getByRole('link', { name: 'Свежие правки' }));
 
@@ -136,6 +138,16 @@ function mockWikiFetch(input: Parameters<typeof fetch>[0]): Promise<Response> {
 
   if (url === '/api/v1/wiki/site') {
     return jsonResponse<SiteInfo>({ main_page_slug: 'Аккардион', site_title: 'Test Wiki' });
+  }
+
+  if (url === '/api/v1/wiki/categories') {
+    return jsonResponse<{ categories: { name: string; count: number }[] }>({
+      categories: [{ name: 'Персонажи', count: 3 }],
+    });
+  }
+
+  if (url.startsWith('/api/v1/wiki/categories/')) {
+    return jsonResponse<PageList>({ pages: [] });
   }
 
   if (url.startsWith('/api/v1/wiki/pages?')) {

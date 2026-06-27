@@ -273,7 +273,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Categories are only useful if readers can see and browse them; the footer bar + a category index/page is the standard Fandom browsing path and completes the taxonomy feature.
 - References: periwiki:docs/plans/2026-02-02-taxonomy-system-design.md (category page = intro + member list), `frontend/src/api/client.ts`, `frontend/src/app/AppShell.tsx`, `frontend/src/features/reader/ReaderArticle.tsx`, `docs/aic.md`.
 - Backward compatibility: Yes (additive/parity-preserving change).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-042 (NEW): Revision-history read API (domain + repo already exist)
 
