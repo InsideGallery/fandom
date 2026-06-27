@@ -1,3 +1,5 @@
+import { API } from '@/config';
+
 export type ApiPagination = {
   total: number;
   page: number;
@@ -189,9 +191,7 @@ export type WikiApiClient = {
   getRevision(id: string): Promise<RevisionRead>;
 };
 
-const defaultBaseURL = '/api/v1/wiki';
-
-export function createWikiApiClient(baseURL = defaultBaseURL): WikiApiClient {
+export function createWikiApiClient(baseURL = API.wikiBase): WikiApiClient {
   const normalizedBaseURL = baseURL.replace(/\/+$/, '');
 
   return {

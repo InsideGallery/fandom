@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 
 import type { PageRead } from '@/api/client';
+import { LIMITS } from '@/config';
 import { useAuthContext } from '@/features/auth/AuthContext';
 import { slugify } from '@/lib/slug';
 
@@ -214,7 +215,7 @@ export function ProposeEditor({
             <span>Краткое описание</span>
             <input
               value={summary}
-              maxLength={512}
+              maxLength={LIMITS.titleMaxLength}
               onChange={(event) => setSummary(event.target.value)}
               placeholder="Что изменилось"
             />

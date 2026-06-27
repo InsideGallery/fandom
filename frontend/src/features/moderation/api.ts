@@ -1,4 +1,5 @@
 import type { PageSummary } from '@/api/client';
+import { API } from '@/config';
 import { AuthApiError } from '@/features/auth/api';
 import type { ProposalKind, ProposalResponse } from '@/features/propose/api';
 
@@ -69,11 +70,9 @@ export type ModerationApiClient = {
   rejectProposal(id: string): Promise<ProposalResponse>;
 };
 
-const defaultWikiBaseURL = '/api/v1/wiki';
-
 export function createModerationApiClient(
   getToken: () => string | null,
-  baseURL = defaultWikiBaseURL,
+  baseURL = API.wikiBase,
 ): ModerationApiClient {
   const normalizedBaseURL = baseURL.replace(/\/+$/, '');
 

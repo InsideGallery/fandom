@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import type { ProposalResponse } from './api';
+import { LIMITS, STORAGE_KEYS } from '@/config';
 
-const pendingStorageKey = 'ackordion_pending_proposals';
-const maxStoredProposals = 12;
+import type { ProposalResponse } from './api';
 
 export type PendingProposal = {
   id: string;
@@ -55,7 +54,7 @@ function rememberPendingProposal(accountID: string, proposal: ProposalResponse):
   const withoutDuplicate = (stored[accountID] ?? []).filter((item) => item.id !== proposal.id);
   const next = [nextProposal, ...withoutDuplicate]
     .filter((item) => item.status === 'pending')
-    .slice(0, maxStoredProposals);
+    .slice(0, LIMITS.maxStoredProposals);
 
   stored[accountID] = next;
   writePendingProposalMap(stored);
@@ -69,7 +68,7 @@ function readPendingProposalMap(): PendingProposalMap {
   }
 
   try {
-    const raw = localStorage.getItem(pendingStorageKey);
+    const raw = localStorage.getItem(STORAGE_KEYS.pendingProposals);
 
     if (!raw) {
       return {};
@@ -86,7 +85,7 @@ function writePendingProposalMap(value: PendingProposalMap) {
     return;
   }
 
-  localStorage.setItem(pendingStorageKey, JSON.stringify(value));
+  localStorage.setItem(STORAGE_KEYS.pendingProposals, JSON.stringify(value));
 }
 
 function proposalLabel(proposal: ProposalResponse): string {

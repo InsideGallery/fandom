@@ -1,4 +1,5 @@
 import type { GraphNode, PageGraph, WikiGraph } from '@/api/client';
+import { GRAPH } from '@/config';
 
 export type GraphPanelProps = {
   error?: string | null;
@@ -15,10 +16,7 @@ type Point = {
 
 type PositionedNode = GraphNode & Point;
 
-const graphSize = 300;
-const graphCenter = graphSize / 2;
-const knownRadius = 90;
-const missingRadius = 126;
+const graphCenter = GRAPH.size / 2;
 
 export function GraphPanel({
   error,
@@ -45,7 +43,7 @@ export function GraphPanel({
 
       <svg
         className="graph"
-        viewBox={`0 0 ${graphSize} ${graphSize}`}
+        viewBox={`0 0 ${GRAPH.size} ${GRAPH.size}`}
         role="img"
         aria-label="Граф страниц"
         data-testid="graph-svg"
@@ -243,11 +241,11 @@ function layoutRadialNodes(graph: WikiGraph): PositionedNode[] {
   const positions = new Map<string, Point>();
 
   knownNodes.forEach((node, index) => {
-    positions.set(node.id, polarPoint(knownRadius, index, knownNodes.length));
+    positions.set(node.id, polarPoint(GRAPH.knownRadius, index, knownNodes.length));
   });
 
   missingNodes.forEach((node, index) => {
-    positions.set(node.id, polarPoint(missingRadius, index, missingNodes.length || 1));
+    positions.set(node.id, polarPoint(GRAPH.missingRadius, index, missingNodes.length || 1));
   });
 
   return graph.nodes.map((node) => {

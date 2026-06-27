@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
+import { LIMITS } from '@/config';
 import { useAuthContext } from '@/features/auth/AuthContext';
 import { UnifiedDiffView } from '@/features/diff/UnifiedDiffView';
 import type { ProposalResponse } from '@/features/propose/api';
@@ -24,8 +25,6 @@ type DecisionNotice = {
   tone: 'success';
   message: string;
 };
-
-const proposalLimit = 50;
 
 export function ModerationDashboard({
   selectedProposalID,
@@ -67,7 +66,7 @@ export function ModerationDashboard({
       setListError(null);
 
       try {
-        const result = await api.listPendingProposals({ limit: proposalLimit });
+        const result = await api.listPendingProposals({ limit: LIMITS.proposalLimit });
 
         if (cancelled) {
           return;
@@ -141,7 +140,10 @@ export function ModerationDashboard({
     setListError(null);
 
     try {
-      const result = await api.listPendingProposals({ limit: proposalLimit, cursor: nextCursor });
+      const result = await api.listPendingProposals({
+        limit: LIMITS.proposalLimit,
+        cursor: nextCursor,
+      });
 
       setProposals((current) => appendUniqueProposals(current, result.proposals));
       setNextCursor(result.next_cursor ?? null);

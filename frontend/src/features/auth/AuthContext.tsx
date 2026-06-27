@@ -1,10 +1,9 @@
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
 
+import { STORAGE_KEYS } from '@/config';
+
 import type { AccountResponse } from './api';
 import { createAuthApiClient } from './api';
-
-const tokenStorageKey = 'ackordion_auth_token';
-const accountStorageKey = 'ackordion_auth_account';
 
 type StoredAuth = {
   token: string | null;
@@ -104,8 +103,8 @@ function loadStoredAuth(): StoredAuth {
   }
 
   try {
-    const token = localStorage.getItem(tokenStorageKey);
-    const rawAccount = localStorage.getItem(accountStorageKey);
+    const token = localStorage.getItem(STORAGE_KEYS.authToken);
+    const rawAccount = localStorage.getItem(STORAGE_KEYS.authAccount);
     const account = rawAccount ? (JSON.parse(rawAccount) as AccountResponse) : null;
 
     return { token, account };
@@ -119,8 +118,8 @@ function writeStoredAuth(token: string, account: AccountResponse) {
     return;
   }
 
-  localStorage.setItem(tokenStorageKey, token);
-  localStorage.setItem(accountStorageKey, JSON.stringify(account));
+  localStorage.setItem(STORAGE_KEYS.authToken, token);
+  localStorage.setItem(STORAGE_KEYS.authAccount, JSON.stringify(account));
 }
 
 function clearStoredAuth() {
@@ -128,6 +127,6 @@ function clearStoredAuth() {
     return;
   }
 
-  localStorage.removeItem(tokenStorageKey);
-  localStorage.removeItem(accountStorageKey);
+  localStorage.removeItem(STORAGE_KEYS.authToken);
+  localStorage.removeItem(STORAGE_KEYS.authAccount);
 }

@@ -1,3 +1,4 @@
+import { API } from '@/config';
 import { AuthApiError } from '@/features/auth/api';
 
 export type ProposalKind = 'new' | 'edit';
@@ -51,11 +52,9 @@ export type ProposeApiClient = {
   uploadMedia(input: { file: File; pageID?: string }): Promise<MediaUploadResponse>;
 };
 
-const defaultWikiBaseURL = '/api/v1/wiki';
-
 export function createProposeApiClient(
   getToken: () => string | null,
-  baseURL = defaultWikiBaseURL,
+  baseURL = API.wikiBase,
 ): ProposeApiClient {
   const normalizedBaseURL = baseURL.replace(/\/+$/, '');
 

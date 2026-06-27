@@ -1,3 +1,5 @@
+import { API } from '@/config';
+
 export type AccountResponse = {
   id: string;
   email: string;
@@ -64,9 +66,7 @@ export type AuthApiClient = {
   changePassword(token: string, input: ChangePasswordRequest): Promise<AccountResponse>;
 };
 
-const defaultAuthBaseURL = '/api/v1/auth';
-
-export function createAuthApiClient(baseURL = defaultAuthBaseURL): AuthApiClient {
+export function createAuthApiClient(baseURL = API.authBase): AuthApiClient {
   const normalizedBaseURL = baseURL.replace(/\/+$/, '');
 
   return {

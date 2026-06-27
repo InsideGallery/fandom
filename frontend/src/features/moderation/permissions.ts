@@ -1,8 +1,9 @@
+import { API, ROLES, SCOPES } from '@/config';
 import type { AccountResponse } from '@/features/auth/api';
 
-const moderationBasePath = '/api/v1/wiki/moderation';
-const moderationQueuePath = '/api/v1/wiki/moderation/proposals';
-const moderatorRoles = new Set(['moderator', 'superadmin']);
+const moderationBasePath = `${API.wikiBase}/moderation`;
+const moderationQueuePath = `${API.wikiBase}/moderation/proposals`;
+const moderatorRoles = new Set([ROLES.moderator, ROLES.superadmin]);
 
 export function hasModeratorScope(account?: AccountResponse | null): boolean {
   if (!account) {
@@ -33,7 +34,7 @@ function scopeGrantsModeration(rawScope: string): boolean {
     return false;
   }
 
-  if (ownership !== 'admin' && ownership !== '*') {
+  if (ownership !== SCOPES.adminOwnership && ownership !== '*') {
     return false;
   }
 

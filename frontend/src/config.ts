@@ -1,0 +1,44 @@
+const apiV1Base = (import.meta.env.VITE_API_BASE || '/api/v1').replace(/\/+$/, '');
+
+export const API = {
+  wikiBase: `${apiV1Base}/wiki`,
+  authBase: `${apiV1Base}/auth`,
+};
+
+export const STORAGE_KEYS = {
+  authToken: 'ackordion_auth_token',
+  authAccount: 'ackordion_auth_account',
+  pendingProposals: 'ackordion_pending_proposals',
+};
+
+export const SITE = {
+  title: 'BLACK HORIZON 1908',
+  brandPrimary: 'BLACK HORIZON',
+  brandSecondary: '1908',
+};
+
+export const ASSETS = {
+  storyCover: new URL('./assets/story-cover.png', import.meta.url).href,
+};
+
+export const LIMITS = {
+  pageLimit: 100,
+  proposalLimit: 50,
+  maxStoredProposals: 12,
+  titleMaxLength: 512,
+};
+
+export const GRAPH = {
+  size: 300,
+  knownRadius: 90,
+  missingRadius: 126,
+};
+
+export const ROLES = {
+  moderator: 'moderator',
+  superadmin: 'superadmin',
+};
+
+export const SCOPES = {
+  adminOwnership: 'admin',
+};

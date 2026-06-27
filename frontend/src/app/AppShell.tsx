@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { PageGraph, PageRead, PageSummary } from '@/api/client';
 import { wikiApiClient } from '@/api/client';
+import { ASSETS, LIMITS, SITE } from '@/config';
 import { useAuthContext } from '@/features/auth/AuthContext';
 import { ChangePasswordPage, LoginPage, RegisterPage } from '@/features/auth/AuthPages';
 import { AuthPanel } from '@/features/auth/AuthPanel';
@@ -19,8 +20,6 @@ import { ReaderArticle } from '@/features/reader/ReaderArticle';
 import { TableOfContents } from '@/features/reader/TableOfContents';
 import { PageListSidebar, sortPagesByTitle } from '@/features/search/PageListSidebar';
 
-const storyCover = new URL('../../../Костя/assets/story-cover.png', import.meta.url).href;
-const pageLimit = 100;
 const pageDateFormatter = new Intl.DateTimeFormat('ru', {
   dateStyle: 'medium',
   timeStyle: 'short',
@@ -172,7 +171,7 @@ function AppShell() {
       setPageListError(null);
 
       try {
-        const result = await wikiApiClient.listPages(contentLang, { limit: pageLimit });
+        const result = await wikiApiClient.listPages(contentLang, { limit: LIMITS.pageLimit });
 
         if (cancelled) {
           return;
@@ -279,7 +278,7 @@ function AppShell() {
         }
 
         setActivePage(page);
-        document.title = `${page.title} - BLACK HORIZON 1908`;
+        document.title = `${page.title} - ${SITE.title}`;
 
         if (page.redirected_from && !redirectNo) {
           window.history.replaceState(
@@ -366,7 +365,7 @@ function AppShell() {
       try {
         const result = await wikiApiClient.searchPages(contentLang, {
           q: trimmedQuery,
-          limit: pageLimit,
+          limit: LIMITS.pageLimit,
         });
 
         if (!cancelled) {
@@ -552,7 +551,7 @@ function AppShell() {
               backlinks={pageGraph?.backlinks ?? []}
               currentLang={contentLang}
               error={readerError}
-              fallbackCoverImage={storyCover}
+              fallbackCoverImage={ASSETS.storyCover}
               homeSlug={homeSlug}
               isLoading={isLoadingPages || isLoadingPage}
               outboundIds={pageGraph?.graph.adjacency[pageGraph.center.id] ?? []}

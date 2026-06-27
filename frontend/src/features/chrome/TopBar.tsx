@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import { SITE } from '@/config';
+
 export type TopBarProps = {
   query: string;
   onQueryChange: (query: string) => void;
@@ -20,14 +22,14 @@ export function TopBar({
       <a
         className="brand"
         href={brandHref}
-        aria-label="BLACK HORIZON 1908"
+        aria-label={SITE.title}
         onClick={(event) => {
           event.preventDefault();
           onNavigateHome();
         }}
       >
-        <span>BLACK HORIZON</span>
-        <strong>1908</strong>
+        <span>{SITE.brandPrimary}</span>
+        <strong>{SITE.brandSecondary}</strong>
       </a>
 
       <label className="search-box">

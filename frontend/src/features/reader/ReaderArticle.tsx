@@ -2,6 +2,7 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 
 import type { GraphNode, InfoboxItem, PageRead, TranslationLink, WikiLink } from '@/api/client';
+import { SITE } from '@/config';
 import { slugify } from '@/lib/slug';
 
 export type ReaderArticleProps = {
@@ -46,7 +47,7 @@ export function ReaderArticle({
   page,
   relevant = [],
   showCover,
-  siteTitle = 'BLACK HORIZON 1908',
+  siteTitle = SITE.title,
   currentLang,
   activeSlug,
   onEdit,
@@ -576,7 +577,7 @@ function pageStatus(page: PageRead): string {
     return 'Заготовка';
   }
 
-  return 'BLACK HORIZON 1908';
+  return '';
 }
 
 type MissingPageStateProps = {
