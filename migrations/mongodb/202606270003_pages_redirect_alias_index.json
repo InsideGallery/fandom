@@ -1,0 +1,18 @@
+{
+  "id": "202606270003",
+  "description": "add pages aliases sparse multikey index",
+  "operations": [
+    {
+      "type": "create_index",
+      "collection": "pages",
+      "name": "aliases_1",
+      "keys": [
+        {
+          "field": "aliases",
+          "order": 1
+        }
+      ],
+      "sparse": true
+    }
+  ]
+}

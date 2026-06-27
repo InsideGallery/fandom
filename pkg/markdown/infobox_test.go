@@ -117,6 +117,9 @@ func TestIsReservedMetadataKeyIncludesCategories(t *testing.T) {
 		{"CATEGORY", true},
 		{"slug", true},
 		{"tags", true},
+		{"redirect", true},
+		{"Redirect", true},
+		{"REDIRECT", true},
 		{"инфобокс", false},
 		{"title", false},
 	}
@@ -125,6 +128,100 @@ func TestIsReservedMetadataKeyIncludesCategories(t *testing.T) {
 		got := isReservedMetadataKey(tt.key)
 		if got != tt.reserved {
 			t.Fatalf("isReservedMetadataKey(%q) = %v, want %v", tt.key, got, tt.reserved)
+		}
+	}
+}
+
+func TestExtractRoutingRedirectNormalizesToSlug(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name       string
+		meta       map[string]any
+		redirect   string
+		aliasesLen int
+		aliasesNil bool
+	}{
+		{
+			name:       "redirect plain slug",
+			meta:       map[string]any{"redirect": "Виренор"},
+			redirect:   "virenor",
+			aliasesNil: true,
+		},
+		{
+			name:       "redirect with .md suffix stripped",
+			meta:       map[string]any{"redirect": "Виренор.md"},
+			redirect:   "virenor",
+			aliasesNil: true,
+		},
+		{
+			name:       "redirect empty string",
+			meta:       map[string]any{"redirect": ""},
+			redirect:   "",
+			aliasesNil: true,
+		},
+		{
+			name:       "aliases as slice two distinct",
+			meta:       map[string]any{"aliases": []any{"Аккардион", "Виренор"}},
+			aliasesLen: 2,
+		},
+		{
+			name:       "alias singular",
+			meta:       map[string]any{"alias": "Аккардион"},
+			aliasesLen: 1,
+		},
+		{
+			name:       "redirect and aliases together",
+			meta:       map[string]any{"redirect": "Виренор", "aliases": []any{"Аккардион"}},
+			redirect:   "virenor",
+			aliasesLen: 1,
+		},
+		{
+			name:       "aliases deduplicated",
+			meta:       map[string]any{"aliases": []any{"Аккардион", "Аккардион"}},
+			aliasesLen: 1,
+		},
+		{
+			name:       "nil meta",
+			aliasesNil: true,
+		},
+		{
+			name:       "empty meta",
+			meta:       map[string]any{},
+			aliasesNil: true,
+		},
+	}
+
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			gotRedirect, gotAliases := ExtractRouting(tt.meta)
+
+			if gotRedirect != tt.redirect {
+				t.Fatalf("redirect = %q, want %q", gotRedirect, tt.redirect)
+			}
+
+			if tt.aliasesNil && gotAliases != nil {
+				t.Fatalf("aliases = %#v, want nil", gotAliases)
+			}
+
+			if !tt.aliasesNil && len(gotAliases) != tt.aliasesLen {
+				t.Fatalf("aliases len = %d, want %d: %v", len(gotAliases), tt.aliasesLen, gotAliases)
+			}
+		})
+	}
+}
+
+func TestRedirectNotAppearsAsInfoboxItem(t *testing.T) {
+	t.Parallel()
+
+	source := "---\nredirect: Виренор\ntitle: Тест\n---\n"
+	_, _, _, infobox := Render(source)
+
+	for _, item := range infobox.Items {
+		if item.Key == "redirect" {
+			t.Fatalf("unexpected infobox item %#v: redirect must not appear as a fact", item)
 		}
 	}
 }

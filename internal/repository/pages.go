@@ -1,0 +1,611 @@
+package repository
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	domaingraph "github.com/InsideGallery/fandom/internal/domain/graph"
+	domainpage "github.com/InsideGallery/fandom/internal/domain/page"
+	"github.com/InsideGallery/fandom/pkg/validate"
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
+
+	"github.com/InsideGallery/core/db/mongodb"
+)
+
+const (
+	collectionPages          = "pages"
+	indexPagesSlug           = "slug_1"
+	indexPagesText           = "pages_text_search"
+	indexPagesCategories     = "categories_1"
+	indexPagesRedirectTarget = "redirect_target_1"
+	indexPagesAliases        = "aliases_1"
+	pageMediaURLsKey         = "media_urls"
+	russianLocale            = "ru"
+	textScoreKey             = "score"
+	textIndexKeyType         = "text"
+)
+
+type Pages struct {
+	db *mongodb.MongoClient
+}
+
+func NewPages(db *mongodb.MongoClient) *Pages {
+	return &Pages{db: db}
+}
+
+func (s *Pages) EnsureIndexes(ctx context.Context) error {
+	db, err := s.requireDB()
+	if err != nil {
+		return err
+	}
+
+	_, err = db.Collection(collectionPages).Indexes().CreateMany(ctx, pagesIndexModels())
+
+	return err
+}
+
+func (s *Pages) Create(ctx context.Context, page *domainpage.Page) error {
+	if err := page.NormalizeForCreate(); err != nil {
+		return err
+	}
+
+	db, err := s.requireDB()
+	if err != nil {
+		return err
+	}
+
+	err = db.InsertOne(ctx, collectionPages, page)
+	if mongo.IsDuplicateKeyError(err) {
+		return domainpage.ErrPageAlreadyExists
+	}
+
+	if err != nil {
+		return fmt.Errorf("create page: %w", err)
+	}
+
+	return nil
+}
+
+func (s *Pages) GetByID(ctx context.Context, id string) (*domainpage.Page, error) {
+	pageID, err := validatePageID(id)
+	if err != nil {
+		return nil, err
+	}
+
+	db, err := s.requireDB()
+	if err != nil {
+		return nil, err
+	}
+
+	page := new(domainpage.Page)
+
+	err = db.FindOne(ctx, collectionPages, page, bson.D{{Key: "_id", Value: pageID}})
+	if err == mongo.ErrNoDocuments {
+		return nil, domainpage.ErrPageNotFound
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("get page by id: %w", err)
+	}
+
+	return page, nil
+}
+
+func (s *Pages) GetBySlug(ctx context.Context, slug string) (*domainpage.Page, error) {
+	normalizedSlug, err := validatePageSlug(slug)
+	if err != nil {
+		return nil, err
+	}
+
+	db, err := s.requireDB()
+	if err != nil {
+		return nil, err
+	}
+
+	page := new(domainpage.Page)
+
+	err = db.FindOne(ctx, collectionPages, page, bson.D{{Key: "slug", Value: normalizedSlug}})
+	if err == mongo.ErrNoDocuments {
+		return nil, domainpage.ErrPageNotFound
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("get page by slug: %w", err)
+	}
+
+	return page, nil
+}
+
+// GetBySlugOrAlias looks up a page by exact slug first, then by aliases array.
+func (s *Pages) GetBySlugOrAlias(ctx context.Context, slug string) (*domainpage.Page, error) {
+	normalizedSlug, err := validatePageSlug(slug)
+	if err != nil {
+		return nil, err
+	}
+
+	db, err := s.requireDB()
+	if err != nil {
+		return nil, err
+	}
+
+	page := new(domainpage.Page)
+
+	err = db.FindOne(ctx, collectionPages, page, bson.D{{Key: "slug", Value: normalizedSlug}})
+	if err == nil {
+		return page, nil
+	}
+
+	if err != mongo.ErrNoDocuments {
+		return nil, fmt.Errorf("get page by slug: %w", err)
+	}
+
+	page = new(domainpage.Page)
+
+	err = db.FindOne(ctx, collectionPages, page, bson.D{{Key: "aliases", Value: normalizedSlug}})
+	if err == mongo.ErrNoDocuments {
+		return nil, domainpage.ErrPageNotFound
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("get page by alias: %w", err)
+	}
+
+	return page, nil
+}
+
+func (s *Pages) List(ctx context.Context, cursor domainpage.Cursor) ([]*domainpage.Page, error) {
+	filter, findOptions, err := pageListQuery(cursor)
+	if err != nil {
+		return nil, err
+	}
+
+	db, err := s.requireDB()
+	if err != nil {
+		return nil, err
+	}
+
+	results, err := db.Find(ctx, collectionPages, new(domainpage.Page), filter, findOptions)
+	if err != nil {
+		return nil, fmt.Errorf("list pages: %w", err)
+	}
+
+	return decodePages(results), nil
+}
+
+func (s *Pages) Search(ctx context.Context, query string, cursor domainpage.Cursor) ([]*domainpage.Page, error) {
+	filter, findOptions, err := pageSearchQuery(query, cursor)
+	if err != nil {
+		return nil, err
+	}
+
+	db, err := s.requireDB()
+	if err != nil {
+		return nil, err
+	}
+
+	results, err := db.Find(ctx, collectionPages, new(domainpage.Page), filter, findOptions)
+	if err != nil {
+		return nil, fmt.Errorf("search pages: %w", err)
+	}
+
+	return decodePages(results), nil
+}
+
+func (s *Pages) ListOutboundLinks(ctx context.Context) ([]domaingraph.PageLinks, error) {
+	db, err := s.requireDB()
+	if err != nil {
+		return nil, err
+	}
+
+	results, err := db.Aggregate(
+		ctx,
+		collectionPages,
+		new(domaingraph.PageLinks),
+		pageOutboundLinksPipeline(),
+		options.Aggregate().SetCollation(pageRussianCollation()),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list page outbound links: %w", err)
+	}
+
+	return decodePageLinks(results), nil
+}
+
+func (s *Pages) AddMediaURL(ctx context.Context, pageID, mediaURL string) error {
+	return s.updateMediaURL(ctx, pageID, mediaURL, "$addToSet")
+}
+
+func (s *Pages) RemoveMediaURL(ctx context.Context, pageID, mediaURL string) error {
+	return s.updateMediaURL(ctx, pageID, mediaURL, "$pull")
+}
+
+func pagesIndexModels() []mongo.IndexModel {
+	return []mongo.IndexModel{
+		pagesSlugIndexModel(),
+		pagesTextIndexModel(),
+		pagesCategoriesIndexModel(),
+		pagesRedirectTargetIndexModel(),
+		pagesAliasesIndexModel(),
+	}
+}
+
+func pagesRedirectTargetIndexModel() mongo.IndexModel {
+	return mongo.IndexModel{
+		Keys: bson.D{{Key: "redirect_target", Value: 1}},
+		Options: options.Index().
+			SetName(indexPagesRedirectTarget).
+			SetPartialFilterExpression(bson.D{{Key: "redirect_target", Value: bson.D{{Key: "$exists", Value: true}}}}),
+	}
+}
+
+// pagesAliasesIndexModel creates a sparse multikey index on aliases.
+// Intentionally non-unique: duplicate aliases across pages are allowed so that
+// concurrent proposals do not fail at the DB layer. GetBySlugOrAlias returns the
+// first match, so unique enforcement belongs at the application layer if needed.
+func pagesAliasesIndexModel() mongo.IndexModel {
+	return mongo.IndexModel{
+		Keys:    bson.D{{Key: "aliases", Value: 1}},
+		Options: options.Index().SetName(indexPagesAliases).SetSparse(true),
+	}
+}
+
+func pagesSlugIndexModel() mongo.IndexModel {
+	return mongo.IndexModel{
+		Keys: bson.D{{Key: "slug", Value: 1}},
+		Options: options.Index().
+			SetName(indexPagesSlug).
+			SetUnique(true),
+	}
+}
+
+func pagesTextIndexModel() mongo.IndexModel {
+	return mongo.IndexModel{
+		Keys: bson.D{
+			{Key: "title", Value: textIndexKeyType},
+			{Key: "slug", Value: textIndexKeyType},
+		},
+		Options: options.Index().SetName(indexPagesText),
+	}
+}
+
+func pagesCategoriesIndexModel() mongo.IndexModel {
+	return mongo.IndexModel{
+		Keys:    bson.D{{Key: "categories", Value: 1}},
+		Options: options.Index().SetName(indexPagesCategories),
+	}
+}
+
+func (s *Pages) ListByCategory(ctx context.Context, name string, cursor domainpage.Cursor) ([]*domainpage.Page, error) {
+	filter, findOptions, err := pageCategoryQuery(name, cursor)
+	if err != nil {
+		return nil, err
+	}
+
+	db, err := s.requireDB()
+	if err != nil {
+		return nil, err
+	}
+
+	results, err := db.Find(ctx, collectionPages, new(domainpage.Page), filter, findOptions)
+	if err != nil {
+		return nil, fmt.Errorf("list pages by category: %w", err)
+	}
+
+	return decodePages(results), nil
+}
+
+func (s *Pages) ListCategories(ctx context.Context) ([]domainpage.CategoryCount, error) {
+	db, err := s.requireDB()
+	if err != nil {
+		return nil, err
+	}
+
+	results, err := db.Aggregate(
+		ctx,
+		collectionPages,
+		new(domainpage.CategoryCount),
+		pagesCategoriesAggregationPipeline(),
+		options.Aggregate().SetCollation(pageRussianCollation()),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list categories: %w", err)
+	}
+
+	return decodeCategoryCounts(results), nil
+}
+
+func pageListQuery(cursor domainpage.Cursor) (bson.M, *options.FindOptions, error) {
+	normalizedCursor, err := normalizeRepositoryCursor(cursor)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	filter := bson.M{}
+	if normalizedCursor.LastID != "" {
+		filter["_id"] = bson.M{"$gt": normalizedCursor.LastID}
+	}
+
+	return filter, pageFindOptions(normalizedCursor), nil
+}
+
+func pageSearchQuery(query string, cursor domainpage.Cursor) (bson.M, *options.FindOptions, error) {
+	normalizedQuery := strings.TrimSpace(query)
+	if normalizedQuery == "" {
+		return nil, nil, fmt.Errorf("%w: query is required", domainpage.ErrInvalidInput)
+	}
+
+	if err := validate.MongoStringValue(normalizedQuery, domainpage.SearchMaxLength); err != nil {
+		return nil, nil, fmt.Errorf("%w: query: %w", domainpage.ErrInvalidInput, err)
+	}
+
+	normalizedCursor, err := normalizeRepositoryCursor(cursor)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	search := bson.M{
+		"$text": bson.M{"$search": normalizedQuery},
+	}
+
+	if normalizedCursor.LastID == "" {
+		return search, pageTextSearchFindOptions(normalizedCursor), nil
+	}
+
+	return bson.M{
+		"$and": bson.A{
+			search,
+			bson.M{"_id": bson.M{"$gt": normalizedCursor.LastID}},
+		},
+	}, pageTextSearchFindOptions(normalizedCursor), nil
+}
+
+func pageFindOptions(cursor domainpage.Cursor) *options.FindOptions {
+	return options.Find().
+		SetLimit(int64(cursor.Limit)).
+		SetSort(bson.D{
+			{Key: "title", Value: 1},
+			{Key: "_id", Value: 1},
+		}).
+		SetCollation(pageRussianCollation())
+}
+
+func pageTextSearchFindOptions(cursor domainpage.Cursor) *options.FindOptions {
+	scoreMeta := bson.M{"$meta": "textScore"}
+
+	return options.Find().
+		SetLimit(int64(cursor.Limit)).
+		SetProjection(bson.M{textScoreKey: scoreMeta}).
+		SetSort(bson.D{
+			{Key: textScoreKey, Value: scoreMeta},
+			{Key: "title", Value: 1},
+			{Key: "_id", Value: 1},
+		})
+}
+
+func pageOutboundLinksPipeline() mongo.Pipeline {
+	return mongo.Pipeline{
+		{{
+			Key: "$lookup",
+			Value: bson.D{
+				{Key: "from", Value: collectionPageRevisions},
+				{Key: "localField", Value: "current_revision"},
+				{Key: "foreignField", Value: "_id"},
+				{Key: "as", Value: "revision"},
+			},
+		}},
+		{{
+			Key: "$unwind",
+			Value: bson.D{
+				{Key: "path", Value: "$revision"},
+				{Key: "preserveNullAndEmptyArrays", Value: true},
+			},
+		}},
+		{{
+			Key: "$project",
+			Value: bson.D{
+				{Key: "_id", Value: 1},
+				{Key: "slug", Value: 1},
+				{Key: "title", Value: 1},
+				{Key: "current_revision", Value: 1},
+				{Key: "links", Value: bson.D{{Key: "$ifNull", Value: bson.A{"$revision.links", bson.A{}}}}},
+			},
+		}},
+		{{
+			Key: "$sort",
+			Value: bson.D{
+				{Key: "title", Value: 1},
+				{Key: "_id", Value: 1},
+			},
+		}},
+	}
+}
+
+func pageCategoryQuery(name string, cursor domainpage.Cursor) (bson.M, *options.FindOptions, error) {
+	normalizedName := strings.TrimSpace(name)
+	if normalizedName == "" {
+		return nil, nil, fmt.Errorf("%w: category name is required", domainpage.ErrInvalidInput)
+	}
+
+	normalizedCursor, err := normalizeRepositoryCursor(cursor)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	filter := bson.M{"categories": normalizedName}
+	if normalizedCursor.LastID != "" {
+		filter["_id"] = bson.M{"$gt": normalizedCursor.LastID}
+	}
+
+	return filter, pageFindOptions(normalizedCursor), nil
+}
+
+func pagesCategoriesAggregationPipeline() mongo.Pipeline {
+	return mongo.Pipeline{
+		{{Key: "$unwind", Value: "$categories"}},
+		{{Key: "$group", Value: bson.D{
+			{Key: "_id", Value: "$categories"},
+			{Key: "count", Value: bson.D{{Key: "$sum", Value: 1}}},
+		}}},
+		{{Key: "$sort", Value: bson.D{{Key: "_id", Value: 1}}}},
+	}
+}
+
+func decodeCategoryCounts(results []interface{}) []domainpage.CategoryCount {
+	counts := make([]domainpage.CategoryCount, 0, len(results))
+	for _, item := range results {
+		count, ok := item.(domainpage.CategoryCount)
+		if !ok {
+			continue
+		}
+
+		counts = append(counts, count)
+	}
+
+	return counts
+}
+
+func pageRussianCollation() *options.Collation {
+	return &options.Collation{
+		Locale:   russianLocale,
+		Strength: 2,
+	}
+}
+
+func decodePages(results []interface{}) []*domainpage.Page {
+	pages := make([]*domainpage.Page, 0, len(results))
+	for _, item := range results {
+		page, ok := item.(domainpage.Page)
+		if !ok {
+			continue
+		}
+
+		pageCopy := page
+		pages = append(pages, &pageCopy)
+	}
+
+	return pages
+}
+
+func decodePageLinks(results []interface{}) []domaingraph.PageLinks {
+	pageLinks := make([]domaingraph.PageLinks, 0, len(results))
+	for _, item := range results {
+		projection, ok := item.(domaingraph.PageLinks)
+		if !ok {
+			continue
+		}
+
+		pageLinks = append(pageLinks, projection)
+	}
+
+	return pageLinks
+}
+
+func (s *Pages) requireDB() (*mongodb.MongoClient, error) {
+	if s == nil || s.db == nil {
+		return nil, fmt.Errorf("%w: mongodb client is required", domainpage.ErrInvalidInput)
+	}
+
+	return s.db, nil
+}
+
+func (s *Pages) updateMediaURL(ctx context.Context, pageID, mediaURL, operator string) error {
+	normalizedPageID, normalizedMediaURL, err := validateMediaReference(pageID, mediaURL)
+	if err != nil {
+		return err
+	}
+
+	db, err := s.requireDB()
+	if err != nil {
+		return err
+	}
+
+	result, err := db.Collection(collectionPages).UpdateOne(
+		ctx,
+		bson.D{{Key: "_id", Value: normalizedPageID}},
+		bson.D{{Key: operator, Value: bson.D{{Key: pageMediaURLsKey, Value: normalizedMediaURL}}}},
+	)
+	if err != nil {
+		return fmt.Errorf("update page media urls: %w", err)
+	}
+
+	if result.MatchedCount == 0 {
+		return domainpage.ErrPageNotFound
+	}
+
+	return nil
+}
+
+func validatePageSlug(slug string) (string, error) {
+	normalizedSlug := domainpage.NormalizeSlug(slug, "")
+	if normalizedSlug == "" {
+		return "", fmt.Errorf("%w: slug is required", domainpage.ErrInvalidInput)
+	}
+
+	if err := validate.MongoStringValue(normalizedSlug, domainpage.SlugMaxLength); err != nil {
+		return "", fmt.Errorf("%w: slug: %w", domainpage.ErrInvalidInput, err)
+	}
+
+	return normalizedSlug, nil
+}
+
+func validatePageID(id string) (string, error) {
+	pageID := strings.TrimSpace(id)
+	if err := validate.MongoID(pageID); err != nil {
+		return "", fmt.Errorf("%w: page id: %w", domainpage.ErrInvalidInput, err)
+	}
+
+	return pageID, nil
+}
+
+func validateMediaReference(pageID, mediaURL string) (string, string, error) {
+	normalizedPageID, err := validatePageID(pageID)
+	if err != nil {
+		return "", "", err
+	}
+
+	normalizedMediaURL, err := validateMediaURL(mediaURL)
+	if err != nil {
+		return "", "", err
+	}
+
+	return normalizedPageID, normalizedMediaURL, nil
+}
+
+func validateMediaURL(mediaURL string) (string, error) {
+	normalizedMediaURL := strings.TrimSpace(mediaURL)
+	if normalizedMediaURL == "" {
+		return "", fmt.Errorf("%w: media url is required", domainpage.ErrInvalidInput)
+	}
+
+	if err := validate.MongoStringValue(normalizedMediaURL, domainpage.MediaURLMaxLength); err != nil {
+		return "", fmt.Errorf("%w: media url: %w", domainpage.ErrInvalidInput, err)
+	}
+
+	return normalizedMediaURL, nil
+}
+
+func normalizeRepositoryCursor(cursor domainpage.Cursor) (domainpage.Cursor, error) {
+	limit := cursor.Limit
+	if limit <= 0 {
+		return domainpage.Cursor{}, fmt.Errorf("%w: limit must be greater than zero", domainpage.ErrInvalidInput)
+	}
+
+	if limit > domainpage.MaxListLimit {
+		limit = domainpage.MaxListLimit
+	}
+
+	lastID := strings.TrimSpace(cursor.LastID)
+	if lastID != "" {
+		if err := validate.MongoID(lastID); err != nil {
+			return domainpage.Cursor{}, fmt.Errorf("%w: last_id: %w", domainpage.ErrInvalidInput, err)
+		}
+	}
+
+	return domainpage.Cursor{
+		LastID: lastID,
+		Limit:  limit,
+	}, nil
+}

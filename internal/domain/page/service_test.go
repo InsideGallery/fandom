@@ -1,0 +1,545 @@
+package page
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/InsideGallery/fandom/pkg/markdown"
+)
+
+type fakePageRepository struct {
+	pages map[string]*Page
+}
+
+func newFakePageRepository() *fakePageRepository {
+	return &fakePageRepository{
+		pages: make(map[string]*Page),
+	}
+}
+
+func (r *fakePageRepository) Create(_ context.Context, page *Page) error {
+	if _, ok := r.pages[page.Slug]; ok {
+		return ErrPageAlreadyExists
+	}
+
+	r.pages[page.Slug] = page
+
+	return nil
+}
+
+func (r *fakePageRepository) GetByID(_ context.Context, id string) (*Page, error) {
+	for _, page := range r.pages {
+		if page.ID == id {
+			return page, nil
+		}
+	}
+
+	return nil, ErrPageNotFound
+}
+
+func (r *fakePageRepository) GetBySlug(_ context.Context, slug string) (*Page, error) {
+	page, ok := r.pages[slug]
+	if !ok {
+		return nil, ErrPageNotFound
+	}
+
+	return page, nil
+}
+
+func (r *fakePageRepository) GetBySlugOrAlias(_ context.Context, slug string) (*Page, error) {
+	if page, ok := r.pages[slug]; ok {
+		return page, nil
+	}
+
+	for _, page := range r.pages {
+		for _, alias := range page.Aliases {
+			if alias == slug {
+				return page, nil
+			}
+		}
+	}
+
+	return nil, ErrPageNotFound
+}
+
+func (r *fakePageRepository) List(_ context.Context, cursor Cursor) ([]*Page, error) {
+	pages := make([]*Page, 0, len(r.pages))
+	for _, page := range r.pages {
+		if cursor.LastID == "" || page.ID > cursor.LastID {
+			pages = append(pages, page)
+		}
+	}
+
+	if len(pages) > cursor.Limit {
+		return pages[:cursor.Limit], nil
+	}
+
+	return pages, nil
+}
+
+func (r *fakePageRepository) Search(_ context.Context, query string, cursor Cursor) ([]*Page, error) {
+	pages := make([]*Page, 0, len(r.pages))
+	query = strings.ToLower(query)
+
+	for _, page := range r.pages {
+		if cursor.LastID != "" && page.ID <= cursor.LastID {
+			continue
+		}
+
+		if strings.Contains(strings.ToLower(page.Title), query) || strings.Contains(strings.ToLower(page.Slug), query) {
+			pages = append(pages, page)
+		}
+	}
+
+	if len(pages) > cursor.Limit {
+		return pages[:cursor.Limit], nil
+	}
+
+	return pages, nil
+}
+
+type fakeRevisionRepository struct {
+	revisions       map[string]*PageRevision
+	published       *PageRevision
+	expectedCurrent string
+	publishErr      error
+}
+
+func newFakeRevisionRepository() *fakeRevisionRepository {
+	return &fakeRevisionRepository{
+		revisions: make(map[string]*PageRevision),
+	}
+}
+
+func (r *fakeRevisionRepository) GetByID(_ context.Context, id string) (*PageRevision, error) {
+	revision, ok := r.revisions[id]
+	if !ok {
+		return nil, ErrRevisionNotFound
+	}
+
+	return revision, nil
+}
+
+func (r *fakeRevisionRepository) ListByPage(_ context.Context, pageID string, cursor Cursor) ([]*PageRevision, error) {
+	revisions := make([]*PageRevision, 0, len(r.revisions))
+	for _, revision := range r.revisions {
+		if revision.PageID != pageID {
+			continue
+		}
+
+		if cursor.LastID == "" || revision.ID > cursor.LastID {
+			revisions = append(revisions, revision)
+		}
+	}
+
+	if len(revisions) > cursor.Limit {
+		return revisions[:cursor.Limit], nil
+	}
+
+	return revisions, nil
+}
+
+func (r *fakeRevisionRepository) PublishRevision(_ context.Context, revision *PageRevision, expectedCurrentRevision string) error {
+	if r.publishErr != nil {
+		return r.publishErr
+	}
+
+	r.published = revision
+	r.expectedCurrent = expectedCurrentRevision
+	r.revisions[revision.ID] = revision
+
+	return nil
+}
+
+func TestPublishRevisionRendersSanitizedHTMLAndStoresMarkdown(t *testing.T) {
+	t.Parallel()
+
+	revisions := newFakeRevisionRepository()
+	service := NewService(newFakePageRepository(), revisions)
+
+	published, err := service.PublishRevision(context.Background(), PublishRevisionInput{
+		PageID:       "page-1",
+		BaseRevision: "revision-1",
+		Slug:         " Аккардион.md ",
+		Title:        " Аккардион ",
+		Markdown:     "# Аккардион\n\n<script>alert(1)</script>\n\n[[Виренор]]",
+		PublishedBy:  "moderator-1",
+		KnownPages: []markdown.Page{
+			{Slug: "Виренор", Title: "Виренор"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("PublishRevision() error = %v", err)
+	}
+
+	if published.ID == "" {
+		t.Fatal("expected generated revision id")
+	}
+
+	if revisions.published != published {
+		t.Fatal("expected revision repository to receive returned revision")
+	}
+
+	if revisions.expectedCurrent != "revision-1" {
+		t.Fatalf("expected current revision = %q, want revision-1", revisions.expectedCurrent)
+	}
+
+	if published.Slug != "akkardion" {
+		t.Fatalf("Slug = %q, want normalized target", published.Slug)
+	}
+
+	if published.Title != "Аккардион" {
+		t.Fatalf("Title = %q, want trimmed title", published.Title)
+	}
+
+	if published.Markdown != "# Аккардион\n\n<script>alert(1)</script>\n\n[[Виренор]]" {
+		t.Fatal("expected raw markdown to be stored unchanged")
+	}
+
+	if strings.Contains(published.RenderedHTML, "<script>") {
+		t.Fatalf("RenderedHTML contains unsanitized script: %s", published.RenderedHTML)
+	}
+
+	if !strings.Contains(published.RenderedHTML, `class="wiki-link"`) {
+		t.Fatalf("RenderedHTML = %s, missing resolved wiki-link class", published.RenderedHTML)
+	}
+
+	if len(published.Links) != 1 || !published.Links[0].Resolved {
+		t.Fatalf("Links = %#v, want one resolved link", published.Links)
+	}
+
+	if len(published.Headings) != 1 || published.Headings[0].Text != "Аккардион" {
+		t.Fatalf("Headings = %#v, want rendered heading metadata", published.Headings)
+	}
+
+	if published.PublishedAt.IsZero() {
+		t.Fatal("expected published timestamp")
+	}
+}
+
+func TestPublishRevisionAllowsStubBaseRevision(t *testing.T) {
+	t.Parallel()
+
+	revisions := newFakeRevisionRepository()
+	service := NewService(newFakePageRepository(), revisions)
+
+	_, err := service.PublishRevision(context.Background(), PublishRevisionInput{
+		PageID:      "page-1",
+		Slug:        "Виренор",
+		Title:       "Виренор",
+		Markdown:    "stub content",
+		PublishedBy: "moderator-1",
+	})
+	if err != nil {
+		t.Fatalf("PublishRevision() error = %v", err)
+	}
+
+	if revisions.expectedCurrent != "" {
+		t.Fatalf("expected current revision = %q, want empty stub base", revisions.expectedCurrent)
+	}
+}
+
+func TestCreateStubNormalizesPageForFirstRevisionTarget(t *testing.T) {
+	t.Parallel()
+
+	pages := newFakePageRepository()
+	service := NewService(pages, newFakeRevisionRepository())
+
+	created, err := service.CreateStub(context.Background(), CreateStubInput{
+		Slug:  " Аккардион.md ",
+		Title: " Аккардион ",
+	})
+	if err != nil {
+		t.Fatalf("CreateStub() error = %v", err)
+	}
+
+	if created.ID == "" {
+		t.Fatal("expected generated page id")
+	}
+
+	if created.Slug != "akkardion" || created.Title != "Аккардион" {
+		t.Fatalf("created slug/title = %q/%q, want normalized page", created.Slug, created.Title)
+	}
+
+	if !created.IsStub() {
+		t.Fatalf("CurrentRevision = %q, want stub", created.CurrentRevision)
+	}
+
+	if pages.pages["akkardion"] != created {
+		t.Fatal("expected repository to store created stub")
+	}
+}
+
+func TestEnsureStubBySlugRejectsPublishedPage(t *testing.T) {
+	t.Parallel()
+
+	pages := newFakePageRepository()
+	pages.pages["akkardion"] = &Page{
+		ID:              "page-1",
+		Slug:            "akkardion",
+		Title:           "Аккардион",
+		CurrentRevision: "revision-1",
+	}
+	service := NewService(pages, newFakeRevisionRepository())
+
+	_, err := service.EnsureStubBySlug(context.Background(), CreateStubInput{
+		Slug:  "Аккардион",
+		Title: "Аккардион",
+	})
+	if !errors.Is(err, ErrRevisionConflict) {
+		t.Fatalf("EnsureStubBySlug() error = %v, want %v", err, ErrRevisionConflict)
+	}
+}
+
+func TestPublishRevisionPropagatesConflict(t *testing.T) {
+	t.Parallel()
+
+	revisions := newFakeRevisionRepository()
+	revisions.publishErr = ErrRevisionConflict
+	service := NewService(newFakePageRepository(), revisions)
+
+	_, err := service.PublishRevision(context.Background(), PublishRevisionInput{
+		PageID:       "page-1",
+		BaseRevision: "revision-1",
+		Slug:         "Аккардион",
+		Title:        "Аккардион",
+		Markdown:     "updated content",
+		PublishedBy:  "moderator-1",
+	})
+	if !errors.Is(err, ErrRevisionConflict) {
+		t.Fatalf("PublishRevision() error = %v, want %v", err, ErrRevisionConflict)
+	}
+}
+
+func TestPublishRevisionRejectsInvalidInput(t *testing.T) {
+	t.Parallel()
+
+	service := NewService(newFakePageRepository(), newFakeRevisionRepository())
+
+	_, err := service.PublishRevision(context.Background(), PublishRevisionInput{
+		PageID:      "",
+		Slug:        "Аккардион",
+		Title:       "Аккардион",
+		Markdown:    "content",
+		PublishedBy: "moderator-1",
+	})
+	if !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("PublishRevision() error = %v, want %v", err, ErrInvalidInput)
+	}
+}
+
+func TestGetBySlugReturnsStoredCurrentRevision(t *testing.T) {
+	t.Parallel()
+
+	pages := newFakePageRepository()
+	pages.pages["akkardion"] = &Page{
+		ID:              "page-1",
+		Slug:            "akkardion",
+		Title:           "Аккардион",
+		CurrentRevision: "revision-1",
+	}
+
+	revisions := newFakeRevisionRepository()
+	revisions.revisions["revision-1"] = &PageRevision{
+		ID:           "revision-1",
+		PageID:       "page-1",
+		Slug:         "akkardion",
+		Title:        "Аккардион",
+		Markdown:     "content",
+		RenderedHTML: "<p>stored</p>",
+		PublishedBy:  "moderator-1",
+	}
+
+	service := NewService(pages, revisions)
+
+	result, err := service.GetBySlug(context.Background(), "Аккардион")
+	if err != nil {
+		t.Fatalf("GetBySlug() error = %v", err)
+	}
+
+	if result.Page.ID != "page-1" {
+		t.Fatalf("Page.ID = %q, want page-1", result.Page.ID)
+	}
+
+	if result.Revision == nil || result.Revision.RenderedHTML != "<p>stored</p>" {
+		t.Fatalf("Revision = %#v, want stored revision HTML", result.Revision)
+	}
+}
+
+func TestGetBySlugReturnsStubWithoutRevisionLookup(t *testing.T) {
+	t.Parallel()
+
+	pages := newFakePageRepository()
+	pages.pages["virenor"] = &Page{
+		ID:    "page-1",
+		Slug:  "virenor",
+		Title: "Виренор",
+	}
+
+	service := NewService(pages, newFakeRevisionRepository())
+
+	result, err := service.GetBySlug(context.Background(), "Виренор")
+	if err != nil {
+		t.Fatalf("GetBySlug() error = %v", err)
+	}
+
+	if result.Page == nil || !result.Page.IsStub() {
+		t.Fatalf("Page = %#v, want stub", result.Page)
+	}
+
+	if result.Revision != nil {
+		t.Fatalf("Revision = %#v, want nil for stub", result.Revision)
+	}
+}
+
+func TestGetBySlugFollowsOneHopRedirect(t *testing.T) {
+	t.Parallel()
+
+	pages := newFakePageRepository()
+	pages.pages["akkardion"] = &Page{
+		ID:             "page-1",
+		Slug:           "akkardion",
+		Title:          "Аккардион",
+		RedirectTarget: "virenor",
+	}
+	pages.pages["virenor"] = &Page{
+		ID:              "page-2",
+		Slug:            "virenor",
+		Title:           "Виренор",
+		CurrentRevision: "revision-1",
+	}
+
+	revisions := newFakeRevisionRepository()
+	revisions.revisions["revision-1"] = &PageRevision{
+		ID:           "revision-1",
+		PageID:       "page-2",
+		Slug:         "virenor",
+		Title:        "Виренор",
+		RenderedHTML: "<p>Виренор</p>",
+		PublishedBy:  "moderator-1",
+	}
+
+	service := NewService(pages, revisions)
+
+	result, err := service.GetBySlug(context.Background(), "Аккардион")
+	if err != nil {
+		t.Fatalf("GetBySlug() error = %v", err)
+	}
+
+	if result.Page.ID != "page-2" {
+		t.Fatalf("Page.ID = %q, want page-2 (target)", result.Page.ID)
+	}
+
+	if result.RedirectedFrom != "akkardion" {
+		t.Fatalf("RedirectedFrom = %q, want akkardion", result.RedirectedFrom)
+	}
+
+	if result.RedirectLoop {
+		t.Fatal("RedirectLoop = true, want false for clean one-hop redirect")
+	}
+}
+
+func TestGetBySlugDetectsRedirectLoop(t *testing.T) {
+	t.Parallel()
+
+	pages := newFakePageRepository()
+	pages.pages["akkardion"] = &Page{
+		ID:             "page-1",
+		Slug:           "akkardion",
+		Title:          "Аккардион",
+		RedirectTarget: "virenor",
+	}
+	pages.pages["virenor"] = &Page{
+		ID:             "page-2",
+		Slug:           "virenor",
+		Title:          "Виренор",
+		RedirectTarget: "akkardion",
+	}
+
+	service := NewService(pages, newFakeRevisionRepository())
+
+	result, err := service.GetBySlug(context.Background(), "Аккардион")
+	if err != nil {
+		t.Fatalf("GetBySlug() error = %v", err)
+	}
+
+	if !result.RedirectLoop {
+		t.Fatal("RedirectLoop = false, want true for loop")
+	}
+
+	if result.Page.ID != "page-1" {
+		t.Fatalf("Page.ID = %q, want page-1 (source)", result.Page.ID)
+	}
+}
+
+func TestGetBySlugResolvesAlias(t *testing.T) {
+	t.Parallel()
+
+	pages := newFakePageRepository()
+	pages.pages["virenor"] = &Page{
+		ID:              "page-1",
+		Slug:            "virenor",
+		Title:           "Виренор",
+		Aliases:         []string{"viren", "virenor-gorod"},
+		CurrentRevision: "revision-1",
+	}
+
+	revisions := newFakeRevisionRepository()
+	revisions.revisions["revision-1"] = &PageRevision{
+		ID:           "revision-1",
+		PageID:       "page-1",
+		Slug:         "virenor",
+		Title:        "Виренор",
+		RenderedHTML: "<p>город</p>",
+		PublishedBy:  "moderator-1",
+	}
+
+	service := NewService(pages, revisions)
+
+	result, err := service.GetBySlug(context.Background(), "viren")
+	if err != nil {
+		t.Fatalf("GetBySlug() error = %v", err)
+	}
+
+	if result.Page.ID != "page-1" {
+		t.Fatalf("Page.ID = %q, want page-1", result.Page.ID)
+	}
+
+	if result.Revision == nil || result.Revision.RenderedHTML != "<p>город</p>" {
+		t.Fatalf("Revision = %#v, want stored revision", result.Revision)
+	}
+}
+
+func TestGetBySlugDirectSkipsRedirect(t *testing.T) {
+	t.Parallel()
+
+	pages := newFakePageRepository()
+	pages.pages["akkardion"] = &Page{
+		ID:             "page-1",
+		Slug:           "akkardion",
+		Title:          "Аккардион",
+		RedirectTarget: "virenor",
+	}
+	pages.pages["virenor"] = &Page{
+		ID:    "page-2",
+		Slug:  "virenor",
+		Title: "Виренор",
+	}
+
+	service := NewService(pages, newFakeRevisionRepository())
+
+	result, err := service.GetBySlugDirect(context.Background(), "Аккардион")
+	if err != nil {
+		t.Fatalf("GetBySlugDirect() error = %v", err)
+	}
+
+	if result.Page.ID != "page-1" {
+		t.Fatalf("Page.ID = %q, want page-1 (source, no follow)", result.Page.ID)
+	}
+
+	if result.RedirectedFrom != "" || result.RedirectLoop {
+		t.Fatalf("unexpected redirect fields: RedirectedFrom=%q RedirectLoop=%v", result.RedirectedFrom, result.RedirectLoop)
+	}
+}

@@ -1,0 +1,391 @@
+package handlers
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+	"time"
+
+	"github.com/InsideGallery/fandom/internal/domain/account"
+	domainpage "github.com/InsideGallery/fandom/internal/domain/page"
+	"github.com/InsideGallery/fandom/pkg/markdown"
+	"github.com/gofiber/fiber/v3"
+
+	webserver "github.com/InsideGallery/core/server/webserver"
+)
+
+type pageHandlerFixture struct {
+	app       *fiber.App
+	pages     *pageHandlerPageRepository
+	revisions *pageHandlerRevisionRepository
+}
+
+type pageHandlerPageRepository struct {
+	bySlug      map[string]*domainpage.Page
+	listPages   []*domainpage.Page
+	searchPages []*domainpage.Page
+	query       string
+	cursor      domainpage.Cursor
+}
+
+func (r *pageHandlerPageRepository) GetBySlug(_ context.Context, slug string) (*domainpage.Page, error) {
+	page, ok := r.bySlug[slug]
+	if !ok {
+		return nil, domainpage.ErrPageNotFound
+	}
+
+	return page, nil
+}
+
+func (r *pageHandlerPageRepository) GetBySlugOrAlias(_ context.Context, slug string) (*domainpage.Page, error) {
+	if page, ok := r.bySlug[slug]; ok {
+		return page, nil
+	}
+
+	for _, page := range r.bySlug {
+		for _, alias := range page.Aliases {
+			if alias == slug {
+				return page, nil
+			}
+		}
+	}
+
+	return nil, domainpage.ErrPageNotFound
+}
+
+func (r *pageHandlerPageRepository) List(_ context.Context, cursor domainpage.Cursor) ([]*domainpage.Page, error) {
+	r.cursor = cursor
+
+	return limitedPageResults(r.listPages, cursor.Limit), nil
+}
+
+func (r *pageHandlerPageRepository) Search(
+	_ context.Context,
+	query string,
+	cursor domainpage.Cursor,
+) ([]*domainpage.Page, error) {
+	r.query = query
+	r.cursor = cursor
+
+	return limitedPageResults(r.searchPages, cursor.Limit), nil
+}
+
+type pageHandlerRevisionRepository struct {
+	byID map[string]*domainpage.PageRevision
+}
+
+func (r *pageHandlerPageRepository) Create(_ context.Context, page *domainpage.Page) error {
+	if r.bySlug == nil {
+		r.bySlug = make(map[string]*domainpage.Page)
+	}
+
+	if _, ok := r.bySlug[page.Slug]; ok {
+		return domainpage.ErrPageAlreadyExists
+	}
+
+	r.bySlug[page.Slug] = page
+
+	return nil
+}
+
+func (r *pageHandlerPageRepository) GetByID(_ context.Context, id string) (*domainpage.Page, error) {
+	for _, page := range r.bySlug {
+		if page.ID == id {
+			return page, nil
+		}
+	}
+
+	return nil, domainpage.ErrPageNotFound
+}
+
+func (r *pageHandlerRevisionRepository) GetByID(_ context.Context, id string) (*domainpage.PageRevision, error) {
+	revision, ok := r.byID[id]
+	if !ok {
+		return nil, domainpage.ErrRevisionNotFound
+	}
+
+	return revision, nil
+}
+
+func (r *pageHandlerRevisionRepository) ListByPage(
+	context.Context,
+	string,
+	domainpage.Cursor,
+) ([]*domainpage.PageRevision, error) {
+	return nil, nil
+}
+
+func (r *pageHandlerRevisionRepository) PublishRevision(
+	context.Context,
+	*domainpage.PageRevision,
+	string,
+) error {
+	return nil
+}
+
+type pageListTestEnvelope struct {
+	Data       PageListResponse         `json:"data"`
+	Error      *webserver.ErrorResponse `json:"error,omitempty"`
+	Pagination *webserver.Pagination    `json:"pagination,omitempty"`
+	Ok         bool                     `json:"ok"`
+}
+
+type pageReadEnvelope struct {
+	Data  PageReadResponse         `json:"data"`
+	Error *webserver.ErrorResponse `json:"error,omitempty"`
+	Ok    bool                     `json:"ok"`
+}
+
+func newPageHandlerFixture(t *testing.T) *pageHandlerFixture {
+	t.Helper()
+
+	app := fiber.New()
+	pages := &pageHandlerPageRepository{
+		bySlug: make(map[string]*domainpage.Page),
+	}
+	revisions := &pageHandlerRevisionRepository{
+		byID: make(map[string]*domainpage.PageRevision),
+	}
+	accountService := account.NewAccountService(
+		newAuthTestAccountRepository(),
+		account.WithRoleRepository(newAuthTestRoleRepository()),
+	)
+	pageService := domainpage.NewService(pages, revisions)
+	handler := New(app, accountService, authTestJWTSecret, pageService)
+
+	if err := handler.InitRoutes(); err != nil {
+		t.Fatalf("InitRoutes() error = %v", err)
+	}
+
+	return &pageHandlerFixture{
+		app:       app,
+		pages:     pages,
+		revisions: revisions,
+	}
+}
+
+func TestListPagesPublicEndpointUsesCoreEnvelopeAndPagination(t *testing.T) {
+	t.Parallel()
+
+	fixture := newPageHandlerFixture(t)
+	page := publicTestPage("page-1", "Аккардион", "Аккардион")
+	fixture.pages.listPages = []*domainpage.Page{
+		page,
+		publicTestPage("page-2", "Виренор", "Виренор"),
+	}
+
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/pages?limit=1")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
+	}
+
+	var got pageListTestEnvelope
+	decodeJSON(t, body, &got)
+
+	if !got.Ok {
+		t.Fatalf("ok = false, error = %#v", got.Error)
+	}
+
+	if got.Pagination == nil || got.Pagination.PerPage != 1 {
+		t.Fatalf("pagination = %#v, want per_page 1", got.Pagination)
+	}
+
+	if len(got.Data.Pages) != 1 || got.Data.Pages[0].Slug != "Аккардион" {
+		t.Fatalf("pages = %#v, want one Аккардион page", got.Data.Pages)
+	}
+
+	if got.Data.NextCursor != "page-1" {
+		t.Fatalf("next_cursor = %q, want page-1", got.Data.NextCursor)
+	}
+}
+
+func TestGetPagePublicEndpointReturnsPublishedContent(t *testing.T) {
+	t.Parallel()
+
+	fixture := newPageHandlerFixture(t)
+	page := publicTestPage("page-1", "akkardion", "Аккардион")
+	page.CurrentRevision = "revision-1"
+	fixture.pages.bySlug[page.Slug] = page
+	publishedAt := time.Date(2026, 6, 20, 12, 0, 0, 0, time.UTC)
+	fixture.revisions.byID["revision-1"] = &domainpage.PageRevision{
+		ID:           "revision-1",
+		PageID:       "page-1",
+		Slug:         "akkardion",
+		Title:        "Аккардион",
+		Markdown:     "# Аккардион\n\n[[Виренор]]",
+		RenderedHTML: "<h1>Аккардион</h1><p>stored</p>",
+		Links: []markdown.Link{
+			{Target: "Виренор", Slug: "virenor", Title: "Виренор", Resolved: true},
+		},
+		Headings: []markdown.Heading{{Level: 1, Text: "Аккардион", ID: "Аккардион"}},
+		Infobox: markdown.Infobox{
+			Items: []markdown.InfoboxItem{{Key: "Столица", Value: "Виренор"}},
+		},
+		PublishedBy: "moderator-1",
+		PublishedAt: publishedAt,
+	}
+
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/pages/"+url.PathEscape("Аккардион"))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
+	}
+
+	var got pageReadEnvelope
+	decodeJSON(t, body, &got)
+
+	if got.Data.HTML != "<h1>Аккардион</h1><p>stored</p>" {
+		t.Fatalf("html = %q, want stored sanitized HTML", got.Data.HTML)
+	}
+
+	if got.Data.Markdown != "# Аккардион\n\n[[Виренор]]" {
+		t.Fatalf("markdown = %q, want raw markdown", got.Data.Markdown)
+	}
+
+	if len(got.Data.Infobox.Items) != 1 || got.Data.Infobox.Items[0].Key != "Столица" {
+		t.Fatalf("infobox = %#v, want stored infobox", got.Data.Infobox)
+	}
+
+	if len(got.Data.Links) != 1 || !got.Data.Links[0].Resolved {
+		t.Fatalf("links = %#v, want resolved link metadata", got.Data.Links)
+	}
+}
+
+func TestSearchPagesPublicEndpointRequiresQueryAndReturnsMatches(t *testing.T) {
+	t.Parallel()
+
+	fixture := newPageHandlerFixture(t)
+	fixture.pages.searchPages = []*domainpage.Page{
+		publicTestPage("page-1", "Аккардион", "Аккардион"),
+	}
+
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/search")
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("missing query status = %d, want %d; body = %s", resp.StatusCode, http.StatusBadRequest, body)
+	}
+
+	resp, body = pageRequest(t, fixture.app, "/api/v1/wiki/search?q=акк&limit=2")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
+	}
+
+	var got pageListTestEnvelope
+	decodeJSON(t, body, &got)
+
+	if fixture.pages.query != "акк" {
+		t.Fatalf("query = %q, want акк", fixture.pages.query)
+	}
+
+	if fixture.pages.cursor.Limit != 2 {
+		t.Fatalf("cursor limit = %d, want 2", fixture.pages.cursor.Limit)
+	}
+
+	if len(got.Data.Pages) != 1 || got.Data.Pages[0].Title != "Аккардион" {
+		t.Fatalf("pages = %#v, want search match", got.Data.Pages)
+	}
+}
+
+func TestGetPageRedirectNoServesSourcePage(t *testing.T) {
+	t.Parallel()
+
+	fixture := newPageHandlerFixture(t)
+	redirectPage := publicTestPage("page-1", "akkardion", "Аккардион")
+	redirectPage.RedirectTarget = "virenor"
+	fixture.pages.bySlug["akkardion"] = redirectPage
+
+	targetPage := publicTestPage("page-2", "virenor", "Виренор")
+	targetPage.CurrentRevision = "revision-1"
+	fixture.pages.bySlug["virenor"] = targetPage
+	fixture.revisions.byID["revision-1"] = &domainpage.PageRevision{
+		ID:           "revision-1",
+		PageID:       "page-2",
+		Slug:         "virenor",
+		Title:        "Виренор",
+		RenderedHTML: "<p>Виренор</p>",
+		PublishedBy:  "moderator-1",
+	}
+
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/pages/akkardion?redirect=no")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
+	}
+
+	var got pageReadEnvelope
+	decodeJSON(t, body, &got)
+
+	if got.Data.ID != "page-1" {
+		t.Fatalf("id = %q, want page-1 (source page served directly)", got.Data.ID)
+	}
+
+	if got.Data.RedirectedFrom != "" {
+		t.Fatalf("redirected_from = %q, want empty for redirect=no", got.Data.RedirectedFrom)
+	}
+}
+
+func TestGetPageFollowsRedirectAndSetsRedirectedFrom(t *testing.T) {
+	t.Parallel()
+
+	fixture := newPageHandlerFixture(t)
+	redirectPage := publicTestPage("page-1", "akkardion", "Аккардион")
+	redirectPage.RedirectTarget = "virenor"
+	fixture.pages.bySlug["akkardion"] = redirectPage
+
+	targetPage := publicTestPage("page-2", "virenor", "Виренор")
+	targetPage.CurrentRevision = "revision-1"
+	fixture.pages.bySlug["virenor"] = targetPage
+	fixture.revisions.byID["revision-1"] = &domainpage.PageRevision{
+		ID:           "revision-1",
+		PageID:       "page-2",
+		Slug:         "virenor",
+		Title:        "Виренор",
+		RenderedHTML: "<p>Виренор</p>",
+		PublishedBy:  "moderator-1",
+	}
+
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/pages/akkardion")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
+	}
+
+	var got pageReadEnvelope
+	decodeJSON(t, body, &got)
+
+	if got.Data.ID != "page-2" {
+		t.Fatalf("id = %q, want page-2 (redirect target)", got.Data.ID)
+	}
+
+	if got.Data.RedirectedFrom != "akkardion" {
+		t.Fatalf("redirected_from = %q, want akkardion", got.Data.RedirectedFrom)
+	}
+}
+
+func publicTestPage(id, slug, title string) *domainpage.Page {
+	return &domainpage.Page{
+		ID:        id,
+		Slug:      slug,
+		Title:     title,
+		CreatedAt: time.Date(2026, 6, 20, 10, 0, 0, 0, time.UTC),
+		UpdatedAt: time.Date(2026, 6, 20, 11, 0, 0, 0, time.UTC),
+	}
+}
+
+func limitedPageResults(pages []*domainpage.Page, limit int) []*domainpage.Page {
+	if limit > 0 && len(pages) > limit {
+		return pages[:limit]
+	}
+
+	return pages
+}
+
+func pageRequest(t *testing.T, app *fiber.App, path string) (*http.Response, []byte) {
+	t.Helper()
+
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatalf("app.Test() error = %v", err)
+	}
+
+	return resp, readBody(t, resp)
+}

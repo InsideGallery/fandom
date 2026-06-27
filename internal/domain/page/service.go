@@ -1,0 +1,634 @@
+package page
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/InsideGallery/fandom/pkg/markdown"
+	"github.com/InsideGallery/fandom/pkg/validate"
+)
+
+const (
+	DefaultListLimit = 25
+	MaxListLimit     = 100
+	SearchMaxLength  = 256
+)
+
+type Service struct {
+	pages     PageRepository
+	revisions RevisionRepository
+}
+
+type PublishRevisionInput struct {
+	PageID       string
+	BaseRevision string
+	Slug         string
+	Title        string
+	Markdown     string
+	PublishedBy  string
+	KnownPages   []markdown.Page
+}
+
+type MediaReferenceInput struct {
+	PageID string
+	URL    string
+}
+
+type CreateStubInput struct {
+	Slug  string
+	Title string
+}
+
+type PageRead struct {
+	Page           *Page
+	Revision       *PageRevision
+	RedirectedFrom string
+	RedirectLoop   bool
+}
+
+type ListResult struct {
+	Pages      []*Page
+	NextCursor string
+}
+
+type RevisionListResult struct {
+	Revisions  []*PageRevision
+	NextCursor string
+}
+
+func NewService(pages PageRepository, revisions RevisionRepository) *Service {
+	return &Service{
+		pages:     pages,
+		revisions: revisions,
+	}
+}
+
+func (s *Service) CreateStub(ctx context.Context, input CreateStubInput) (*Page, error) {
+	if s == nil || s.pages == nil {
+		return nil, fmt.Errorf("%w: page repository is required", ErrInvalidInput)
+	}
+
+	id, err := generateID()
+	if err != nil {
+		return nil, fmt.Errorf("generate page id: %w", err)
+	}
+
+	now := time.Now().UTC()
+	page := &Page{
+		ID:        id,
+		Slug:      input.Slug,
+		Title:     input.Title,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+
+	if err = page.NormalizeForCreate(); err != nil {
+		return nil, err
+	}
+
+	if err = s.pages.Create(ctx, page); err != nil {
+		return nil, err
+	}
+
+	return page, nil
+}
+
+func (s *Service) EnsureStubBySlug(ctx context.Context, input CreateStubInput) (*Page, error) {
+	if s == nil || s.pages == nil {
+		return nil, fmt.Errorf("%w: page repository is required", ErrInvalidInput)
+	}
+
+	slug := NormalizeSlug(input.Slug, input.Title)
+	if slug == "" {
+		return nil, fmt.Errorf("%w: slug is required", ErrInvalidInput)
+	}
+
+	page, err := s.GetPageBySlug(ctx, slug)
+	if err == nil {
+		if !page.IsStub() {
+			return nil, ErrRevisionConflict
+		}
+
+		return page, nil
+	}
+
+	if !errors.Is(err, ErrPageNotFound) {
+		return nil, err
+	}
+
+	page, err = s.CreateStub(ctx, CreateStubInput{
+		Slug:  slug,
+		Title: input.Title,
+	})
+	if err == nil {
+		return page, nil
+	}
+
+	if !errors.Is(err, ErrPageAlreadyExists) {
+		return nil, err
+	}
+
+	page, err = s.GetPageBySlug(ctx, slug)
+	if err != nil {
+		return nil, err
+	}
+
+	if !page.IsStub() {
+		return nil, ErrRevisionConflict
+	}
+
+	return page, nil
+}
+
+func (s *Service) GetPageByID(ctx context.Context, id string) (*Page, error) {
+	if s == nil || s.pages == nil {
+		return nil, fmt.Errorf("%w: page repository is required", ErrInvalidInput)
+	}
+
+	pageID := strings.TrimSpace(id)
+	if err := validate.MongoID(pageID); err != nil {
+		return nil, fmt.Errorf("%w: page id: %w", ErrInvalidInput, err)
+	}
+
+	return s.pages.GetByID(ctx, pageID)
+}
+
+func (s *Service) GetPageBySlug(ctx context.Context, slug string) (*Page, error) {
+	if s == nil || s.pages == nil {
+		return nil, fmt.Errorf("%w: page repository is required", ErrInvalidInput)
+	}
+
+	normalizedSlug := NormalizeSlug(slug, "")
+	if normalizedSlug == "" {
+		return nil, fmt.Errorf("%w: slug is required", ErrInvalidInput)
+	}
+
+	return s.pages.GetBySlug(ctx, normalizedSlug)
+}
+
+// GetBySlug looks up a page by slug or alias, then follows at most one redirect hop.
+// If the redirect target itself has a redirect (loop or double-redirect), the source
+// page is returned with RedirectLoop=true. Use GetBySlugDirect to skip resolution.
+func (s *Service) GetBySlug(ctx context.Context, slug string) (*PageRead, error) {
+	if s == nil || s.pages == nil {
+		return nil, fmt.Errorf("%w: page repository is required", ErrInvalidInput)
+	}
+
+	normalizedSlug := NormalizeSlug(slug, "")
+	if normalizedSlug == "" {
+		return nil, fmt.Errorf("%w: slug is required", ErrInvalidInput)
+	}
+
+	page, err := s.pages.GetBySlugOrAlias(ctx, normalizedSlug)
+	if err != nil {
+		return nil, err
+	}
+
+	if page.RedirectTarget == "" {
+		return s.loadPageRead(ctx, page)
+	}
+
+	target, err := s.pages.GetBySlugOrAlias(ctx, page.RedirectTarget)
+	if err != nil {
+		if errors.Is(err, ErrPageNotFound) {
+			return s.loadPageRead(ctx, page)
+		}
+
+		return nil, err
+	}
+
+	if target.RedirectTarget != "" {
+		result, err := s.loadPageRead(ctx, page)
+		if err != nil {
+			return nil, err
+		}
+
+		result.RedirectLoop = true
+
+		return result, nil
+	}
+
+	result, err := s.loadPageRead(ctx, target)
+	if err != nil {
+		return nil, err
+	}
+
+	result.RedirectedFrom = normalizedSlug
+
+	return result, nil
+}
+
+// GetBySlugDirect returns the page at exactly the given slug or alias without following redirects.
+// Used for ?redirect=no to serve the redirect page itself (e.g. for editing).
+func (s *Service) GetBySlugDirect(ctx context.Context, slug string) (*PageRead, error) {
+	if s == nil || s.pages == nil {
+		return nil, fmt.Errorf("%w: page repository is required", ErrInvalidInput)
+	}
+
+	normalizedSlug := NormalizeSlug(slug, "")
+	if normalizedSlug == "" {
+		return nil, fmt.Errorf("%w: slug is required", ErrInvalidInput)
+	}
+
+	page, err := s.pages.GetBySlugOrAlias(ctx, normalizedSlug)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.loadPageRead(ctx, page)
+}
+
+func (s *Service) loadPageRead(ctx context.Context, page *Page) (*PageRead, error) {
+	result := &PageRead{Page: page}
+	if page == nil || page.IsStub() {
+		return result, nil
+	}
+
+	if s.revisions == nil {
+		return nil, fmt.Errorf("%w: revision repository is required", ErrInvalidInput)
+	}
+
+	revision, err := s.revisions.GetByID(ctx, page.CurrentRevision)
+	if err != nil {
+		return nil, err
+	}
+
+	result.Revision = revision
+
+	return result, nil
+}
+
+func (s *Service) List(ctx context.Context, cursor Cursor) (ListResult, error) {
+	if s == nil || s.pages == nil {
+		return ListResult{}, fmt.Errorf("%w: page repository is required", ErrInvalidInput)
+	}
+
+	normalized, err := normalizeCursor(cursor)
+	if err != nil {
+		return ListResult{}, err
+	}
+
+	pages, err := s.pages.List(ctx, normalized)
+	if err != nil {
+		return ListResult{}, err
+	}
+
+	return ListResult{
+		Pages:      pages,
+		NextCursor: nextCursorFromPages(pages, normalized.Limit),
+	}, nil
+}
+
+func (s *Service) Search(ctx context.Context, query string, cursor Cursor) (ListResult, error) {
+	if s == nil || s.pages == nil {
+		return ListResult{}, fmt.Errorf("%w: page repository is required", ErrInvalidInput)
+	}
+
+	normalizedQuery, err := normalizeSearchQuery(query)
+	if err != nil {
+		return ListResult{}, err
+	}
+
+	normalizedCursor, err := normalizeCursor(cursor)
+	if err != nil {
+		return ListResult{}, err
+	}
+
+	pages, err := s.pages.Search(ctx, normalizedQuery, normalizedCursor)
+	if err != nil {
+		return ListResult{}, err
+	}
+
+	return ListResult{
+		Pages:      pages,
+		NextCursor: nextCursorFromPages(pages, normalizedCursor.Limit),
+	}, nil
+}
+
+func (s *Service) ListRevisions(ctx context.Context, pageID string, cursor Cursor) (RevisionListResult, error) {
+	if s == nil || s.revisions == nil {
+		return RevisionListResult{}, fmt.Errorf("%w: revision repository is required", ErrInvalidInput)
+	}
+
+	normalizedPageID := strings.TrimSpace(pageID)
+	if err := validate.MongoID(normalizedPageID); err != nil {
+		return RevisionListResult{}, fmt.Errorf("%w: page id: %w", ErrInvalidInput, err)
+	}
+
+	normalizedCursor, err := normalizeCursor(cursor)
+	if err != nil {
+		return RevisionListResult{}, err
+	}
+
+	revisions, err := s.revisions.ListByPage(ctx, normalizedPageID, normalizedCursor)
+	if err != nil {
+		return RevisionListResult{}, err
+	}
+
+	return RevisionListResult{
+		Revisions:  revisions,
+		NextCursor: nextCursorFromRevisions(revisions, normalizedCursor.Limit),
+	}, nil
+}
+
+func (s *Service) GetRevision(ctx context.Context, id string) (*PageRevision, error) {
+	if s == nil || s.revisions == nil {
+		return nil, fmt.Errorf("%w: revision repository is required", ErrInvalidInput)
+	}
+
+	revisionID := strings.TrimSpace(id)
+	if err := validate.MongoID(revisionID); err != nil {
+		return nil, fmt.Errorf("%w: revision id: %w", ErrInvalidInput, err)
+	}
+
+	return s.revisions.GetByID(ctx, revisionID)
+}
+
+func (s *Service) AttachMediaURL(ctx context.Context, input MediaReferenceInput) error {
+	pageID, mediaURL, err := normalizeMediaReference(input)
+	if err != nil {
+		return err
+	}
+
+	if s == nil || s.pages == nil {
+		return fmt.Errorf("%w: page repository is required", ErrInvalidInput)
+	}
+
+	mediaPages, ok := s.pages.(MediaPageRepository)
+	if !ok {
+		return fmt.Errorf("%w: page media repository is required", ErrInvalidInput)
+	}
+
+	page, err := s.pages.GetByID(ctx, pageID)
+	if err != nil {
+		return err
+	}
+
+	if err = mediaPages.AddMediaURL(ctx, page.ID, mediaURL); err != nil {
+		return err
+	}
+
+	if strings.TrimSpace(page.CurrentRevision) == "" {
+		return nil
+	}
+
+	mediaRevisions, ok := s.revisions.(MediaRevisionRepository)
+	if !ok {
+		return fmt.Errorf("%w: revision media repository is required", ErrInvalidInput)
+	}
+
+	return mediaRevisions.AddMediaURL(ctx, page.CurrentRevision, mediaURL)
+}
+
+func (s *Service) DetachMediaURL(ctx context.Context, input MediaReferenceInput) error {
+	pageID, mediaURL, err := normalizeMediaReference(input)
+	if err != nil {
+		return err
+	}
+
+	if s == nil || s.pages == nil {
+		return fmt.Errorf("%w: page repository is required", ErrInvalidInput)
+	}
+
+	mediaPages, ok := s.pages.(MediaPageRepository)
+	if !ok {
+		return fmt.Errorf("%w: page media repository is required", ErrInvalidInput)
+	}
+
+	if err = mediaPages.RemoveMediaURL(ctx, pageID, mediaURL); err != nil {
+		return err
+	}
+
+	if s.revisions == nil {
+		return nil
+	}
+
+	mediaRevisions, ok := s.revisions.(MediaRevisionRepository)
+	if !ok {
+		return fmt.Errorf("%w: revision media repository is required", ErrInvalidInput)
+	}
+
+	return mediaRevisions.RemoveMediaURLByPage(ctx, pageID, mediaURL)
+}
+
+func (s *Service) PublishRevision(ctx context.Context, input PublishRevisionInput) (*PageRevision, error) {
+	if s == nil || s.revisions == nil {
+		return nil, fmt.Errorf("%w: revision repository is required", ErrInvalidInput)
+	}
+
+	pageID := strings.TrimSpace(input.PageID)
+	if err := validate.MongoID(pageID); err != nil {
+		return nil, fmt.Errorf("%w: page id: %w", ErrInvalidInput, err)
+	}
+
+	title := strings.TrimSpace(input.Title)
+	if title == "" {
+		return nil, fmt.Errorf("%w: title is required", ErrInvalidInput)
+	}
+
+	slug := NormalizeSlug(input.Slug, title)
+	if slug == "" {
+		return nil, fmt.Errorf("%w: slug is required", ErrInvalidInput)
+	}
+
+	markdownSource := strings.TrimSpace(input.Markdown)
+	if markdownSource == "" {
+		return nil, fmt.Errorf("%w: markdown is required", ErrInvalidInput)
+	}
+
+	publishedBy := strings.TrimSpace(input.PublishedBy)
+	if err := validate.MongoID(publishedBy); err != nil {
+		return nil, fmt.Errorf("%w: published_by: %w", ErrInvalidInput, err)
+	}
+
+	baseRevision := strings.TrimSpace(input.BaseRevision)
+	if baseRevision != "" {
+		if err := validate.MongoID(baseRevision); err != nil {
+			return nil, fmt.Errorf("%w: base_revision: %w", ErrInvalidInput, err)
+		}
+	}
+
+	html, links, headings, infobox := markdown.Render(input.Markdown, markdown.WithPages(input.KnownPages))
+	redirect, aliases := markdown.ExtractRouting(infobox.Metadata)
+
+	revisionID, err := generateID()
+	if err != nil {
+		return nil, fmt.Errorf("generate revision id: %w", err)
+	}
+
+	revision := &PageRevision{
+		ID:             revisionID,
+		PageID:         pageID,
+		BaseRevision:   baseRevision,
+		Slug:           slug,
+		Title:          title,
+		Markdown:       input.Markdown,
+		RenderedHTML:   html,
+		Categories:     markdown.ExtractCategories(infobox.Metadata),
+		RedirectTarget: redirect,
+		Aliases:        aliases,
+		Links:          links,
+		Headings:       headings,
+		Infobox:        infobox,
+		PublishedBy:    publishedBy,
+		PublishedAt:    time.Now().UTC(),
+	}
+
+	if err = revision.Validate(); err != nil {
+		return nil, fmt.Errorf("%w: revision: %w", ErrInvalidInput, err)
+	}
+
+	if err = s.revisions.PublishRevision(ctx, revision, baseRevision); err != nil {
+		return nil, err
+	}
+
+	return revision, nil
+}
+
+func (s *Service) ListByCategory(ctx context.Context, name string, cursor Cursor) (ListResult, error) {
+	if s == nil || s.pages == nil {
+		return ListResult{}, fmt.Errorf("%w: page repository is required", ErrInvalidInput)
+	}
+
+	catRepo, ok := s.pages.(CategoryPageRepository)
+	if !ok {
+		return ListResult{}, fmt.Errorf("%w: category repository is required", ErrInvalidInput)
+	}
+
+	normalizedName := strings.TrimSpace(name)
+	if normalizedName == "" {
+		return ListResult{}, fmt.Errorf("%w: category name is required", ErrInvalidInput)
+	}
+
+	normalized, err := normalizeCursor(cursor)
+	if err != nil {
+		return ListResult{}, err
+	}
+
+	pages, err := catRepo.ListByCategory(ctx, normalizedName, normalized)
+	if err != nil {
+		return ListResult{}, err
+	}
+
+	return ListResult{
+		Pages:      pages,
+		NextCursor: nextCursorFromPages(pages, normalized.Limit),
+	}, nil
+}
+
+func (s *Service) ListCategories(ctx context.Context) ([]CategoryCount, error) {
+	if s == nil || s.pages == nil {
+		return nil, fmt.Errorf("%w: page repository is required", ErrInvalidInput)
+	}
+
+	catRepo, ok := s.pages.(CategoryPageRepository)
+	if !ok {
+		return nil, fmt.Errorf("%w: category repository is required", ErrInvalidInput)
+	}
+
+	return catRepo.ListCategories(ctx)
+}
+
+func normalizeCursor(cursor Cursor) (Cursor, error) {
+	limit := cursor.Limit
+	if limit <= 0 {
+		limit = DefaultListLimit
+	}
+
+	if limit > MaxListLimit {
+		limit = MaxListLimit
+	}
+
+	lastID := strings.TrimSpace(cursor.LastID)
+	if lastID != "" {
+		if err := validate.MongoID(lastID); err != nil {
+			return Cursor{}, fmt.Errorf("%w: last_id: %w", ErrInvalidInput, err)
+		}
+	}
+
+	return Cursor{
+		LastID: lastID,
+		Limit:  limit,
+	}, nil
+}
+
+func normalizeSearchQuery(query string) (string, error) {
+	normalized := strings.TrimSpace(query)
+	if normalized == "" {
+		return "", fmt.Errorf("%w: query is required", ErrInvalidInput)
+	}
+
+	if err := validate.MongoStringValue(normalized, SearchMaxLength); err != nil {
+		return "", fmt.Errorf("%w: query: %w", ErrInvalidInput, err)
+	}
+
+	return normalized, nil
+}
+
+func normalizeMediaReference(input MediaReferenceInput) (string, string, error) {
+	pageID := strings.TrimSpace(input.PageID)
+	if err := validate.MongoID(pageID); err != nil {
+		return "", "", fmt.Errorf("%w: page id: %w", ErrInvalidInput, err)
+	}
+
+	mediaURL := strings.TrimSpace(input.URL)
+	if mediaURL == "" {
+		return "", "", fmt.Errorf("%w: media url is required", ErrInvalidInput)
+	}
+
+	if err := validate.MongoStringValue(mediaURL, MediaURLMaxLength); err != nil {
+		return "", "", fmt.Errorf("%w: media url: %w", ErrInvalidInput, err)
+	}
+
+	parsed, err := url.Parse(mediaURL)
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+		return "", "", fmt.Errorf("%w: media url must be absolute", ErrInvalidInput)
+	}
+
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return "", "", fmt.Errorf("%w: media url must use http or https", ErrInvalidInput)
+	}
+
+	return pageID, mediaURL, nil
+}
+
+func nextCursorFromPages(pages []*Page, limit int) string {
+	if limit <= 0 || len(pages) < limit {
+		return ""
+	}
+
+	last := pages[len(pages)-1]
+	if last == nil {
+		return ""
+	}
+
+	return last.ID
+}
+
+func nextCursorFromRevisions(revisions []*PageRevision, limit int) string {
+	if limit <= 0 || len(revisions) < limit {
+		return ""
+	}
+
+	last := revisions[len(revisions)-1]
+	if last == nil {
+		return ""
+	}
+
+	return last.ID
+}
+
+func generateID() (string, error) {
+	buffer := make([]byte, 12)
+	if _, err := rand.Read(buffer); err != nil {
+		return "", err
+	}
+
+	return hex.EncodeToString(buffer), nil
+}

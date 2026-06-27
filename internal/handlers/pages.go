@@ -44,6 +44,8 @@ type PageReadResponse struct {
 	Infobox         markdown.Infobox   `json:"infobox"`
 	Links           []markdown.Link    `json:"links"`
 	Headings        []markdown.Heading `json:"headings"`
+	RedirectedFrom  string             `json:"redirected_from,omitempty"`
+	RedirectLoop    bool               `json:"redirect_loop,omitempty"`
 	PublishedAt     *time.Time         `json:"published_at,omitempty"`
 	CreatedAt       time.Time          `json:"created_at"`
 	UpdatedAt       time.Time          `json:"updated_at"`
@@ -88,7 +90,19 @@ func (h *Handler) ListPages(c fiber.Ctx) error {
 //	@Failure		500		{object}	webserver.Response							"Internal error"
 //	@Router			/api/v1/wiki/pages/{slug} [get]
 func (h *Handler) GetPage(c fiber.Ctx) error {
-	result, err := h.pageService.GetBySlug(c.Context(), c.Params("slug"))
+	slug := c.Params("slug")
+
+	var (
+		result *domainpage.PageRead
+		err    error
+	)
+
+	if c.Query("redirect") == "no" {
+		result, err = h.pageService.GetBySlugDirect(c.Context(), slug)
+	} else {
+		result, err = h.pageService.GetBySlug(c.Context(), slug)
+	}
+
 	if err != nil {
 		return handlePageServiceError(c, err, "read public page failed", "failed to read page")
 	}
@@ -216,6 +230,8 @@ func pageReadResponse(result *domainpage.PageRead) PageReadResponse {
 	response.UpdatedAt = result.Page.UpdatedAt
 	response.MediaURLs = mediaURLsResponse(result.Page.MediaURLs)
 	response.Categories = categoriesResponse(result.Page.Categories)
+	response.RedirectedFrom = result.RedirectedFrom
+	response.RedirectLoop = result.RedirectLoop
 	response.Links = []markdown.Link{}
 	response.Headings = []markdown.Heading{}
 	response.Infobox = markdown.Infobox{Items: []markdown.InfoboxItem{}}

@@ -314,7 +314,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Redirects/aliases handle misspellings, renames, and "Аккардион"↔"Akkardion"-style aliases; the one-hop + loop-guard rules are periwiki's exact, battle-tested decisions and avoid the classic infinite-redirect bug. Returning a 200 + `redirected_from` (not a 301) keeps the SPA router simple.
 - References: periwiki:docs/plans/alias-redirect-design.md (frontmatter `redirect`, one-hop, `?redirect=no`, loop → 200 + banner, double-redirect warning, partial index), `internal/domain/page/service.go` (`GetBySlug`), `internal/repository/pages.go` (`GetPageBySlug`, `EnsureIndexes`), `pkg/markdown/slug.go` (`Slug`, `normalizeTarget`), `docs/aic.md`.
 - Backward compatibility: Yes (pages without `redirect`/`aliases` behave exactly as today).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-045 (NEW): Redirect UI — follow target + "Перенаправлено с …" banner
 
