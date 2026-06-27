@@ -39,3 +39,11 @@ func (a *Account) IsEmailConfirmed() bool {
 func NormalizeEmail(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
 }
+
+// AuthorRef is a lightweight author snapshot resolved from an account ID.
+// Name is set to the account email until a dedicated display-name field is available.
+type AuthorRef struct {
+	ID    string
+	Name  string
+	Email string
+}

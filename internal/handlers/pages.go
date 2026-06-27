@@ -59,6 +59,8 @@ type PageReadResponse struct {
 	RedirectedFrom   string                    `json:"redirected_from,omitempty"`
 	RedirectLoop     bool                      `json:"redirect_loop,omitempty"`
 	PublishedAt      *time.Time                `json:"published_at,omitempty"`
+	PublishedBy      string                    `json:"published_by,omitempty"`
+	Author           *AuthorDTO                `json:"author,omitempty"`
 	CreatedAt        time.Time                 `json:"created_at"`
 	UpdatedAt        time.Time                 `json:"updated_at"`
 }
@@ -160,7 +162,12 @@ func (h *Handler) GetPage(c fiber.Ctx) error {
 		}
 	}
 
-	return c.JSON(webserver.GetSuccessResponse(pageReadResponse(result)))
+	var author *AuthorDTO
+	if result != nil && result.Revision != nil {
+		author = h.resolveAuthorForID(c.Context(), result.Revision.PublishedBy)
+	}
+
+	return c.JSON(webserver.GetSuccessResponse(pageReadResponse(result, author)))
 }
 
 // SearchPages godoc
@@ -268,7 +275,7 @@ func pageSummaryResponse(page *domainpage.Page) PageSummaryResponse {
 	}
 }
 
-func pageReadResponse(result *domainpage.PageRead) PageReadResponse {
+func pageReadResponse(result *domainpage.PageRead, author *AuthorDTO) PageReadResponse {
 	response := PageReadResponse{
 		Translations: []TranslationLinkResponse{},
 	}
@@ -311,6 +318,8 @@ func pageReadResponse(result *domainpage.PageRead) PageReadResponse {
 	response.Links = linksResponse(result.Revision.Links)
 	response.Headings = headingsResponse(result.Revision.Headings)
 	response.PublishedAt = &publishedAt
+	response.PublishedBy = result.Revision.PublishedBy
+	response.Author = author
 
 	return response
 }

@@ -133,6 +133,45 @@ describe('RevisionHistory', () => {
     });
   });
 
+  it('displays author.name when the author field is present', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        jsonResponse<RevisionListResponse>({
+          revisions: [
+            {
+              ...revisionSummary('rev-1', 'Правка'),
+              author: { id: 'u1', name: 'Иван Петров', email: 'ivan@example.com' },
+            },
+          ],
+        }),
+      ),
+    );
+
+    render(<RevisionHistory lang="ru" slug="Аккардион" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Иван Петров')).toBeInTheDocument();
+    });
+  });
+
+  it('falls back to published_by when author field is absent', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        jsonResponse<RevisionListResponse>({
+          revisions: [revisionSummary('rev-1', 'Правка')],
+        }),
+      ),
+    );
+
+    render(<RevisionHistory lang="ru" slug="Аккардион" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('editor')).toBeInTheDocument();
+    });
+  });
+
   it('calls onBack when the back button is clicked', async () => {
     const onBack = vi.fn();
 

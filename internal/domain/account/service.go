@@ -456,6 +456,15 @@ func (s *AccountService) ConfirmEmail(ctx context.Context, token string) (*Accou
 	return s.repo.GetByID(ctx, acc.ID)
 }
 
+// NamesByIDs resolves the given account IDs to AuthorRef values in a single batch lookup.
+func (s *AccountService) NamesByIDs(ctx context.Context, ids []string) (map[string]AuthorRef, error) {
+	if s == nil || s.repo == nil {
+		return nil, fmt.Errorf("%w: repository is required", ErrInvalidInput)
+	}
+
+	return s.repo.NamesByIDs(ctx, ids)
+}
+
 func (s *AccountService) emailConfirmationTTL() time.Duration {
 	if s == nil || s.emailConfirmationTTLDur <= 0 {
 		return DefaultEmailConfirmationTTL

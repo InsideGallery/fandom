@@ -397,6 +397,67 @@ func (s *Accounts) ConfirmEmail(ctx context.Context, id string, confirmedAt time
 	return nil
 }
 
+func (s *Accounts) NamesByIDs(ctx context.Context, ids []string) (map[string]account.AuthorRef, error) {
+	if len(ids) == 0 {
+		return map[string]account.AuthorRef{}, nil
+	}
+
+	db, err := s.requireDB()
+	if err != nil {
+		return nil, err
+	}
+
+	unique := deduplicateIDs(ids)
+
+	cursor, err := db.Collection(collectionAccounts).Find(
+		ctx,
+		bson.D{{Key: "_id", Value: bson.D{{Key: "$in", Value: unique}}}},
+		options.Find().SetProjection(bson.D{
+			{Key: "_id", Value: 1},
+			{Key: "email", Value: 1},
+		}),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("names by ids: %w", err)
+	}
+	defer cursor.Close(ctx)
+
+	result := make(map[string]account.AuthorRef, len(unique))
+
+	for cursor.Next(ctx) {
+		var acc account.Account
+		if err := cursor.Decode(&acc); err != nil {
+			continue
+		}
+
+		result[acc.ID] = account.AuthorRef{
+			ID:    acc.ID,
+			Name:  acc.Email,
+			Email: acc.Email,
+		}
+	}
+
+	if err := cursor.Err(); err != nil {
+		return nil, fmt.Errorf("names by ids cursor: %w", err)
+	}
+
+	return result, nil
+}
+
+func deduplicateIDs(ids []string) []string {
+	seen := make(map[string]struct{}, len(ids))
+
+	result := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if _, ok := seen[id]; !ok {
+			seen[id] = struct{}{}
+			result = append(result, id)
+		}
+	}
+
+	return result
+}
+
 func accountsEmailIndexModel() mongo.IndexModel {
 	return mongo.IndexModel{
 		Keys: bson.D{{Key: "email", Value: 1}},

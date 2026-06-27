@@ -1,8 +1,33 @@
 package handlers
 
 import (
+	"github.com/InsideGallery/fandom/internal/domain/account"
 	domainpage "github.com/InsideGallery/fandom/internal/domain/page"
 )
+
+// AuthorDTO is the JSON transport shape of a resolved revision author alongside published_by.
+type AuthorDTO struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email,omitempty"`
+}
+
+func authorRefToDTO(ref account.AuthorRef) AuthorDTO {
+	return AuthorDTO{ID: ref.ID, Name: ref.Name, Email: ref.Email}
+}
+
+// authorFromMap looks up an author by id; falls back to {id, name: id} when not resolved.
+func authorFromMap(m map[string]*AuthorDTO, id string) *AuthorDTO {
+	if id == "" {
+		return nil
+	}
+
+	if dto, ok := m[id]; ok {
+		return dto
+	}
+
+	return &AuthorDTO{ID: id, Name: id}
+}
 
 // LinkDTO is the JSON transport shape of a wiki link in page responses.
 // Field names and omitempty rules match the prior pkg/markdown.Link json tags.

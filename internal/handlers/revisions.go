@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"time"
@@ -12,13 +13,17 @@ import (
 )
 
 // RevisionSummaryResponse is a lightweight list item — excludes markdown and rendered_html.
+//
+// Author is a resolved account snapshot alongside the raw published_by id.
+// When the account cannot be resolved (deleted/legacy), Author.Name falls back to the raw id.
 type RevisionSummaryResponse struct {
-	ID           string    `json:"id"`
-	BaseRevision string    `json:"base_revision,omitempty"`
-	Slug         string    `json:"slug"`
-	Title        string    `json:"title"`
-	PublishedBy  string    `json:"published_by"`
-	PublishedAt  time.Time `json:"published_at"`
+	ID           string     `json:"id"`
+	BaseRevision string     `json:"base_revision,omitempty"`
+	Slug         string     `json:"slug"`
+	Title        string     `json:"title"`
+	PublishedBy  string     `json:"published_by"`
+	Author       *AuthorDTO `json:"author,omitempty"`
+	PublishedAt  time.Time  `json:"published_at"`
 }
 
 type RevisionListResponse struct {
@@ -27,6 +32,8 @@ type RevisionListResponse struct {
 }
 
 // RevisionReadResponse is the full revision including content fields.
+//
+// Author is a resolved account snapshot alongside the raw published_by id.
 type RevisionReadResponse struct {
 	ID           string       `json:"id"`
 	PageID       string       `json:"page_id"`
@@ -39,6 +46,7 @@ type RevisionReadResponse struct {
 	Headings     []HeadingDTO `json:"headings"`
 	Infobox      InfoboxDTO   `json:"infobox"`
 	PublishedBy  string       `json:"published_by"`
+	Author       *AuthorDTO   `json:"author,omitempty"`
 	PublishedAt  time.Time    `json:"published_at"`
 }
 
@@ -46,6 +54,7 @@ type RevisionReadResponse struct {
 //
 //	@Summary		List revision history for a page
 //	@Description	Return a cursor-paginated list of revision summaries for a page identified by slug. No authentication required.
+//	@Description	Each summary includes an `author` object `{id, name, email?}` resolved in a single batch query; unresolved accounts fall back to the raw id.
 //	@Tags			Wiki Public
 //	@Produce		json
 //	@Param			lang	path		string	true	"Content language (en, uk, ru)"
@@ -80,7 +89,10 @@ func (h *Handler) ListRevisions(c fiber.Ctx) error {
 		return handlePageServiceError(c, err, "list revisions failed", "failed to list revisions")
 	}
 
-	return c.JSON(revisionListEnvelope(revisionListResponse(result), requestedLimit))
+	ids := distinctPublishedByIDs(result.Revisions)
+	authors := h.batchResolveAuthors(c.Context(), ids)
+
+	return c.JSON(revisionListEnvelope(revisionListResponse(result, authors), requestedLimit))
 }
 
 // GetRevision godoc
@@ -88,6 +100,7 @@ func (h *Handler) ListRevisions(c fiber.Ctx) error {
 //	@Summary		Read a single revision by ID
 //	@Description	Return the full content of one wiki revision, including markdown and rendered HTML. No authentication required.
 //	@Description	Revisions are immutable after publish; responses carry Cache-Control: public, max-age=86400 (Tier 1).
+//	@Description	The `author` object `{id, name, email?}` is resolved from the account store; falls back to the raw id on unresolved accounts.
 //	@Tags			Wiki Public
 //	@Produce		json
 //	@Param			id	path		string	true	"Revision ID"
@@ -109,20 +122,53 @@ func (h *Handler) GetRevision(c fiber.Ctx) error {
 		return handlePageServiceError(c, err, "get revision failed", "failed to get revision")
 	}
 
+	author := h.resolveAuthorForID(c.Context(), revision.PublishedBy)
+
 	// Revisions are immutable after publish — long-lived public cache is safe (Tier 1).
 	c.Set(fiber.HeaderCacheControl, "public, max-age=86400")
 
-	return c.JSON(webserver.GetSuccessResponse(revisionReadResponse(revision)))
+	return c.JSON(webserver.GetSuccessResponse(revisionReadResponse(revision, author)))
+}
+
+// batchResolveAuthors resolves distinct account IDs to AuthorDTOs in one query.
+// On error it logs a warning and returns an empty map so the response still succeeds.
+func (h *Handler) batchResolveAuthors(ctx context.Context, ids []string) map[string]*AuthorDTO {
+	if h.accountService == nil || len(ids) == 0 {
+		return map[string]*AuthorDTO{}
+	}
+
+	refs, err := h.accountService.NamesByIDs(ctx, ids)
+	if err != nil {
+		slog.Warn("batch resolve authors failed", "err", err)
+		return map[string]*AuthorDTO{}
+	}
+
+	result := make(map[string]*AuthorDTO, len(refs))
+	for id, ref := range refs {
+		dto := authorRefToDTO(ref)
+		result[id] = &dto
+	}
+
+	return result
+}
+
+// resolveAuthorForID resolves a single account ID; falls back to {id, name: id} on failure.
+func (h *Handler) resolveAuthorForID(ctx context.Context, id string) *AuthorDTO {
+	if id == "" {
+		return nil
+	}
+
+	return authorFromMap(h.batchResolveAuthors(ctx, []string{id}), id)
 }
 
 func revisionListEnvelope(data RevisionListResponse, requestedLimit int) *webserver.Response {
 	return webserver.GetSuccessResponseList(data, len(data.Revisions), 1, requestedLimit)
 }
 
-func revisionListResponse(result domainpage.RevisionListResult) RevisionListResponse {
+func revisionListResponse(result domainpage.RevisionListResult, authors map[string]*AuthorDTO) RevisionListResponse {
 	summaries := make([]RevisionSummaryResponse, 0, len(result.Revisions))
 	for _, rev := range result.Revisions {
-		summaries = append(summaries, revisionSummaryResponse(rev))
+		summaries = append(summaries, revisionSummaryResponse(rev, authors))
 	}
 
 	return RevisionListResponse{
@@ -131,7 +177,7 @@ func revisionListResponse(result domainpage.RevisionListResult) RevisionListResp
 	}
 }
 
-func revisionSummaryResponse(rev *domainpage.PageRevision) RevisionSummaryResponse {
+func revisionSummaryResponse(rev *domainpage.PageRevision, authors map[string]*AuthorDTO) RevisionSummaryResponse {
 	if rev == nil {
 		return RevisionSummaryResponse{}
 	}
@@ -142,11 +188,12 @@ func revisionSummaryResponse(rev *domainpage.PageRevision) RevisionSummaryRespon
 		Slug:         rev.Slug,
 		Title:        rev.Title,
 		PublishedBy:  rev.PublishedBy,
+		Author:       authorFromMap(authors, rev.PublishedBy),
 		PublishedAt:  rev.PublishedAt,
 	}
 }
 
-func revisionReadResponse(rev *domainpage.PageRevision) RevisionReadResponse {
+func revisionReadResponse(rev *domainpage.PageRevision, author *AuthorDTO) RevisionReadResponse {
 	if rev == nil {
 		return RevisionReadResponse{
 			Links:    []LinkDTO{},
@@ -167,6 +214,25 @@ func revisionReadResponse(rev *domainpage.PageRevision) RevisionReadResponse {
 		Headings:     headingsResponse(rev.Headings),
 		Infobox:      infoboxResponse(rev.Infobox),
 		PublishedBy:  rev.PublishedBy,
+		Author:       author,
 		PublishedAt:  rev.PublishedAt,
 	}
+}
+
+func distinctPublishedByIDs(revisions []*domainpage.PageRevision) []string {
+	seen := make(map[string]struct{}, len(revisions))
+
+	result := make([]string, 0, len(revisions))
+	for _, rev := range revisions {
+		if rev == nil || rev.PublishedBy == "" {
+			continue
+		}
+
+		if _, ok := seen[rev.PublishedBy]; !ok {
+			seen[rev.PublishedBy] = struct{}{}
+			result = append(result, rev.PublishedBy)
+		}
+	}
+
+	return result
 }

@@ -126,7 +126,9 @@ export function RevisionHistory({
                 }}
               >
                 <time dateTime={rev.published_at}>{formatRevDate(rev.published_at)}</time>
-                <span>{rev.published_by}</span>
+                <span title={rev.author?.email ?? undefined}>
+                  {rev.author?.name ?? rev.published_by}
+                </span>
                 {rev.summary ? <span className="revision-summary">{rev.summary}</span> : null}
               </button>
             </li>

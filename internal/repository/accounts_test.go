@@ -10,6 +10,30 @@ import (
 	"github.com/InsideGallery/fandom/pkg/validate"
 )
 
+func TestAccountsNamesByIDsEmptyInputReturnsEmptyMap(t *testing.T) {
+	t.Parallel()
+
+	store := NewAccounts(nil)
+	result, err := store.NamesByIDs(context.Background(), []string{})
+	if err != nil {
+		t.Fatalf("unexpected error for empty ids: %v", err)
+	}
+
+	if len(result) != 0 {
+		t.Fatalf("expected empty result, got %d entries", len(result))
+	}
+}
+
+func TestAccountsNamesByIDsNilDBReturnsError(t *testing.T) {
+	t.Parallel()
+
+	store := NewAccounts(nil)
+	_, err := store.NamesByIDs(context.Background(), []string{"some-id"})
+	if err == nil {
+		t.Fatal("expected error when db is nil, got nil")
+	}
+}
+
 func TestAccountsEmailIndexModelIsUnique(t *testing.T) {
 	t.Parallel()
 

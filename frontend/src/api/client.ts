@@ -98,6 +98,8 @@ export type PageRead = PageSummary & {
   headings: Heading[];
   translations: TranslationLink[];
   published_at?: string;
+  published_by?: string;
+  author?: AuthorRef;
   redirected_from?: string;
   redirect_loop?: boolean;
 };
@@ -137,6 +139,12 @@ export type SiteInfo = {
   site_title: string;
 };
 
+export type AuthorRef = {
+  id: string;
+  name: string;
+  email?: string;
+};
+
 export type RevisionSummary = {
   id: string;
   page_id: string;
@@ -144,6 +152,7 @@ export type RevisionSummary = {
   title: string;
   summary?: string;
   published_by: string;
+  author?: AuthorRef;
   published_at: string;
 };
 

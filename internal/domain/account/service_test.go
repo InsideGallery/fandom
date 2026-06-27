@@ -147,6 +147,16 @@ func (r *fakeAccountRepository) ConfirmEmail(_ context.Context, id string, confi
 	return nil
 }
 
+func (r *fakeAccountRepository) NamesByIDs(_ context.Context, ids []string) (map[string]AuthorRef, error) {
+	result := make(map[string]AuthorRef, len(ids))
+	for _, id := range ids {
+		if acc, ok := r.accounts[id]; ok {
+			result[id] = AuthorRef{ID: acc.ID, Name: acc.Email, Email: acc.Email}
+		}
+	}
+	return result, nil
+}
+
 type fakeRoleRepository struct {
 	roles map[string]*models.Role
 }

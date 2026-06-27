@@ -234,6 +234,9 @@ export function ReaderArticle({
 
             <div className="article-tools">
               {publishedAt ? <span>Опубликовано {publishedAt}</span> : null}
+              {page.author ? (
+                <span title={page.author.email ?? undefined}>{page.author.name}</span>
+              ) : null}
             </div>
           </>
         ) : null}

@@ -165,6 +165,16 @@ func (r *authTestAccountRepository) ConfirmEmail(_ context.Context, id string, c
 	return nil
 }
 
+func (r *authTestAccountRepository) NamesByIDs(_ context.Context, ids []string) (map[string]account.AuthorRef, error) {
+	result := make(map[string]account.AuthorRef, len(ids))
+	for _, id := range ids {
+		if acc, ok := r.accounts[id]; ok {
+			result[id] = account.AuthorRef{ID: acc.ID, Name: acc.Email, Email: acc.Email}
+		}
+	}
+	return result, nil
+}
+
 type authTestRoleRepository struct {
 	roles map[string]*models.Role
 }

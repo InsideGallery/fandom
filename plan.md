@@ -493,7 +493,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: A wiki's change log is worthless if it shows opaque ids; "who changed this" is the point of revision history (Editorial integrity, Quality Goal 2). Resolving names in a single batched lookup keeps the read path fast (Quality Goal 3) and the logic inside the account context (MDCA bounded context). Depends on ACK-042/043 (history endpoints + UI) and ACK-060 (a resolvable system author).
 - References: `internal/handlers/proposals.go:64,234`, `internal/domain/page/revision.go:28`, `internal/domain/account/entity.go`, ACK-042, ACK-043, ACK-060, `docs/aic.md` (Quality Goals 2 & 3).
 - Backward compatibility: Yes (additive `author` field alongside the existing `published_by`).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-064 (NEW): Keep + config-gate the email sender as a shared, optional SMTP dependency
 

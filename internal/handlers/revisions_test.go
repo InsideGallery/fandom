@@ -17,6 +17,7 @@ type revisionHandlerFixture struct {
 	app       *fiber.App
 	pages     *handlerPageRepository
 	revisions *handlerRevisionRepository
+	accounts  *authTestAccountRepository
 }
 
 type revisionListEnvelopeTest struct {
@@ -41,8 +42,9 @@ func newRevisionHandlerFixture(t *testing.T) *revisionHandlerFixture {
 		byID:  make(map[string]*domainpage.PageRevision),
 		pages: pages,
 	}
+	accounts := newAuthTestAccountRepository()
 	accountService := account.NewAccountService(
-		newAuthTestAccountRepository(),
+		accounts,
 		account.WithRoleRepository(newAuthTestRoleRepository()),
 	)
 	pageService := domainpage.NewService(pages, revisions)
@@ -57,6 +59,7 @@ func newRevisionHandlerFixture(t *testing.T) *revisionHandlerFixture {
 		app:       app,
 		pages:     pages,
 		revisions: revisions,
+		accounts:  accounts,
 	}
 }
 
@@ -226,5 +229,98 @@ func TestGetRevisionByIDNotFound(t *testing.T) {
 	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/revisions/no-such-revision-id")
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusNotFound, body)
+	}
+}
+
+func TestListRevisionsIncludesResolvedAuthor(t *testing.T) {
+	t.Parallel()
+
+	fixture := newRevisionHandlerFixture(t)
+	seedRevisionFixture(fixture)
+
+	fixture.accounts.accounts["mod-1"] = &account.Account{ID: "mod-1", Email: "mod1@example.com", RoleID: account.RoleIDModerator}
+
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/pages/akkardion/revisions")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
+	}
+
+	var got revisionListEnvelopeTest
+	decodeJSON(t, body, &got)
+
+	found := false
+	for _, rev := range got.Data.Revisions {
+		if rev.ID == "rev-1" {
+			found = true
+			if rev.Author == nil {
+				t.Fatal("author should be set for rev-1 (mod-1 is in the repo)")
+			}
+			if rev.Author.Name != "mod1@example.com" {
+				t.Errorf("author.name = %q, want %q", rev.Author.Name, "mod1@example.com")
+			}
+			if rev.Author.ID != "mod-1" {
+				t.Errorf("author.id = %q, want %q", rev.Author.ID, "mod-1")
+			}
+		}
+	}
+
+	if !found {
+		t.Fatal("rev-1 not found in response")
+	}
+}
+
+func TestListRevisionsUnresolvedAuthorFallsBackToID(t *testing.T) {
+	t.Parallel()
+
+	fixture := newRevisionHandlerFixture(t)
+	seedRevisionFixture(fixture)
+
+	// mod-2 is not seeded, so it is unresolvable (deleted/legacy account).
+
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/pages/akkardion/revisions")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
+	}
+
+	var got revisionListEnvelopeTest
+	decodeJSON(t, body, &got)
+
+	for _, rev := range got.Data.Revisions {
+		if rev.ID == "rev-2" {
+			if rev.Author == nil {
+				t.Fatal("author should be set even for an unresolvable published_by")
+			}
+			if rev.Author.ID != "mod-2" {
+				t.Errorf("author.id = %q, want %q", rev.Author.ID, "mod-2")
+			}
+			if rev.Author.Name != "mod-2" {
+				t.Errorf("author.name = %q, want fallback %q", rev.Author.Name, "mod-2")
+			}
+		}
+	}
+}
+
+func TestGetRevisionByIDIncludesResolvedAuthor(t *testing.T) {
+	t.Parallel()
+
+	fixture := newRevisionHandlerFixture(t)
+	_, rev1, _ := seedRevisionFixture(fixture)
+
+	fixture.accounts.accounts["mod-1"] = &account.Account{ID: "mod-1", Email: "mod1@example.com", RoleID: account.RoleIDModerator}
+
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/revisions/"+rev1.ID)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
+	}
+
+	var got revisionReadEnvelopeTest
+	decodeJSON(t, body, &got)
+
+	if got.Data.Author == nil {
+		t.Fatal("author should be set when account is resolvable")
+	}
+
+	if got.Data.Author.Name != "mod1@example.com" {
+		t.Errorf("author.name = %q, want %q", got.Data.Author.Name, "mod1@example.com")
 	}
 }
