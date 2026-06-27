@@ -170,7 +170,7 @@ func (h *Handler) InitRoutes() error {
 	wikiRoutes.Admin.Patch("/users/:id/role", h.AdminUpdateUserRole)
 	wikiRoutes.Admin.Patch("/users/:id/scopes", h.AdminSetUserExtraScopes)
 
-	authGroup := api.Group("/auth")
+	authGroup := api.Group("/auth", noStore)
 	authRateLimit := middlewares.NewIPRateLimiter(middlewares.AuthIPMax, middlewares.AuthIPWindow)
 
 	authGroup.Post("/register", authRateLimit, h.Register)

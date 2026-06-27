@@ -389,3 +389,131 @@ func pageRequest(t *testing.T, app *fiber.App, path string) (*http.Response, []b
 
 	return resp, readBody(t, resp)
 }
+
+func pageRequestWithHeaders(t *testing.T, app *fiber.App, path string, headers map[string]string) (*http.Response, []byte) {
+	t.Helper()
+
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatalf("app.Test() error = %v", err)
+	}
+
+	return resp, readBody(t, resp)
+}
+
+func TestGetPageETagReturns200WithETagOnFirstRequest(t *testing.T) {
+	t.Parallel()
+
+	fixture := newPageHandlerFixture(t)
+	page := publicTestPage("page-1", "akkardion", "Аккардион")
+	page.CurrentRevision = "revision-1"
+	fixture.pages.bySlug[page.Slug] = page
+	publishedAt := time.Date(2026, 6, 20, 12, 0, 0, 0, time.UTC)
+	fixture.revisions.byID["revision-1"] = &domainpage.PageRevision{
+		ID:           "revision-1",
+		PageID:       "page-1",
+		Slug:         "akkardion",
+		Title:        "Аккардион",
+		RenderedHTML: "<p>content</p>",
+		PublishedBy:  "moderator-1",
+		PublishedAt:  publishedAt,
+	}
+
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/pages/akkardion")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
+	}
+
+	etag := resp.Header.Get("ETag")
+	if etag != `W/"revision-1"` {
+		t.Fatalf("ETag = %q, want W/\"revision-1\"", etag)
+	}
+
+	cc := resp.Header.Get("Cache-Control")
+	if cc != "public, no-cache" {
+		t.Fatalf("Cache-Control = %q, want \"public, no-cache\"", cc)
+	}
+
+	lm := resp.Header.Get("Last-Modified")
+	if lm == "" {
+		t.Fatalf("Last-Modified header missing")
+	}
+}
+
+func TestGetPageETagReturns304OnMatchingIfNoneMatch(t *testing.T) {
+	t.Parallel()
+
+	fixture := newPageHandlerFixture(t)
+	page := publicTestPage("page-1", "akkardion", "Аккардион")
+	page.CurrentRevision = "revision-1"
+	fixture.pages.bySlug[page.Slug] = page
+	fixture.revisions.byID["revision-1"] = &domainpage.PageRevision{
+		ID:          "revision-1",
+		PageID:      "page-1",
+		Slug:        "akkardion",
+		Title:       "Аккардион",
+		PublishedBy: "moderator-1",
+		PublishedAt: time.Date(2026, 6, 20, 12, 0, 0, 0, time.UTC),
+	}
+
+	resp, body := pageRequestWithHeaders(t, fixture.app, "/api/v1/wiki/pages/akkardion", map[string]string{
+		"If-None-Match": `W/"revision-1"`,
+	})
+	if resp.StatusCode != http.StatusNotModified {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusNotModified, body)
+	}
+
+	etag := resp.Header.Get("ETag")
+	if etag != `W/"revision-1"` {
+		t.Fatalf("304 response missing ETag, got %q", etag)
+	}
+}
+
+func TestGetPageETagReturns304OnMatchingIfModifiedSince(t *testing.T) {
+	t.Parallel()
+
+	fixture := newPageHandlerFixture(t)
+	page := publicTestPage("page-1", "akkardion", "Аккардион")
+	page.CurrentRevision = "revision-1"
+	fixture.pages.bySlug[page.Slug] = page
+	publishedAt := time.Date(2026, 6, 20, 12, 0, 0, 0, time.UTC)
+	fixture.revisions.byID["revision-1"] = &domainpage.PageRevision{
+		ID:          "revision-1",
+		PageID:      "page-1",
+		Slug:        "akkardion",
+		Title:       "Аккардион",
+		PublishedBy: "moderator-1",
+		PublishedAt: publishedAt,
+	}
+
+	// If-Modified-Since after publishedAt → not modified
+	resp, body := pageRequestWithHeaders(t, fixture.app, "/api/v1/wiki/pages/akkardion", map[string]string{
+		"If-Modified-Since": publishedAt.Add(time.Hour).UTC().Format(http.TimeFormat),
+	})
+	if resp.StatusCode != http.StatusNotModified {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusNotModified, body)
+	}
+}
+
+func TestGetPageStubHasNoCacheHeaders(t *testing.T) {
+	t.Parallel()
+
+	fixture := newPageHandlerFixture(t)
+	// Stub page: no CurrentRevision
+	page := publicTestPage("page-1", "stub-page", "Заглушка")
+	fixture.pages.bySlug[page.Slug] = page
+
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/pages/stub-page")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
+	}
+
+	if etag := resp.Header.Get("ETag"); etag != "" {
+		t.Fatalf("stub page must not set ETag, got %q", etag)
+	}
+}

@@ -87,6 +87,7 @@ func (h *Handler) ListRevisions(c fiber.Ctx) error {
 //
 //	@Summary		Read a single revision by ID
 //	@Description	Return the full content of one wiki revision, including markdown and rendered HTML. No authentication required.
+//	@Description	Revisions are immutable after publish; responses carry Cache-Control: public, max-age=86400 (Tier 1).
 //	@Tags			Wiki Public
 //	@Produce		json
 //	@Param			id	path		string	true	"Revision ID"
@@ -107,6 +108,9 @@ func (h *Handler) GetRevision(c fiber.Ctx) error {
 	if err != nil {
 		return handlePageServiceError(c, err, "get revision failed", "failed to get revision")
 	}
+
+	// Revisions are immutable after publish — long-lived public cache is safe (Tier 1).
+	c.Set(fiber.HeaderCacheControl, "public, max-age=86400")
 
 	return c.JSON(webserver.GetSuccessResponse(revisionReadResponse(revision)))
 }

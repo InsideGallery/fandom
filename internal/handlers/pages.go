@@ -3,6 +3,7 @@ package handlers
 import (
 	"errors"
 	"log/slog"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -81,10 +82,13 @@ func (h *Handler) ListPages(c fiber.Ctx) error {
 //
 //	@Summary		Read public wiki page
 //	@Description	Return page metadata plus stored sanitized HTML, raw markdown, infobox, headings, and resolved links.
+//	@Description	Supports conditional GET via ETag (W/"<revision_id>") and Last-Modified. Returns 304 when the
+//	@Description	client's cached revision matches, skipping serialization. Cache-Control: public, no-cache.
 //	@Tags			Wiki Public
 //	@Produce		json
 //	@Param			slug	path		string	true	"Page slug"
 //	@Success		200		{object}	webserver.Response{data=PageReadResponse}	"Page"
+//	@Success		304		{object}	nil											"Not modified (ETag/Last-Modified matched)"
 //	@Failure		400		{object}	webserver.Response							"Invalid slug"
 //	@Failure		404		{object}	webserver.Response							"Page not found"
 //	@Failure		500		{object}	webserver.Response							"Internal error"
@@ -109,6 +113,35 @@ func (h *Handler) GetPage(c fiber.Ctx) error {
 
 	if result == nil || result.Page == nil {
 		return pageError(c, fiber.StatusNotFound, domainpage.ErrPageNotFound)
+	}
+
+	// Conditional GET: weak ETag from current_revision + Last-Modified from PublishedAt.
+	// Only applied when a revision is known; stub pages (no CurrentRevision) skip caching.
+	if result.Page.CurrentRevision != "" {
+		etag := `W/"` + result.Page.CurrentRevision + `"`
+
+		c.Set(fiber.HeaderCacheControl, "public, no-cache")
+		c.Set(fiber.HeaderETag, etag)
+
+		var publishedAt time.Time
+		if result.Revision != nil {
+			publishedAt = result.Revision.PublishedAt.UTC()
+			c.Set(fiber.HeaderLastModified, publishedAt.Format(http.TimeFormat))
+		}
+
+		ifNoneMatch := c.Get(fiber.HeaderIfNoneMatch)
+		if ifNoneMatch == etag || ifNoneMatch == "*" {
+			return c.SendStatus(fiber.StatusNotModified)
+		}
+
+		if !publishedAt.IsZero() {
+			ifModifiedSince := c.Get(fiber.HeaderIfModifiedSince)
+			if ifModifiedSince != "" {
+				if ims, parseErr := http.ParseTime(ifModifiedSince); parseErr == nil && !publishedAt.After(ims) {
+					return c.SendStatus(fiber.StatusNotModified)
+				}
+			}
+		}
 	}
 
 	return c.JSON(webserver.GetSuccessResponse(pageReadResponse(result)))

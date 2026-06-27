@@ -340,7 +340,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Read performance for public traffic is AIC Quality Goal 3; the ETag 304 short-circuit (skip serialization on revalidation) and `no-store` on mutations are periwiki's exact, low-effort wins, and `current_revision` is a perfect immutable validator. (Full Tier-1 `max-age` for `?revision=` and asset fingerprinting can come later.)
 - References: periwiki:docs/plans/2026-02-28-http-caching-design.md (3 tiers, weak ETag from revision hash, 304 short-circuit, per-handler not middleware, `no-store` on auth/admin), `internal/handlers/pages.go` (`GetPage`, `pageReadResponse`), `internal/handlers/middleware.go` (`newWikiRouteGroups`), `internal/domain/page/revision.go` (`PublishedAt`), `docs/aic.md` (Quality Goal 3).
 - Backward compatibility: Yes (additive headers; bodies unchanged on 200).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-047 (NEW): Auto-generated "Relevant links" table (from backlinks + graph)
 
