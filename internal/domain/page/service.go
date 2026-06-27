@@ -33,6 +33,7 @@ type PublishRevisionInput struct {
 	Markdown     string
 	PublishedBy  string
 	KnownPages   []markdown.Page
+	Language     string // defaults to DefaultLanguage if empty
 }
 
 type MediaReferenceInput struct {
@@ -41,13 +42,16 @@ type MediaReferenceInput struct {
 }
 
 type CreateStubInput struct {
-	Slug  string
-	Title string
+	Slug             string
+	Title            string
+	Language         string // defaults to DefaultLanguage if empty
+	TranslationGroup string
 }
 
 type PageRead struct {
 	Page           *Page
 	Revision       *PageRevision
+	Translations   []TranslationLink
 	RedirectedFrom string
 	RedirectLoop   bool
 }
@@ -79,13 +83,20 @@ func (s *Service) CreateStub(ctx context.Context, input CreateStubInput) (*Page,
 		return nil, fmt.Errorf("generate page id: %w", err)
 	}
 
+	lang := strings.TrimSpace(input.Language)
+	if lang == "" {
+		lang = DefaultLanguage
+	}
+
 	now := time.Now().UTC()
 	page := &Page{
-		ID:        id,
-		Slug:      input.Slug,
-		Title:     input.Title,
-		CreatedAt: now,
-		UpdatedAt: now,
+		ID:               id,
+		Slug:             input.Slug,
+		Title:            input.Title,
+		Language:         lang,
+		TranslationGroup: strings.TrimSpace(input.TranslationGroup),
+		CreatedAt:        now,
+		UpdatedAt:        now,
 	}
 
 	if err = page.NormalizeForCreate(); err != nil {
@@ -102,6 +113,11 @@ func (s *Service) CreateStub(ctx context.Context, input CreateStubInput) (*Page,
 func (s *Service) EnsureStubBySlug(ctx context.Context, input CreateStubInput) (*Page, error) {
 	if s == nil || s.pages == nil {
 		return nil, fmt.Errorf("%w: page repository is required", ErrInvalidInput)
+	}
+
+	lang := strings.TrimSpace(input.Language)
+	if lang == "" {
+		lang = DefaultLanguage
 	}
 
 	slug := NormalizeSlug(input.Slug, input.Title)
@@ -123,8 +139,10 @@ func (s *Service) EnsureStubBySlug(ctx context.Context, input CreateStubInput) (
 	}
 
 	page, err = s.CreateStub(ctx, CreateStubInput{
-		Slug:  slug,
-		Title: input.Title,
+		Slug:             slug,
+		Title:            input.Title,
+		Language:         lang,
+		TranslationGroup: input.TranslationGroup,
 	})
 	if err == nil {
 		return page, nil
@@ -170,6 +188,25 @@ func (s *Service) GetPageBySlug(ctx context.Context, slug string) (*Page, error)
 	}
 
 	return s.pages.GetBySlug(ctx, normalizedSlug)
+}
+
+// GetLangPageBySlug returns the page document for the given language+slug (no redirect following).
+// Returns ErrPageNotFound when the exact language+slug combination has no page.
+func (s *Service) GetLangPageBySlug(ctx context.Context, lang, slug string) (*Page, error) {
+	if s == nil || s.pages == nil {
+		return nil, fmt.Errorf("%w: page repository is required", ErrInvalidInput)
+	}
+
+	if err := ValidateLanguage(lang); err != nil {
+		return nil, err
+	}
+
+	normalizedSlug := NormalizeSlug(slug, "")
+	if normalizedSlug == "" {
+		return nil, fmt.Errorf("%w: slug is required", ErrInvalidInput)
+	}
+
+	return s.pages.GetByLangSlug(ctx, lang, normalizedSlug)
 }
 
 // GetBySlug looks up a page by slug or alias, then follows at most one redirect hop.
@@ -244,6 +281,119 @@ func (s *Service) GetBySlugDirect(ctx context.Context, slug string) (*PageRead, 
 	return s.loadPageRead(ctx, page)
 }
 
+// GetByLangSlug looks up a page by language+slug, follows at most one redirect hop within
+// the same language. No cross-language fallback: a missing language/slug returns ErrPageNotFound.
+func (s *Service) GetByLangSlug(ctx context.Context, lang, slug string) (*PageRead, error) {
+	if s == nil || s.pages == nil {
+		return nil, fmt.Errorf("%w: page repository is required", ErrInvalidInput)
+	}
+
+	if err := ValidateLanguage(lang); err != nil {
+		return nil, err
+	}
+
+	normalizedSlug := NormalizeSlug(slug, "")
+	if normalizedSlug == "" {
+		return nil, fmt.Errorf("%w: slug is required", ErrInvalidInput)
+	}
+
+	page, err := s.pages.GetByLangSlugOrAlias(ctx, lang, normalizedSlug)
+	if err != nil {
+		return nil, err
+	}
+
+	if page.RedirectTarget == "" {
+		return s.loadPageReadWithTranslations(ctx, page)
+	}
+
+	target, err := s.pages.GetByLangSlugOrAlias(ctx, lang, page.RedirectTarget)
+	if err != nil {
+		if errors.Is(err, ErrPageNotFound) {
+			return s.loadPageReadWithTranslations(ctx, page)
+		}
+
+		return nil, err
+	}
+
+	if target.RedirectTarget != "" {
+		result, err := s.loadPageReadWithTranslations(ctx, page)
+		if err != nil {
+			return nil, err
+		}
+
+		result.RedirectLoop = true
+
+		return result, nil
+	}
+
+	result, err := s.loadPageReadWithTranslations(ctx, target)
+	if err != nil {
+		return nil, err
+	}
+
+	result.RedirectedFrom = normalizedSlug
+
+	return result, nil
+}
+
+// GetByLangSlugDirect returns the page at exactly the given language+slug without following redirects.
+func (s *Service) GetByLangSlugDirect(ctx context.Context, lang, slug string) (*PageRead, error) {
+	if s == nil || s.pages == nil {
+		return nil, fmt.Errorf("%w: page repository is required", ErrInvalidInput)
+	}
+
+	if err := ValidateLanguage(lang); err != nil {
+		return nil, err
+	}
+
+	normalizedSlug := NormalizeSlug(slug, "")
+	if normalizedSlug == "" {
+		return nil, fmt.Errorf("%w: slug is required", ErrInvalidInput)
+	}
+
+	page, err := s.pages.GetByLangSlugOrAlias(ctx, lang, normalizedSlug)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.loadPageReadWithTranslations(ctx, page)
+}
+
+// GetTranslations returns a TranslationLink for each published page in the same
+// translation_group. Pages without a current revision (stubs) are excluded.
+// An empty translationGroup returns an empty slice.
+func (s *Service) GetTranslations(ctx context.Context, translationGroup string) ([]TranslationLink, error) {
+	if s == nil || s.pages == nil {
+		return nil, fmt.Errorf("%w: page repository is required", ErrInvalidInput)
+	}
+
+	group := strings.TrimSpace(translationGroup)
+	if group == "" {
+		return []TranslationLink{}, nil
+	}
+
+	pages, err := s.pages.ListByTranslationGroup(ctx, group)
+	if err != nil {
+		return nil, err
+	}
+
+	links := make([]TranslationLink, 0, len(pages))
+	for _, p := range pages {
+		if p == nil || p.IsStub() {
+			continue
+		}
+
+		links = append(links, TranslationLink{
+			Language: p.Language,
+			PageID:   p.ID,
+			Slug:     p.Slug,
+			Title:    p.Title,
+		})
+	}
+
+	return links, nil
+}
+
 func (s *Service) loadPageRead(ctx context.Context, page *Page) (*PageRead, error) {
 	result := &PageRead{Page: page}
 	if page == nil || page.IsStub() {
@@ -260,6 +410,24 @@ func (s *Service) loadPageRead(ctx context.Context, page *Page) (*PageRead, erro
 	}
 
 	result.Revision = revision
+
+	return result, nil
+}
+
+func (s *Service) loadPageReadWithTranslations(ctx context.Context, page *Page) (*PageRead, error) {
+	result, err := s.loadPageRead(ctx, page)
+	if err != nil {
+		return nil, err
+	}
+
+	if page != nil && strings.TrimSpace(page.TranslationGroup) != "" {
+		translations, err := s.GetTranslations(ctx, page.TranslationGroup)
+		if err != nil {
+			return nil, err
+		}
+
+		result.Translations = translations
+	}
 
 	return result, nil
 }
@@ -454,6 +622,15 @@ func (s *Service) PublishRevision(ctx context.Context, input PublishRevisionInpu
 		}
 	}
 
+	lang := strings.TrimSpace(input.Language)
+	if lang == "" {
+		lang = DefaultLanguage
+	}
+
+	if err := ValidateLanguage(lang); err != nil {
+		return nil, err
+	}
+
 	html, links, headings, infobox := markdown.Render(input.Markdown, markdown.WithPages(input.KnownPages))
 	redirect, aliases := markdown.ExtractRouting(infobox.Metadata)
 
@@ -465,6 +642,7 @@ func (s *Service) PublishRevision(ctx context.Context, input PublishRevisionInpu
 	revision := &PageRevision{
 		ID:             revisionID,
 		PageID:         pageID,
+		Language:       lang,
 		BaseRevision:   baseRevision,
 		Slug:           slug,
 		Title:          title,
@@ -522,7 +700,7 @@ func (s *Service) ListByCategory(ctx context.Context, name string, cursor Cursor
 	}, nil
 }
 
-func (s *Service) ListCategories(ctx context.Context) ([]CategoryCount, error) {
+func (s *Service) ListCategories(ctx context.Context, lang string) ([]CategoryCount, error) {
 	if s == nil || s.pages == nil {
 		return nil, fmt.Errorf("%w: page repository is required", ErrInvalidInput)
 	}
@@ -532,7 +710,14 @@ func (s *Service) ListCategories(ctx context.Context) ([]CategoryCount, error) {
 		return nil, fmt.Errorf("%w: category repository is required", ErrInvalidInput)
 	}
 
-	return catRepo.ListCategories(ctx)
+	normalizedLang := strings.TrimSpace(lang)
+	if normalizedLang != "" {
+		if err := ValidateLanguage(normalizedLang); err != nil {
+			return nil, err
+		}
+	}
+
+	return catRepo.ListCategories(ctx, normalizedLang)
 }
 
 func normalizeCursor(cursor Cursor) (Cursor, error) {
@@ -553,8 +738,9 @@ func normalizeCursor(cursor Cursor) (Cursor, error) {
 	}
 
 	return Cursor{
-		LastID: lastID,
-		Limit:  limit,
+		LastID:   lastID,
+		Limit:    limit,
+		Language: strings.TrimSpace(cursor.Language),
 	}, nil
 }
 

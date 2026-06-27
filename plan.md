@@ -378,7 +378,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Translations should not be duplicate unrelated articles, but readers must never see Russian content silently substituted for a missing Ukrainian/English/etc. page. Language-scoped pages plus translation groups make real translation work visible; explicit `/{lang}/` URLs are clear, cacheable, and shareable per language (ADR-0003).
 - References: `docs/adr/0003-language-url-scheme-and-english-base.md`, `docs/aic.md`, `fandom/pkg/markdown/slug.go`, `CONTEXT.md` (Language).
 - Backward compatibility: Yes (additive language model; pre-launch, legacy unprefixed URLs intentionally dropped per ADR-0003).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-028 (NEW): Localized UI, language switcher, and proposal workflow
 

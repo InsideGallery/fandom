@@ -16,6 +16,7 @@ const (
 type PageRevision struct {
 	ID             string             `json:"_id,omitempty" bson:"_id" validate:"required,max=128"`
 	PageID         string             `json:"page_id" bson:"page_id" validate:"required,max=128"`
+	Language       string             `json:"language" bson:"language" validate:"required,max=10"`
 	BaseRevision   string             `json:"base_revision,omitempty" bson:"base_revision,omitempty" validate:"omitempty,max=128"`
 	Slug           string             `json:"slug" bson:"slug" validate:"required,max=256"`
 	Title          string             `json:"title" bson:"title" validate:"required,max=256"`

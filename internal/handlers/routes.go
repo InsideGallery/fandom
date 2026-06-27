@@ -140,17 +140,17 @@ func (h *Handler) InitRoutes() error {
 
 	if h.graphService != nil {
 		wikiRoutes.Public.Get("/graph", h.GetWikiGraph)
-		wikiRoutes.Public.Get("/pages/:slug/graph", h.GetPageGraph)
+		wikiRoutes.Public.Get("/:lang/pages/:slug/graph", h.GetPageGraph)
 	}
 
 	if h.pageService != nil {
-		wikiRoutes.Public.Get("/pages", h.ListPages)
-		wikiRoutes.Public.Get("/pages/:slug/revisions", h.ListRevisions)
-		wikiRoutes.Public.Get("/pages/:slug", h.GetPage)
+		wikiRoutes.Public.Get("/:lang/pages", h.ListPages)
+		wikiRoutes.Public.Get("/:lang/pages/:slug/revisions", h.ListRevisions)
+		wikiRoutes.Public.Get("/:lang/pages/:slug", h.GetPage)
 		wikiRoutes.Public.Get("/revisions/:id", h.GetRevision)
-		wikiRoutes.Public.Get("/search", h.SearchPages)
-		wikiRoutes.Public.Get("/categories", h.ListCategories)
-		wikiRoutes.Public.Get("/categories/:name", h.ListPagesByCategory)
+		wikiRoutes.Public.Get("/:lang/search", h.SearchPages)
+		wikiRoutes.Public.Get("/:lang/categories", h.ListCategories)
+		wikiRoutes.Public.Get("/:lang/categories/:name", h.ListPagesByCategory)
 	}
 
 	if h.proposalService != nil {

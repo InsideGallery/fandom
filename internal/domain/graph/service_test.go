@@ -15,7 +15,7 @@ type graphTestRepository struct {
 	err   error
 }
 
-func (r *graphTestRepository) ListOutboundLinks(context.Context) ([]PageLinks, error) {
+func (r *graphTestRepository) ListOutboundLinks(_ context.Context, _ string) ([]PageLinks, error) {
 	if r.err != nil {
 		return nil, r.err
 	}
@@ -28,7 +28,7 @@ func TestFullBuildsAdjacencyBacklinksCountsAndMissingNodes(t *testing.T) {
 
 	service := NewService(&graphTestRepository{pages: graphTestPages()})
 
-	got, err := service.Full(context.Background())
+	got, err := service.Full(context.Background(), "")
 	if err != nil {
 		t.Fatalf("Full() error = %v", err)
 	}
@@ -111,12 +111,12 @@ func TestNeighborhoodReturnsPageNotFoundForUnknownSlug(t *testing.T) {
 func TestServiceRequiresRepository(t *testing.T) {
 	t.Parallel()
 
-	_, err := (*Service)(nil).Full(context.Background())
+	_, err := (*Service)(nil).Full(context.Background(), "")
 	if !errors.Is(err, domainpage.ErrInvalidInput) {
 		t.Fatalf("nil service error = %v, want %v", err, domainpage.ErrInvalidInput)
 	}
 
-	_, err = NewService(nil).Full(context.Background())
+	_, err = NewService(nil).Full(context.Background(), "")
 	if !errors.Is(err, domainpage.ErrInvalidInput) {
 		t.Fatalf("nil repository error = %v, want %v", err, domainpage.ErrInvalidInput)
 	}

@@ -20,13 +20,15 @@ type (
 //
 //	@Summary		Read public wiki link graph
 //	@Description	Return the full wiki link graph with nodes, edges, adjacency, backlinks, and inbound/outbound counts.
+//	@Description	The optional ?lang= query parameter filters nodes to one content language; omit for all languages.
 //	@Tags			Wiki Public
 //	@Produce		json
-//	@Success		200	{object}	webserver.Response{data=WikiGraphResponse}	"Wiki graph"
-//	@Failure		500	{object}	webserver.Response							"Internal error"
+//	@Param			lang	query		string	false	"Content language filter (en, uk, ru)"
+//	@Success		200		{object}	webserver.Response{data=WikiGraphResponse}	"Wiki graph"
+//	@Failure		500		{object}	webserver.Response							"Internal error"
 //	@Router			/api/v1/wiki/graph [get]
 func (h *Handler) GetWikiGraph(c fiber.Ctx) error {
-	graph, err := h.graphService.Full(c.Context())
+	graph, err := h.graphService.Full(c.Context(), c.Query("lang"))
 	if err != nil {
 		return handleGraphServiceError(c, err, "read wiki graph failed", "failed to read wiki graph")
 	}

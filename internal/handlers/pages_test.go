@@ -72,6 +72,35 @@ func (r *pageHandlerPageRepository) Search(
 	return limitedPageResults(r.searchPages, cursor.Limit), nil
 }
 
+func (r *pageHandlerPageRepository) GetByLangSlug(_ context.Context, _, slug string) (*domainpage.Page, error) {
+	page, ok := r.bySlug[slug]
+	if !ok {
+		return nil, domainpage.ErrPageNotFound
+	}
+
+	return page, nil
+}
+
+func (r *pageHandlerPageRepository) GetByLangSlugOrAlias(_ context.Context, _, slug string) (*domainpage.Page, error) {
+	if page, ok := r.bySlug[slug]; ok {
+		return page, nil
+	}
+
+	for _, page := range r.bySlug {
+		for _, alias := range page.Aliases {
+			if alias == slug {
+				return page, nil
+			}
+		}
+	}
+
+	return nil, domainpage.ErrPageNotFound
+}
+
+func (r *pageHandlerPageRepository) ListByTranslationGroup(_ context.Context, _ string) ([]*domainpage.Page, error) {
+	return nil, nil
+}
+
 type pageHandlerRevisionRepository struct {
 	byID map[string]*domainpage.PageRevision
 }
@@ -176,7 +205,7 @@ func TestListPagesPublicEndpointUsesCoreEnvelopeAndPagination(t *testing.T) {
 		publicTestPage("page-2", "Виренор", "Виренор"),
 	}
 
-	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/pages?limit=1")
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/pages?limit=1")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
 	}
@@ -227,7 +256,7 @@ func TestGetPagePublicEndpointReturnsPublishedContent(t *testing.T) {
 		PublishedAt: publishedAt,
 	}
 
-	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/pages/"+url.PathEscape("Аккардион"))
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/pages/"+url.PathEscape("Аккардион"))
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
 	}
@@ -260,12 +289,12 @@ func TestSearchPagesPublicEndpointRequiresQueryAndReturnsMatches(t *testing.T) {
 		publicTestPage("page-1", "Аккардион", "Аккардион"),
 	}
 
-	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/search")
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/search")
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("missing query status = %d, want %d; body = %s", resp.StatusCode, http.StatusBadRequest, body)
 	}
 
-	resp, body = pageRequest(t, fixture.app, "/api/v1/wiki/search?q=акк&limit=2")
+	resp, body = pageRequest(t, fixture.app, "/api/v1/wiki/ru/search?q=акк&limit=2")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
 	}
@@ -306,7 +335,7 @@ func TestGetPageRedirectNoServesSourcePage(t *testing.T) {
 		PublishedBy:  "moderator-1",
 	}
 
-	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/pages/akkardion?redirect=no")
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/pages/akkardion?redirect=no")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
 	}
@@ -343,7 +372,7 @@ func TestGetPageFollowsRedirectAndSetsRedirectedFrom(t *testing.T) {
 		PublishedBy:  "moderator-1",
 	}
 
-	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/pages/akkardion")
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/pages/akkardion")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
 	}
@@ -424,7 +453,7 @@ func TestGetPageETagReturns200WithETagOnFirstRequest(t *testing.T) {
 		PublishedAt:  publishedAt,
 	}
 
-	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/pages/akkardion")
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/pages/akkardion")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
 	}
@@ -461,7 +490,7 @@ func TestGetPageETagReturns304OnMatchingIfNoneMatch(t *testing.T) {
 		PublishedAt: time.Date(2026, 6, 20, 12, 0, 0, 0, time.UTC),
 	}
 
-	resp, body := pageRequestWithHeaders(t, fixture.app, "/api/v1/wiki/pages/akkardion", map[string]string{
+	resp, body := pageRequestWithHeaders(t, fixture.app, "/api/v1/wiki/ru/pages/akkardion", map[string]string{
 		"If-None-Match": `W/"revision-1"`,
 	})
 	if resp.StatusCode != http.StatusNotModified {
@@ -492,7 +521,7 @@ func TestGetPageETagReturns304OnMatchingIfModifiedSince(t *testing.T) {
 	}
 
 	// If-Modified-Since after publishedAt → not modified
-	resp, body := pageRequestWithHeaders(t, fixture.app, "/api/v1/wiki/pages/akkardion", map[string]string{
+	resp, body := pageRequestWithHeaders(t, fixture.app, "/api/v1/wiki/ru/pages/akkardion", map[string]string{
 		"If-Modified-Since": publishedAt.Add(time.Hour).UTC().Format(http.TimeFormat),
 	})
 	if resp.StatusCode != http.StatusNotModified {
@@ -508,7 +537,7 @@ func TestGetPageStubHasNoCacheHeaders(t *testing.T) {
 	page := publicTestPage("page-1", "stub-page", "Заглушка")
 	fixture.pages.bySlug[page.Slug] = page
 
-	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/pages/stub-page")
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/pages/stub-page")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
 	}

@@ -1,0 +1,38 @@
+{
+  "id": "202606270004",
+  "description": "add compound language+slug unique index and translation_group index (ADR-0003 language model)",
+  "operations": [
+    {
+      "type": "create_index",
+      "collection": "pages",
+      "name": "language_1_slug_1",
+      "unique": true,
+      "keys": [
+        {
+          "field": "language",
+          "order": 1
+        },
+        {
+          "field": "slug",
+          "order": 1
+        }
+      ]
+    },
+    {
+      "type": "create_index",
+      "collection": "pages",
+      "name": "translation_group_1_language_1",
+      "sparse": true,
+      "keys": [
+        {
+          "field": "translation_group",
+          "order": 1
+        },
+        {
+          "field": "language",
+          "order": 1
+        }
+      ]
+    }
+  ]
+}

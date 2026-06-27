@@ -15,16 +15,25 @@ import (
 	webserver "github.com/InsideGallery/core/server/webserver"
 )
 
+type TranslationLinkResponse struct {
+	Language string `json:"language"`
+	PageID   string `json:"page_id"`
+	Slug     string `json:"slug"`
+	Title    string `json:"title"`
+}
+
 type PageSummaryResponse struct {
-	ID              string    `json:"id"`
-	Slug            string    `json:"slug"`
-	Title           string    `json:"title"`
-	CurrentRevision string    `json:"current_revision,omitempty"`
-	MediaURLs       []string  `json:"media_urls"`
-	Categories      []string  `json:"categories"`
-	IsStub          bool      `json:"is_stub"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	ID               string    `json:"id"`
+	Slug             string    `json:"slug"`
+	Title            string    `json:"title"`
+	Language         string    `json:"language"`
+	TranslationGroup string    `json:"translation_group,omitempty"`
+	CurrentRevision  string    `json:"current_revision,omitempty"`
+	MediaURLs        []string  `json:"media_urls"`
+	Categories       []string  `json:"categories"`
+	IsStub           bool      `json:"is_stub"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
 type PageListResponse struct {
@@ -33,23 +42,26 @@ type PageListResponse struct {
 }
 
 type PageReadResponse struct {
-	ID              string             `json:"id"`
-	Slug            string             `json:"slug"`
-	Title           string             `json:"title"`
-	CurrentRevision string             `json:"current_revision,omitempty"`
-	IsStub          bool               `json:"is_stub"`
-	HTML            string             `json:"html,omitempty"`
-	Markdown        string             `json:"markdown,omitempty"`
-	MediaURLs       []string           `json:"media_urls"`
-	Categories      []string           `json:"categories"`
-	Infobox         markdown.Infobox   `json:"infobox"`
-	Links           []markdown.Link    `json:"links"`
-	Headings        []markdown.Heading `json:"headings"`
-	RedirectedFrom  string             `json:"redirected_from,omitempty"`
-	RedirectLoop    bool               `json:"redirect_loop,omitempty"`
-	PublishedAt     *time.Time         `json:"published_at,omitempty"`
-	CreatedAt       time.Time          `json:"created_at"`
-	UpdatedAt       time.Time          `json:"updated_at"`
+	ID               string                    `json:"id"`
+	Slug             string                    `json:"slug"`
+	Title            string                    `json:"title"`
+	Language         string                    `json:"language"`
+	TranslationGroup string                    `json:"translation_group,omitempty"`
+	Translations     []TranslationLinkResponse `json:"translations"`
+	CurrentRevision  string                    `json:"current_revision,omitempty"`
+	IsStub           bool                      `json:"is_stub"`
+	HTML             string                    `json:"html,omitempty"`
+	Markdown         string                    `json:"markdown,omitempty"`
+	MediaURLs        []string                  `json:"media_urls"`
+	Categories       []string                  `json:"categories"`
+	Infobox          markdown.Infobox          `json:"infobox"`
+	Links            []markdown.Link           `json:"links"`
+	Headings         []markdown.Heading        `json:"headings"`
+	RedirectedFrom   string                    `json:"redirected_from,omitempty"`
+	RedirectLoop     bool                      `json:"redirect_loop,omitempty"`
+	PublishedAt      *time.Time                `json:"published_at,omitempty"`
+	CreatedAt        time.Time                 `json:"created_at"`
+	UpdatedAt        time.Time                 `json:"updated_at"`
 }
 
 // ListPages godoc
@@ -58,17 +70,20 @@ type PageReadResponse struct {
 //	@Description	List wiki page summaries ordered by Russian collation. No authentication required.
 //	@Tags			Wiki Public
 //	@Produce		json
+//	@Param			lang	path		string	true	"Content language (en, uk, ru)"
 //	@Param			limit	query		int		false	"Page size, maximum 100"
 //	@Param			cursor	query		string	false	"Continuation cursor from the previous page"
 //	@Success		200		{object}	webserver.Response{data=PageListResponse}	"Pages"
 //	@Failure		400		{object}	webserver.Response							"Invalid pagination"
 //	@Failure		500		{object}	webserver.Response							"Internal error"
-//	@Router			/api/v1/wiki/pages [get]
+//	@Router			/api/v1/wiki/{lang}/pages [get]
 func (h *Handler) ListPages(c fiber.Ctx) error {
 	cursor, requestedLimit, err := parsePageCursor(c)
 	if err != nil {
 		return pageError(c, fiber.StatusBadRequest, err)
 	}
+
+	cursor.Language = c.Params("lang")
 
 	result, err := h.pageService.List(c.Context(), cursor)
 	if err != nil {
@@ -86,14 +101,16 @@ func (h *Handler) ListPages(c fiber.Ctx) error {
 //	@Description	client's cached revision matches, skipping serialization. Cache-Control: public, no-cache.
 //	@Tags			Wiki Public
 //	@Produce		json
+//	@Param			lang	path		string	true	"Content language (en, uk, ru)"
 //	@Param			slug	path		string	true	"Page slug"
 //	@Success		200		{object}	webserver.Response{data=PageReadResponse}	"Page"
 //	@Success		304		{object}	nil											"Not modified (ETag/Last-Modified matched)"
-//	@Failure		400		{object}	webserver.Response							"Invalid slug"
+//	@Failure		400		{object}	webserver.Response							"Invalid slug or language"
 //	@Failure		404		{object}	webserver.Response							"Page not found"
 //	@Failure		500		{object}	webserver.Response							"Internal error"
-//	@Router			/api/v1/wiki/pages/{slug} [get]
+//	@Router			/api/v1/wiki/{lang}/pages/{slug} [get]
 func (h *Handler) GetPage(c fiber.Ctx) error {
+	lang := c.Params("lang")
 	slug := c.Params("slug")
 
 	var (
@@ -102,9 +119,9 @@ func (h *Handler) GetPage(c fiber.Ctx) error {
 	)
 
 	if c.Query("redirect") == "no" {
-		result, err = h.pageService.GetBySlugDirect(c.Context(), slug)
+		result, err = h.pageService.GetByLangSlugDirect(c.Context(), lang, slug)
 	} else {
-		result, err = h.pageService.GetBySlug(c.Context(), slug)
+		result, err = h.pageService.GetByLangSlug(c.Context(), lang, slug)
 	}
 
 	if err != nil {
@@ -153,18 +170,21 @@ func (h *Handler) GetPage(c fiber.Ctx) error {
 //	@Description	Search wiki pages using the MongoDB text index. No authentication required.
 //	@Tags			Wiki Public
 //	@Produce		json
+//	@Param			lang	path		string	true	"Content language (en, uk, ru)"
 //	@Param			q		query		string	true	"Search query"
 //	@Param			limit	query		int		false	"Page size, maximum 100"
 //	@Param			cursor	query		string	false	"Continuation cursor from the previous page"
 //	@Success		200		{object}	webserver.Response{data=PageListResponse}	"Matching pages"
 //	@Failure		400		{object}	webserver.Response							"Invalid query or pagination"
 //	@Failure		500		{object}	webserver.Response							"Internal error"
-//	@Router			/api/v1/wiki/search [get]
+//	@Router			/api/v1/wiki/{lang}/search [get]
 func (h *Handler) SearchPages(c fiber.Ctx) error {
 	cursor, requestedLimit, err := parsePageCursor(c)
 	if err != nil {
 		return pageError(c, fiber.StatusBadRequest, err)
 	}
+
+	cursor.Language = c.Params("lang")
 
 	result, err := h.pageService.Search(c.Context(), c.Query("q"), cursor)
 	if err != nil {
@@ -235,20 +255,24 @@ func pageSummaryResponse(page *domainpage.Page) PageSummaryResponse {
 	}
 
 	return PageSummaryResponse{
-		ID:              page.ID,
-		Slug:            page.Slug,
-		Title:           page.Title,
-		CurrentRevision: page.CurrentRevision,
-		MediaURLs:       mediaURLsResponse(page.MediaURLs),
-		Categories:      categoriesResponse(page.Categories),
-		IsStub:          page.IsStub(),
-		CreatedAt:       page.CreatedAt,
-		UpdatedAt:       page.UpdatedAt,
+		ID:               page.ID,
+		Slug:             page.Slug,
+		Title:            page.Title,
+		Language:         page.Language,
+		TranslationGroup: page.TranslationGroup,
+		CurrentRevision:  page.CurrentRevision,
+		MediaURLs:        mediaURLsResponse(page.MediaURLs),
+		Categories:       categoriesResponse(page.Categories),
+		IsStub:           page.IsStub(),
+		CreatedAt:        page.CreatedAt,
+		UpdatedAt:        page.UpdatedAt,
 	}
 }
 
 func pageReadResponse(result *domainpage.PageRead) PageReadResponse {
-	response := PageReadResponse{}
+	response := PageReadResponse{
+		Translations: []TranslationLinkResponse{},
+	}
 
 	if result == nil || result.Page == nil {
 		return response
@@ -257,6 +281,8 @@ func pageReadResponse(result *domainpage.PageRead) PageReadResponse {
 	response.ID = result.Page.ID
 	response.Slug = result.Page.Slug
 	response.Title = result.Page.Title
+	response.Language = result.Page.Language
+	response.TranslationGroup = result.Page.TranslationGroup
 	response.CurrentRevision = result.Page.CurrentRevision
 	response.IsStub = result.Page.IsStub()
 	response.CreatedAt = result.Page.CreatedAt
@@ -268,6 +294,7 @@ func pageReadResponse(result *domainpage.PageRead) PageReadResponse {
 	response.Links = []markdown.Link{}
 	response.Headings = []markdown.Heading{}
 	response.Infobox = markdown.Infobox{Items: []markdown.InfoboxItem{}}
+	response.Translations = translationLinksResponse(result.Translations)
 
 	if result.Revision == nil {
 		return response
@@ -287,6 +314,24 @@ func pageReadResponse(result *domainpage.PageRead) PageReadResponse {
 	response.PublishedAt = &publishedAt
 
 	return response
+}
+
+func translationLinksResponse(links []domainpage.TranslationLink) []TranslationLinkResponse {
+	if len(links) == 0 {
+		return []TranslationLinkResponse{}
+	}
+
+	result := make([]TranslationLinkResponse, 0, len(links))
+	for _, l := range links {
+		result = append(result, TranslationLinkResponse{
+			Language: l.Language,
+			PageID:   l.PageID,
+			Slug:     l.Slug,
+			Title:    l.Title,
+		})
+	}
+
+	return result
 }
 
 func infoboxResponse(infobox markdown.Infobox) markdown.Infobox {

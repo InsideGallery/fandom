@@ -11,17 +11,26 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 )
 
-func TestPagesSlugIndexModelIsUnique(t *testing.T) {
+func TestPagesLangSlugIndexModelIsCompoundUnique(t *testing.T) {
 	t.Parallel()
 
-	model := pagesSlugIndexModel()
+	model := pagesLangSlugIndexModel()
 
-	if *model.Options.Name != indexPagesSlug {
-		t.Fatalf("index name = %q, want %q", *model.Options.Name, indexPagesSlug)
+	if *model.Options.Name != indexPagesLangSlug {
+		t.Fatalf("index name = %q, want %q", *model.Options.Name, indexPagesLangSlug)
 	}
 
 	if model.Options.Unique == nil || !*model.Options.Unique {
-		t.Fatal("expected unique slug index")
+		t.Fatal("expected unique compound language+slug index")
+	}
+
+	keys, ok := model.Keys.(bson.D)
+	if !ok || len(keys) != 2 {
+		t.Fatalf("keys = %#v, want 2-field bson.D", model.Keys)
+	}
+
+	if keys[0].Key != "language" || keys[1].Key != "slug" {
+		t.Fatalf("keys = %#v, want [{language 1} {slug 1}]", keys)
 	}
 }
 
@@ -241,9 +250,9 @@ func TestPageCategoryQueryRejectsEmptyName(t *testing.T) {
 func TestPagesCategoriesAggregationPipelineUnwindsAndGroups(t *testing.T) {
 	t.Parallel()
 
-	pipeline := pagesCategoriesAggregationPipeline()
+	pipeline := pagesCategoriesAggregationPipeline("")
 	if len(pipeline) != 3 {
-		t.Fatalf("pipeline stage count = %d, want 3", len(pipeline))
+		t.Fatalf("pipeline stage count = %d, want 3 (no lang filter)", len(pipeline))
 	}
 
 	if _, ok := pipeline[0][0].Value.(string); pipeline[0][0].Key != "$unwind" || !ok {
@@ -256,5 +265,14 @@ func TestPagesCategoriesAggregationPipelineUnwindsAndGroups(t *testing.T) {
 
 	if pipeline[2][0].Key != "$sort" {
 		t.Fatalf("stage 2 = %#v, want $sort", pipeline[2])
+	}
+
+	pipelineWithLang := pagesCategoriesAggregationPipeline("ru")
+	if len(pipelineWithLang) != 4 {
+		t.Fatalf("pipeline stage count = %d, want 4 (with lang filter)", len(pipelineWithLang))
+	}
+
+	if pipelineWithLang[0][0].Key != "$match" {
+		t.Fatalf("stage 0 = %#v, want $match for lang filter", pipelineWithLang[0])
 	}
 }

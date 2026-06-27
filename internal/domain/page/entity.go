@@ -10,23 +10,44 @@ import (
 )
 
 const (
-	SlugMaxLength     = 256
-	TitleMaxLength    = 256
-	MediaURLMaxLength = 2048
+	SlugMaxLength             = 256
+	TitleMaxLength            = 256
+	MediaURLMaxLength         = 2048
+	TranslationGroupMaxLength = 128
+
+	// DefaultLanguage is applied when no language is specified on creation.
+	DefaultLanguage = "ru"
 )
+
+// SupportedLanguages is the set of valid BCP-47 content language codes.
+var SupportedLanguages = map[string]struct{}{
+	"en": {},
+	"uk": {},
+	"ru": {},
+}
 
 // Page is the public wiki page record. A page with no CurrentRevision is a stub.
 type Page struct {
-	ID              string    `json:"_id,omitempty" bson:"_id" validate:"required,max=128"`
-	Slug            string    `json:"slug" bson:"slug" validate:"required,max=256"`
-	Title           string    `json:"title" bson:"title" validate:"required,max=256"`
-	CurrentRevision string    `json:"current_revision,omitempty" bson:"current_revision,omitempty" validate:"omitempty,max=128"`
-	MediaURLs       []string  `json:"media_urls,omitempty" bson:"media_urls,omitempty" validate:"dive,max=2048"`
-	Categories      []string  `json:"categories,omitempty" bson:"categories,omitempty" validate:"dive,max=128"`
-	RedirectTarget  string    `json:"redirect_target,omitempty" bson:"redirect_target,omitempty" validate:"omitempty,max=256"`
-	Aliases         []string  `json:"aliases,omitempty" bson:"aliases,omitempty" validate:"dive,max=256"`
-	CreatedAt       time.Time `json:"created_at" bson:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at" bson:"updated_at"`
+	ID               string    `json:"_id,omitempty" bson:"_id" validate:"required,max=128"`
+	Slug             string    `json:"slug" bson:"slug" validate:"required,max=256"`
+	Title            string    `json:"title" bson:"title" validate:"required,max=256"`
+	Language         string    `json:"language" bson:"language" validate:"required,max=10"`
+	TranslationGroup string    `json:"translation_group,omitempty" bson:"translation_group,omitempty" validate:"omitempty,max=128"`
+	CurrentRevision  string    `json:"current_revision,omitempty" bson:"current_revision,omitempty" validate:"omitempty,max=128"`
+	MediaURLs        []string  `json:"media_urls,omitempty" bson:"media_urls,omitempty" validate:"dive,max=2048"`
+	Categories       []string  `json:"categories,omitempty" bson:"categories,omitempty" validate:"dive,max=128"`
+	RedirectTarget   string    `json:"redirect_target,omitempty" bson:"redirect_target,omitempty" validate:"omitempty,max=256"`
+	Aliases          []string  `json:"aliases,omitempty" bson:"aliases,omitempty" validate:"dive,max=256"`
+	CreatedAt        time.Time `json:"created_at" bson:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at" bson:"updated_at"`
+}
+
+// TranslationLink carries minimal info about a translated version of the same concept.
+type TranslationLink struct {
+	Language string `json:"language"`
+	PageID   string `json:"page_id"`
+	Slug     string `json:"slug"`
+	Title    string `json:"title"`
 }
 
 func (p *Page) Validate() error {
@@ -61,6 +82,14 @@ func (p *Page) NormalizeForCreate() error {
 		return fmt.Errorf("%w: slug: %w", ErrInvalidInput, err)
 	}
 
+	if p.Language == "" {
+		p.Language = DefaultLanguage
+	}
+
+	if err := ValidateLanguage(p.Language); err != nil {
+		return err
+	}
+
 	p.CurrentRevision = strings.TrimSpace(p.CurrentRevision)
 	if p.CurrentRevision != "" {
 		if err := validate.MongoID(p.CurrentRevision); err != nil {
@@ -70,6 +99,15 @@ func (p *Page) NormalizeForCreate() error {
 
 	if err := p.Validate(); err != nil {
 		return fmt.Errorf("%w: page: %w", ErrInvalidInput, err)
+	}
+
+	return nil
+}
+
+// ValidateLanguage reports an error if lang is not in SupportedLanguages.
+func ValidateLanguage(lang string) error {
+	if _, ok := SupportedLanguages[lang]; !ok {
+		return fmt.Errorf("%w: language %q is not supported (must be one of en, uk, ru)", ErrInvalidInput, lang)
 	}
 
 	return nil

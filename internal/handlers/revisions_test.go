@@ -103,7 +103,7 @@ func TestListRevisionsBySlugReturnsSummariesWithoutMarkdown(t *testing.T) {
 	fixture := newRevisionHandlerFixture(t)
 	seedRevisionFixture(fixture)
 
-	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/pages/akkardion/revisions")
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/pages/akkardion/revisions")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
 	}
@@ -135,7 +135,7 @@ func TestListRevisionsBySlugNotFound(t *testing.T) {
 
 	fixture := newRevisionHandlerFixture(t)
 
-	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/pages/"+url.PathEscape("no-such-page")+"/revisions")
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/pages/"+url.PathEscape("no-such-page")+"/revisions")
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusNotFound, body)
 	}
@@ -147,7 +147,7 @@ func TestListRevisionsBySlugCursorPaging(t *testing.T) {
 	fixture := newRevisionHandlerFixture(t)
 	seedRevisionFixture(fixture)
 
-	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/pages/akkardion/revisions?limit=1")
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/pages/akkardion/revisions?limit=1")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
 	}

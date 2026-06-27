@@ -12,7 +12,9 @@ import (
 )
 
 type PageLinkRepository interface {
-	ListOutboundLinks(ctx context.Context) ([]PageLinks, error)
+	// ListOutboundLinks returns outbound link data for all pages.
+	// lang filters to a single content language; an empty string returns all languages.
+	ListOutboundLinks(ctx context.Context, lang string) ([]PageLinks, error)
 }
 
 type PageLinks struct {
@@ -69,8 +71,10 @@ func NewService(pages PageLinkRepository) *Service {
 	return &Service{pages: pages}
 }
 
-func (s *Service) Full(ctx context.Context) (Graph, error) {
-	built, err := s.build(ctx)
+// Full returns the full wiki link graph. lang optionally filters to one content language;
+// an empty string returns all languages.
+func (s *Service) Full(ctx context.Context, lang string) (Graph, error) {
+	built, err := s.build(ctx, lang)
 	if err != nil {
 		return Graph{}, err
 	}
@@ -84,7 +88,7 @@ func (s *Service) Neighborhood(ctx context.Context, slug string) (Neighborhood, 
 		return Neighborhood{}, fmt.Errorf("%w: slug is required", domainpage.ErrInvalidInput)
 	}
 
-	built, err := s.build(ctx)
+	built, err := s.build(ctx, "")
 	if err != nil {
 		return Neighborhood{}, err
 	}
@@ -128,7 +132,7 @@ func (s *Service) RelevantLinks(ctx context.Context, slug string, limit int) ([]
 		return nil, fmt.Errorf("%w: slug is required", domainpage.ErrInvalidInput)
 	}
 
-	built, err := s.build(ctx)
+	built, err := s.build(ctx, "")
 	if err != nil {
 		return nil, err
 	}
@@ -219,12 +223,12 @@ func relevantRank(id string, inboundSet, outboundSet map[string]bool) int {
 	return 2
 }
 
-func (s *Service) build(ctx context.Context) (builtGraph, error) {
+func (s *Service) build(ctx context.Context, lang string) (builtGraph, error) {
 	if s == nil || s.pages == nil {
 		return builtGraph{}, fmt.Errorf("%w: page graph repository is required", domainpage.ErrInvalidInput)
 	}
 
-	projections, err := s.pages.ListOutboundLinks(ctx)
+	projections, err := s.pages.ListOutboundLinks(ctx, lang)
 	if err != nil {
 		return builtGraph{}, err
 	}

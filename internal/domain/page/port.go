@@ -3,8 +3,9 @@ package page
 import "context"
 
 type Cursor struct {
-	LastID string
-	Limit  int
+	LastID   string
+	Limit    int
+	Language string // optional; empty = all languages
 }
 
 type CategoryCount struct {
@@ -15,8 +16,16 @@ type CategoryCount struct {
 type PageRepository interface {
 	Create(ctx context.Context, page *Page) error
 	GetByID(ctx context.Context, id string) (*Page, error)
+	// GetBySlug returns any page with the given slug (language-agnostic). Used by internal/proposal flows.
 	GetBySlug(ctx context.Context, slug string) (*Page, error)
+	// GetBySlugOrAlias returns any page matching the slug or alias (language-agnostic).
 	GetBySlugOrAlias(ctx context.Context, slug string) (*Page, error)
+	// GetByLangSlug returns a page with the given language and slug (no cross-language fallback).
+	GetByLangSlug(ctx context.Context, lang, slug string) (*Page, error)
+	// GetByLangSlugOrAlias returns a page matching the language+slug or language+alias.
+	GetByLangSlugOrAlias(ctx context.Context, lang, slug string) (*Page, error)
+	// ListByTranslationGroup returns all pages sharing a translation_group (any language).
+	ListByTranslationGroup(ctx context.Context, translationGroup string) ([]*Page, error)
 	List(ctx context.Context, cursor Cursor) ([]*Page, error)
 	Search(ctx context.Context, query string, cursor Cursor) ([]*Page, error)
 }
@@ -39,5 +48,5 @@ type MediaRevisionRepository interface {
 
 type CategoryPageRepository interface {
 	ListByCategory(ctx context.Context, name string, cursor Cursor) ([]*Page, error)
-	ListCategories(ctx context.Context) ([]CategoryCount, error)
+	ListCategories(ctx context.Context, lang string) ([]CategoryCount, error)
 }

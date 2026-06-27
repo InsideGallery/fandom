@@ -100,6 +100,48 @@ func (r *fakePageRepository) Search(_ context.Context, query string, cursor Curs
 	return pages, nil
 }
 
+func (r *fakePageRepository) GetByLangSlug(_ context.Context, lang, slug string) (*Page, error) {
+	for _, page := range r.pages {
+		if page.Slug == slug && (page.Language == lang || page.Language == "") {
+			return page, nil
+		}
+	}
+
+	return nil, ErrPageNotFound
+}
+
+func (r *fakePageRepository) GetByLangSlugOrAlias(_ context.Context, lang, slug string) (*Page, error) {
+	for _, page := range r.pages {
+		langMatch := page.Language == lang || page.Language == ""
+		if !langMatch {
+			continue
+		}
+
+		if page.Slug == slug {
+			return page, nil
+		}
+
+		for _, alias := range page.Aliases {
+			if alias == slug {
+				return page, nil
+			}
+		}
+	}
+
+	return nil, ErrPageNotFound
+}
+
+func (r *fakePageRepository) ListByTranslationGroup(_ context.Context, translationGroup string) ([]*Page, error) {
+	var pages []*Page
+	for _, page := range r.pages {
+		if page.TranslationGroup == translationGroup {
+			pages = append(pages, page)
+		}
+	}
+
+	return pages, nil
+}
+
 type fakeRevisionRepository struct {
 	revisions       map[string]*PageRevision
 	published       *PageRevision
@@ -541,5 +583,146 @@ func TestGetBySlugDirectSkipsRedirect(t *testing.T) {
 
 	if result.RedirectedFrom != "" || result.RedirectLoop {
 		t.Fatalf("unexpected redirect fields: RedirectedFrom=%q RedirectLoop=%v", result.RedirectedFrom, result.RedirectLoop)
+	}
+}
+
+func TestGetByLangSlugNoFallback(t *testing.T) {
+	t.Parallel()
+
+	pages := newFakePageRepository()
+	pages.pages["akkardion"] = &Page{
+		ID:              "page-ru",
+		Slug:            "akkardion",
+		Language:        "ru",
+		CurrentRevision: "rev-1",
+		Title:           "Аккардион",
+	}
+
+	revisions := newFakeRevisionRepository()
+	revisions.revisions["rev-1"] = &PageRevision{
+		ID:          "rev-1",
+		PageID:      "page-ru",
+		Language:    "ru",
+		Slug:        "akkardion",
+		Title:       "Аккардион",
+		Markdown:    "content",
+		PublishedBy: "mod-1",
+	}
+
+	service := NewService(pages, revisions)
+
+	// ru/akkardion exists → should be returned
+	result, err := service.GetByLangSlug(context.Background(), "ru", "Аккардион")
+	if err != nil {
+		t.Fatalf("GetByLangSlug(ru) error = %v", err)
+	}
+
+	if result.Page.ID != "page-ru" {
+		t.Fatalf("Page.ID = %q, want page-ru", result.Page.ID)
+	}
+
+	// uk/akkardion does not exist → must return ErrPageNotFound, not ru page
+	_, err = service.GetByLangSlug(context.Background(), "uk", "Аккардион")
+	if !errors.Is(err, ErrPageNotFound) {
+		t.Fatalf("GetByLangSlug(uk) error = %v, want ErrPageNotFound (no cross-language fallback)", err)
+	}
+}
+
+func TestGetTranslationsReturnsPublishedPagesInGroup(t *testing.T) {
+	t.Parallel()
+
+	pages := newFakePageRepository()
+	pages.pages["akkardion"] = &Page{
+		ID:               "page-ru",
+		Slug:             "akkardion",
+		Language:         "ru",
+		TranslationGroup: "group-1",
+		CurrentRevision:  "rev-1",
+		Title:            "Аккардион",
+	}
+	// uk stub — should be excluded (no current revision)
+	pages.pages["akordion"] = &Page{
+		ID:               "page-uk",
+		Slug:             "akordion",
+		Language:         "uk",
+		TranslationGroup: "group-1",
+		Title:            "Акордіон",
+	}
+
+	revisions := newFakeRevisionRepository()
+	revisions.revisions["rev-1"] = &PageRevision{
+		ID:          "rev-1",
+		PageID:      "page-ru",
+		Language:    "ru",
+		Slug:        "akkardion",
+		Title:       "Аккардион",
+		Markdown:    "content",
+		PublishedBy: "mod-1",
+	}
+
+	service := NewService(pages, revisions)
+
+	links, err := service.GetTranslations(context.Background(), "group-1")
+	if err != nil {
+		t.Fatalf("GetTranslations() error = %v", err)
+	}
+
+	// Only the ru page with a published revision should appear
+	if len(links) != 1 || links[0].Language != "ru" || links[0].PageID != "page-ru" {
+		t.Fatalf("Translations = %#v, want one ru link (uk stub excluded)", links)
+	}
+}
+
+func TestGetTranslationsEmptyGroupReturnsEmpty(t *testing.T) {
+	t.Parallel()
+
+	service := NewService(newFakePageRepository(), newFakeRevisionRepository())
+
+	links, err := service.GetTranslations(context.Background(), "")
+	if err != nil {
+		t.Fatalf("GetTranslations(\"\") error = %v", err)
+	}
+
+	if len(links) != 0 {
+		t.Fatalf("links = %#v, want empty for empty group", links)
+	}
+}
+
+func TestCreateStubDefaultsToRussian(t *testing.T) {
+	t.Parallel()
+
+	pages := newFakePageRepository()
+	service := NewService(pages, newFakeRevisionRepository())
+
+	created, err := service.CreateStub(context.Background(), CreateStubInput{
+		Slug:  "virenor",
+		Title: "Виренор",
+	})
+	if err != nil {
+		t.Fatalf("CreateStub() error = %v", err)
+	}
+
+	if created.Language != DefaultLanguage {
+		t.Fatalf("Language = %q, want %q (default)", created.Language, DefaultLanguage)
+	}
+}
+
+func TestValidateLanguageRejectsUnknown(t *testing.T) {
+	t.Parallel()
+
+	err := ValidateLanguage("fr")
+	if !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("ValidateLanguage(\"fr\") error = %v, want ErrInvalidInput", err)
+	}
+}
+
+func TestValidateLanguageAcceptsSupported(t *testing.T) {
+	t.Parallel()
+
+	cases := []string{"en", "uk", "ru"}
+	for _, lang := range cases {
+		if err := ValidateLanguage(lang); err != nil {
+			t.Errorf("ValidateLanguage(%q) error = %v, want nil", lang, err)
+		}
 	}
 }

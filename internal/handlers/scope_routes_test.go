@@ -20,7 +20,7 @@ func TestWikiRouteGroupsScopeMatrix(t *testing.T) {
 	routes := newWikiRouteGroups(api, wikiScopeRouteTestSecret)
 	registerWikiScopeProbeRoutes(routes)
 
-	publicStatus := wikiScopeRequestStatus(t, app, http.MethodGet, "/api/v1/wiki/pages", "")
+	publicStatus := wikiScopeRequestStatus(t, app, http.MethodGet, "/api/v1/wiki/ru/pages", "")
 	if publicStatus != http.StatusOK {
 		t.Fatalf("public route status = %d, want %d", publicStatus, http.StatusOK)
 	}
@@ -263,7 +263,7 @@ func TestInitRoutesRejectsUnsafeJWTSecrets(t *testing.T) {
 }
 
 func registerWikiScopeProbeRoutes(routes wikiRouteGroups) {
-	routes.Public.Get("/pages", wikiScopeProbeOK)
+	routes.Public.Get("/:lang/pages", wikiScopeProbeOK)
 	routes.Proposals.Post("/", wikiScopeProbeOK)
 	routes.Proposals.Post("/:id", wikiScopeProbeOK)
 	routes.Moderation.Get("/proposals", wikiScopeProbeOK)

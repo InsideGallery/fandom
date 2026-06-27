@@ -28,11 +28,12 @@ type CategoryListResponse struct {
 //	@Description	Return all category names and their page counts, sorted alphabetically (ru collation).
 //	@Tags			Wiki Public
 //	@Produce		json
-//	@Success		200	{object}	webserver.Response{data=CategoryListResponse}	"Category list"
-//	@Failure		500	{object}	webserver.Response								"Internal error"
-//	@Router			/api/v1/wiki/categories [get]
+//	@Param			lang	path		string	true	"Content language (en, uk, ru)"
+//	@Success		200		{object}	webserver.Response{data=CategoryListResponse}	"Category list"
+//	@Failure		500		{object}	webserver.Response								"Internal error"
+//	@Router			/api/v1/wiki/{lang}/categories [get]
 func (h *Handler) ListCategories(c fiber.Ctx) error {
-	counts, err := h.pageService.ListCategories(c.Context())
+	counts, err := h.pageService.ListCategories(c.Context(), c.Params("lang"))
 	if err != nil {
 		slog.Error("list categories failed", "err", err)
 
@@ -53,13 +54,14 @@ func (h *Handler) ListCategories(c fiber.Ctx) error {
 //	@Description	Return paginated wiki pages tagged with the given category.
 //	@Tags			Wiki Public
 //	@Produce		json
+//	@Param			lang	path		string	true	"Content language (en, uk, ru)"
 //	@Param			name	path		string	true	"Category name"
 //	@Param			limit	query		int		false	"Page size, maximum 100"
 //	@Param			cursor	query		string	false	"Continuation cursor"
 //	@Success		200		{object}	webserver.Response{data=PageListResponse}	"Pages in category"
 //	@Failure		400		{object}	webserver.Response							"Invalid request"
 //	@Failure		500		{object}	webserver.Response							"Internal error"
-//	@Router			/api/v1/wiki/categories/{name} [get]
+//	@Router			/api/v1/wiki/{lang}/categories/{name} [get]
 func (h *Handler) ListPagesByCategory(c fiber.Ctx) error {
 	rawName := c.Params("name")
 	if decoded, err := url.PathUnescape(rawName); err == nil {

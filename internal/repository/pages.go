@@ -16,16 +16,18 @@ import (
 )
 
 const (
-	collectionPages          = "pages"
-	indexPagesSlug           = "slug_1"
-	indexPagesText           = "pages_text_search"
-	indexPagesCategories     = "categories_1"
-	indexPagesRedirectTarget = "redirect_target_1"
-	indexPagesAliases        = "aliases_1"
-	pageMediaURLsKey         = "media_urls"
-	russianLocale            = "ru"
-	textScoreKey             = "score"
-	textIndexKeyType         = "text"
+	collectionPages            = "pages"
+	indexPagesSlug             = "slug_1"
+	indexPagesLangSlug         = "language_1_slug_1"
+	indexPagesTranslationGroup = "translation_group_1_language_1"
+	indexPagesText             = "pages_text_search"
+	indexPagesCategories       = "categories_1"
+	indexPagesRedirectTarget   = "redirect_target_1"
+	indexPagesAliases          = "aliases_1"
+	pageMediaURLsKey           = "media_urls"
+	russianLocale              = "ru"
+	textScoreKey               = "score"
+	textIndexKeyType           = "text"
 )
 
 type Pages struct {
@@ -41,6 +43,10 @@ func (s *Pages) EnsureIndexes(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+
+	// Drop the old global slug_1 unique index if it exists (pre-language schema).
+	// DropOne errors are intentionally ignored: the index may not exist yet.
+	_, _ = db.Collection(collectionPages).Indexes().DropOne(ctx, indexPagesSlug)
 
 	_, err = db.Collection(collectionPages).Indexes().CreateMany(ctx, pagesIndexModels())
 
@@ -156,6 +162,104 @@ func (s *Pages) GetBySlugOrAlias(ctx context.Context, slug string) (*domainpage.
 	return page, nil
 }
 
+// GetByLangSlug returns the page with the given language and slug. No cross-language fallback.
+func (s *Pages) GetByLangSlug(ctx context.Context, lang, slug string) (*domainpage.Page, error) {
+	normalizedSlug, err := validatePageSlug(slug)
+	if err != nil {
+		return nil, err
+	}
+
+	db, err := s.requireDB()
+	if err != nil {
+		return nil, err
+	}
+
+	page := new(domainpage.Page)
+
+	err = db.FindOne(ctx, collectionPages, page, bson.D{
+		{Key: "language", Value: lang},
+		{Key: "slug", Value: normalizedSlug},
+	})
+	if err == mongo.ErrNoDocuments {
+		return nil, domainpage.ErrPageNotFound
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("get page by lang+slug: %w", err)
+	}
+
+	return page, nil
+}
+
+// GetByLangSlugOrAlias returns a page matching language+slug or language+alias. No cross-language fallback.
+func (s *Pages) GetByLangSlugOrAlias(ctx context.Context, lang, slug string) (*domainpage.Page, error) {
+	normalizedSlug, err := validatePageSlug(slug)
+	if err != nil {
+		return nil, err
+	}
+
+	db, err := s.requireDB()
+	if err != nil {
+		return nil, err
+	}
+
+	page := new(domainpage.Page)
+
+	err = db.FindOne(ctx, collectionPages, page, bson.D{
+		{Key: "language", Value: lang},
+		{Key: "slug", Value: normalizedSlug},
+	})
+	if err == nil {
+		return page, nil
+	}
+
+	if err != mongo.ErrNoDocuments {
+		return nil, fmt.Errorf("get page by lang+slug: %w", err)
+	}
+
+	page = new(domainpage.Page)
+
+	err = db.FindOne(ctx, collectionPages, page, bson.D{
+		{Key: "language", Value: lang},
+		{Key: "aliases", Value: normalizedSlug},
+	})
+	if err == mongo.ErrNoDocuments {
+		return nil, domainpage.ErrPageNotFound
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("get page by lang+alias: %w", err)
+	}
+
+	return page, nil
+}
+
+// ListByTranslationGroup returns all pages sharing a translation group across all languages.
+func (s *Pages) ListByTranslationGroup(ctx context.Context, translationGroup string) ([]*domainpage.Page, error) {
+	group := strings.TrimSpace(translationGroup)
+	if group == "" {
+		return nil, fmt.Errorf("%w: translation_group is required", domainpage.ErrInvalidInput)
+	}
+
+	db, err := s.requireDB()
+	if err != nil {
+		return nil, err
+	}
+
+	results, err := db.Find(
+		ctx,
+		collectionPages,
+		new(domainpage.Page),
+		bson.D{{Key: "translation_group", Value: group}},
+		options.Find().SetLimit(int64(len(domainpage.SupportedLanguages)+1)),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list by translation group: %w", err)
+	}
+
+	return decodePages(results), nil
+}
+
 func (s *Pages) List(ctx context.Context, cursor domainpage.Cursor) ([]*domainpage.Page, error) {
 	filter, findOptions, err := pageListQuery(cursor)
 	if err != nil {
@@ -194,7 +298,9 @@ func (s *Pages) Search(ctx context.Context, query string, cursor domainpage.Curs
 	return decodePages(results), nil
 }
 
-func (s *Pages) ListOutboundLinks(ctx context.Context) ([]domaingraph.PageLinks, error) {
+// ListOutboundLinks returns outbound link data for all pages.
+// lang filters to a single content language; an empty string returns all languages.
+func (s *Pages) ListOutboundLinks(ctx context.Context, lang string) ([]domaingraph.PageLinks, error) {
 	db, err := s.requireDB()
 	if err != nil {
 		return nil, err
@@ -204,7 +310,7 @@ func (s *Pages) ListOutboundLinks(ctx context.Context) ([]domaingraph.PageLinks,
 		ctx,
 		collectionPages,
 		new(domaingraph.PageLinks),
-		pageOutboundLinksPipeline(),
+		pageOutboundLinksPipeline(lang),
 		options.Aggregate().SetCollation(pageRussianCollation()),
 	)
 	if err != nil {
@@ -224,7 +330,8 @@ func (s *Pages) RemoveMediaURL(ctx context.Context, pageID, mediaURL string) err
 
 func pagesIndexModels() []mongo.IndexModel {
 	return []mongo.IndexModel{
-		pagesSlugIndexModel(),
+		pagesLangSlugIndexModel(),
+		pagesTranslationGroupIndexModel(),
 		pagesTextIndexModel(),
 		pagesCategoriesIndexModel(),
 		pagesRedirectTargetIndexModel(),
@@ -252,12 +359,30 @@ func pagesAliasesIndexModel() mongo.IndexModel {
 	}
 }
 
-func pagesSlugIndexModel() mongo.IndexModel {
+// pagesLangSlugIndexModel creates a compound unique index on {language, slug}.
+// Slug uniqueness is now scoped per language (ADR-0003).
+func pagesLangSlugIndexModel() mongo.IndexModel {
 	return mongo.IndexModel{
-		Keys: bson.D{{Key: "slug", Value: 1}},
+		Keys: bson.D{
+			{Key: "language", Value: 1},
+			{Key: "slug", Value: 1},
+		},
 		Options: options.Index().
-			SetName(indexPagesSlug).
+			SetName(indexPagesLangSlug).
 			SetUnique(true),
+	}
+}
+
+// pagesTranslationGroupIndexModel creates a sparse compound index on {translation_group, language}.
+func pagesTranslationGroupIndexModel() mongo.IndexModel {
+	return mongo.IndexModel{
+		Keys: bson.D{
+			{Key: "translation_group", Value: 1},
+			{Key: "language", Value: 1},
+		},
+		Options: options.Index().
+			SetName(indexPagesTranslationGroup).
+			SetSparse(true),
 	}
 }
 
@@ -297,7 +422,7 @@ func (s *Pages) ListByCategory(ctx context.Context, name string, cursor domainpa
 	return decodePages(results), nil
 }
 
-func (s *Pages) ListCategories(ctx context.Context) ([]domainpage.CategoryCount, error) {
+func (s *Pages) ListCategories(ctx context.Context, lang string) ([]domainpage.CategoryCount, error) {
 	db, err := s.requireDB()
 	if err != nil {
 		return nil, err
@@ -307,7 +432,7 @@ func (s *Pages) ListCategories(ctx context.Context) ([]domainpage.CategoryCount,
 		ctx,
 		collectionPages,
 		new(domainpage.CategoryCount),
-		pagesCategoriesAggregationPipeline(),
+		pagesCategoriesAggregationPipeline(lang),
 		options.Aggregate().SetCollation(pageRussianCollation()),
 	)
 	if err != nil {
@@ -328,6 +453,10 @@ func pageListQuery(cursor domainpage.Cursor) (bson.M, *options.FindOptions, erro
 		filter["_id"] = bson.M{"$gt": normalizedCursor.LastID}
 	}
 
+	if normalizedCursor.Language != "" {
+		filter["language"] = normalizedCursor.Language
+	}
+
 	return filter, pageFindOptions(normalizedCursor), nil
 }
 
@@ -346,20 +475,21 @@ func pageSearchQuery(query string, cursor domainpage.Cursor) (bson.M, *options.F
 		return nil, nil, err
 	}
 
-	search := bson.M{
-		"$text": bson.M{"$search": normalizedQuery},
+	must := bson.A{bson.M{"$text": bson.M{"$search": normalizedQuery}}}
+
+	if normalizedCursor.Language != "" {
+		must = append(must, bson.M{"language": normalizedCursor.Language})
 	}
 
-	if normalizedCursor.LastID == "" {
-		return search, pageTextSearchFindOptions(normalizedCursor), nil
+	if normalizedCursor.LastID != "" {
+		must = append(must, bson.M{"_id": bson.M{"$gt": normalizedCursor.LastID}})
 	}
 
-	return bson.M{
-		"$and": bson.A{
-			search,
-			bson.M{"_id": bson.M{"$gt": normalizedCursor.LastID}},
-		},
-	}, pageTextSearchFindOptions(normalizedCursor), nil
+	if len(must) == 1 {
+		return bson.M{"$text": bson.M{"$search": normalizedQuery}}, pageTextSearchFindOptions(normalizedCursor), nil
+	}
+
+	return bson.M{"$and": must}, pageTextSearchFindOptions(normalizedCursor), nil
 }
 
 func pageFindOptions(cursor domainpage.Cursor) *options.FindOptions {
@@ -385,9 +515,16 @@ func pageTextSearchFindOptions(cursor domainpage.Cursor) *options.FindOptions {
 		})
 }
 
-func pageOutboundLinksPipeline() mongo.Pipeline {
-	return mongo.Pipeline{
-		{{
+func pageOutboundLinksPipeline(lang string) mongo.Pipeline {
+	pipeline := mongo.Pipeline{}
+
+	if lang != "" {
+		pipeline = append(pipeline, bson.D{{Key: "$match", Value: bson.D{{Key: "language", Value: lang}}}})
+	}
+
+	pipeline = append(
+		pipeline,
+		bson.D{{
 			Key: "$lookup",
 			Value: bson.D{
 				{Key: "from", Value: collectionPageRevisions},
@@ -396,14 +533,14 @@ func pageOutboundLinksPipeline() mongo.Pipeline {
 				{Key: "as", Value: "revision"},
 			},
 		}},
-		{{
+		bson.D{{
 			Key: "$unwind",
 			Value: bson.D{
 				{Key: "path", Value: "$revision"},
 				{Key: "preserveNullAndEmptyArrays", Value: true},
 			},
 		}},
-		{{
+		bson.D{{
 			Key: "$project",
 			Value: bson.D{
 				{Key: "_id", Value: 1},
@@ -413,14 +550,16 @@ func pageOutboundLinksPipeline() mongo.Pipeline {
 				{Key: "links", Value: bson.D{{Key: "$ifNull", Value: bson.A{"$revision.links", bson.A{}}}}},
 			},
 		}},
-		{{
+		bson.D{{
 			Key: "$sort",
 			Value: bson.D{
 				{Key: "title", Value: 1},
 				{Key: "_id", Value: 1},
 			},
 		}},
-	}
+	)
+
+	return pipeline
 }
 
 func pageCategoryQuery(name string, cursor domainpage.Cursor) (bson.M, *options.FindOptions, error) {
@@ -442,15 +581,24 @@ func pageCategoryQuery(name string, cursor domainpage.Cursor) (bson.M, *options.
 	return filter, pageFindOptions(normalizedCursor), nil
 }
 
-func pagesCategoriesAggregationPipeline() mongo.Pipeline {
-	return mongo.Pipeline{
-		{{Key: "$unwind", Value: "$categories"}},
-		{{Key: "$group", Value: bson.D{
+func pagesCategoriesAggregationPipeline(lang string) mongo.Pipeline {
+	pipeline := mongo.Pipeline{}
+
+	if lang != "" {
+		pipeline = append(pipeline, bson.D{{Key: "$match", Value: bson.D{{Key: "language", Value: lang}}}})
+	}
+
+	pipeline = append(
+		pipeline,
+		bson.D{{Key: "$unwind", Value: "$categories"}},
+		bson.D{{Key: "$group", Value: bson.D{
 			{Key: "_id", Value: "$categories"},
 			{Key: "count", Value: bson.D{{Key: "$sum", Value: 1}}},
 		}}},
-		{{Key: "$sort", Value: bson.D{{Key: "_id", Value: 1}}}},
-	}
+		bson.D{{Key: "$sort", Value: bson.D{{Key: "_id", Value: 1}}}},
+	)
+
+	return pipeline
 }
 
 func decodeCategoryCounts(results []interface{}) []domainpage.CategoryCount {
@@ -605,7 +753,8 @@ func normalizeRepositoryCursor(cursor domainpage.Cursor) (domainpage.Cursor, err
 	}
 
 	return domainpage.Cursor{
-		LastID: lastID,
-		Limit:  limit,
+		LastID:   lastID,
+		Limit:    limit,
+		Language: cursor.Language,
 	}, nil
 }

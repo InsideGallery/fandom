@@ -235,6 +235,42 @@ func (r *memoryPageRepository) GetBySlugOrAlias(_ context.Context, slug string) 
 	return nil, domainpage.ErrPageNotFound
 }
 
+func (r *memoryPageRepository) GetByLangSlug(_ context.Context, _, slug string) (*domainpage.Page, error) {
+	page := r.bySlug[slug]
+	if page == nil {
+		return nil, domainpage.ErrPageNotFound
+	}
+
+	return page, nil
+}
+
+func (r *memoryPageRepository) GetByLangSlugOrAlias(_ context.Context, _, slug string) (*domainpage.Page, error) {
+	if page := r.bySlug[slug]; page != nil {
+		return page, nil
+	}
+
+	for _, page := range r.bySlug {
+		for _, alias := range page.Aliases {
+			if alias == slug {
+				return page, nil
+			}
+		}
+	}
+
+	return nil, domainpage.ErrPageNotFound
+}
+
+func (r *memoryPageRepository) ListByTranslationGroup(_ context.Context, group string) ([]*domainpage.Page, error) {
+	pages := make([]*domainpage.Page, 0)
+	for _, page := range r.bySlug {
+		if page.TranslationGroup == group {
+			pages = append(pages, page)
+		}
+	}
+
+	return pages, nil
+}
+
 func (r *memoryPageRepository) List(_ context.Context, cursor domainpage.Cursor) ([]*domainpage.Page, error) {
 	pages := make([]*domainpage.Page, 0, len(r.bySlug))
 	for _, page := range r.bySlug {

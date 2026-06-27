@@ -29,7 +29,7 @@ func (r *categoryPageRepo) ListByCategory(
 	return limitedPageResults(r.byCategory[name], cursor.Limit), nil
 }
 
-func (r *categoryPageRepo) ListCategories(_ context.Context) ([]domainpage.CategoryCount, error) {
+func (r *categoryPageRepo) ListCategories(_ context.Context, _ string) ([]domainpage.CategoryCount, error) {
 	return r.counts, nil
 }
 
@@ -80,7 +80,7 @@ func TestListCategoriesReturnsAllCounts(t *testing.T) {
 		{Name: "Лор", Count: 7},
 	}
 
-	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/categories")
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/categories")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
 	}
@@ -110,7 +110,7 @@ func TestListCategoriesReturnsEmptyListWhenNoneExist(t *testing.T) {
 
 	fixture := newCategoryHandlerFixture(t)
 
-	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/categories")
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/categories")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
 	}
@@ -137,7 +137,7 @@ func TestListPagesByCategoryReturnsPaginatedResults(t *testing.T) {
 	}
 	fixture.repo.byCategory["Война"] = pages
 
-	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/categories/"+url.PathEscape("Война")+"?limit=1")
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/categories/"+url.PathEscape("Война")+"?limit=1")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
 	}
@@ -169,7 +169,7 @@ func TestListPagesByCategoryCategoriesFieldPopulated(t *testing.T) {
 	page := categoryTestPage("page-1", "bitva", "Битва", []string{"Война", "Лор"})
 	fixture.repo.byCategory["Война"] = []*domainpage.Page{page}
 
-	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/categories/"+url.PathEscape("Война"))
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/categories/"+url.PathEscape("Война"))
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
 	}

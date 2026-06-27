@@ -49,6 +49,7 @@ type RevisionReadResponse struct {
 //	@Description	Return a cursor-paginated list of revision summaries for a page identified by slug. No authentication required.
 //	@Tags			Wiki Public
 //	@Produce		json
+//	@Param			lang	path		string	true	"Content language (en, uk, ru)"
 //	@Param			slug	path		string	true	"Page slug"
 //	@Param			limit	query		int		false	"Page size, maximum 100"
 //	@Param			cursor	query		string	false	"Continuation cursor from the previous page"
@@ -56,7 +57,7 @@ type RevisionReadResponse struct {
 //	@Failure		400		{object}	webserver.Response								"Invalid slug or pagination"
 //	@Failure		404		{object}	webserver.Response								"Page not found"
 //	@Failure		500		{object}	webserver.Response								"Internal error"
-//	@Router			/api/v1/wiki/pages/{slug}/revisions [get]
+//	@Router			/api/v1/wiki/{lang}/pages/{slug}/revisions [get]
 func (h *Handler) ListRevisions(c fiber.Ctx) error {
 	if h == nil || h.pageService == nil {
 		err := errors.New("page service is required")
@@ -65,7 +66,7 @@ func (h *Handler) ListRevisions(c fiber.Ctx) error {
 		return pageError(c, fiber.StatusInternalServerError, errors.New("failed to list revisions"))
 	}
 
-	page, err := h.pageService.GetPageBySlug(c.Context(), c.Params("slug"))
+	page, err := h.pageService.GetLangPageBySlug(c.Context(), c.Params("lang"), c.Params("slug"))
 	if err != nil {
 		return handlePageServiceError(c, err, "list revisions: resolve slug failed", "failed to list revisions")
 	}

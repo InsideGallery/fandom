@@ -208,6 +208,35 @@ func (r *handlerPageRepository) GetBySlugOrAlias(_ context.Context, slug string)
 	return nil, domainpage.ErrPageNotFound
 }
 
+func (r *handlerPageRepository) GetByLangSlug(_ context.Context, _, slug string) (*domainpage.Page, error) {
+	page, ok := r.bySlug[slug]
+	if !ok {
+		return nil, domainpage.ErrPageNotFound
+	}
+
+	return page, nil
+}
+
+func (r *handlerPageRepository) GetByLangSlugOrAlias(_ context.Context, _, slug string) (*domainpage.Page, error) {
+	if page, ok := r.bySlug[slug]; ok {
+		return page, nil
+	}
+
+	for _, page := range r.bySlug {
+		for _, alias := range page.Aliases {
+			if alias == slug {
+				return page, nil
+			}
+		}
+	}
+
+	return nil, domainpage.ErrPageNotFound
+}
+
+func (r *handlerPageRepository) ListByTranslationGroup(_ context.Context, _ string) ([]*domainpage.Page, error) {
+	return nil, nil
+}
+
 func (r *handlerPageRepository) List(_ context.Context, cursor domainpage.Cursor) ([]*domainpage.Page, error) {
 	pages := make([]*domainpage.Page, 0, len(r.byID))
 	for _, page := range r.byID {
