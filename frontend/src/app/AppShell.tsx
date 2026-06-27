@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { PageGraph, PageRead, PageSummary } from '@/api/client';
 import { wikiApiClient } from '@/api/client';
@@ -61,6 +61,7 @@ function AppShell() {
   const [isSearching, setIsSearching] = useState(false);
   const [showGraph, setShowGraph] = useState(false);
   const [mainPageSlug, setMainPageSlug] = useState<string>('');
+  const redirectNoRef = useRef(false);
 
   const sortedPages = useMemo(() => sortPagesByTitle(pageList), [pageList]);
   const recentPages = useMemo(() => sortPagesByUpdatedDesc(pageList), [pageList]);
@@ -124,6 +125,14 @@ function AppShell() {
       navigateTo(page.slug);
     }
   }, [navigateTo, sortedPages]);
+
+  const navigateNoRedirect = useCallback(
+    (slug: string) => {
+      redirectNoRef.current = true;
+      navigateTo(slug);
+    },
+    [navigateTo],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -221,13 +230,15 @@ function AppShell() {
     }
 
     let cancelled = false;
+    const redirectNo = redirectNoRef.current;
+    redirectNoRef.current = false;
 
     async function loadPage(slug: string) {
       setIsLoadingPage(true);
       setReaderError(null);
 
       try {
-        const page = await wikiApiClient.getPage(slug);
+        const page = await wikiApiClient.getPage(slug, { redirectNo });
 
         if (cancelled) {
           return;
@@ -235,6 +246,10 @@ function AppShell() {
 
         setActivePage(page);
         document.title = `${page.title} - BLACK HORIZON 1908`;
+
+        if (page.redirected_from && !redirectNo) {
+          window.history.replaceState(null, '', `/pages/${encodeURIComponent(page.slug)}`);
+        }
       } catch (error) {
         if (!cancelled) {
           setActivePage(null);
@@ -489,6 +504,7 @@ function AppShell() {
               onHistory={(page) => navigateToRoute({ kind: 'history', slug: page.slug })}
               onNavigate={navigateTo}
               onNavigateCategory={(name) => navigateToRoute({ kind: 'category', name })}
+              onNavigateNoRedirect={navigateNoRedirect}
               onProposeMissing={(defaults) => navigateToRoute({ kind: 'newProposal', ...defaults })}
             />
           ) : null}

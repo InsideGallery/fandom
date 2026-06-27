@@ -327,7 +327,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Redirects are invisible without the reader following them and showing the standard "redirected from" affordance; the loop banner surfaces the guarded edge case to editors.
 - References: periwiki:docs/plans/alias-redirect-design.md, `frontend/src/api/client.ts`, `frontend/src/app/AppShell.tsx`, `frontend/src/features/reader/ReaderArticle.tsx`, `docs/aic.md`.
 - Backward compatibility: Yes (additive/parity-preserving change).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-046 (NEW): HTTP caching — no-store on writes, ETag/304 on page reads
 

@@ -86,6 +86,8 @@ export type PageRead = PageSummary & {
   links: WikiLink[];
   headings: Heading[];
   published_at?: string;
+  redirected_from?: string;
+  redirect_loop?: boolean;
 };
 
 export type GraphNode = {
@@ -166,7 +168,7 @@ export class WikiApiError extends Error {
 export type WikiApiClient = {
   listPages(query?: PageQuery): Promise<PageList>;
   searchPages(query: SearchQuery): Promise<PageList>;
-  getPage(slug: string): Promise<PageRead>;
+  getPage(slug: string, opts?: { redirectNo?: boolean }): Promise<PageRead>;
   getWikiGraph(): Promise<WikiGraph>;
   getPageGraph(slug: string): Promise<PageGraph>;
   getSite(): Promise<SiteInfo>;
@@ -188,8 +190,9 @@ export function createWikiApiClient(baseURL = defaultBaseURL): WikiApiClient {
     searchPages(query) {
       return request<PageList>(`${normalizedBaseURL}/search${queryString(query)}`);
     },
-    getPage(slug) {
-      return request<PageRead>(`${normalizedBaseURL}/pages/${encodeURIComponent(slug)}`);
+    getPage(slug, opts) {
+      const suffix = opts?.redirectNo ? '?redirect=no' : '';
+      return request<PageRead>(`${normalizedBaseURL}/pages/${encodeURIComponent(slug)}${suffix}`);
     },
     getWikiGraph() {
       return request<WikiGraph>(`${normalizedBaseURL}/graph`);

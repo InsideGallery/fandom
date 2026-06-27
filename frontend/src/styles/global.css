@@ -735,6 +735,21 @@ a {
   font-weight: 650;
 }
 
+.redirect-banner {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--gold);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.redirect-banner.is-loop {
+  border-color: var(--crimson);
+  color: var(--crimson);
+}
+
 .page-categories {
   display: flex;
   flex-wrap: wrap;

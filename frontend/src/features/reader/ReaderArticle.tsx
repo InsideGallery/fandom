@@ -17,6 +17,7 @@ export type ReaderArticleProps = {
   onHistory?: (page: PageRead) => void;
   onNavigate?: (slug: string) => void;
   onNavigateCategory?: (name: string) => void;
+  onNavigateNoRedirect?: (slug: string) => void;
   onProposeMissing?: (defaults: MissingProposalDefaults) => void;
 };
 
@@ -41,6 +42,7 @@ export function ReaderArticle({
   onHistory,
   onNavigate,
   onNavigateCategory,
+  onNavigateNoRedirect,
   onProposeMissing,
 }: ReaderArticleProps) {
   const noteBodyRef = useRef<HTMLDivElement>(null);
@@ -89,6 +91,27 @@ export function ReaderArticle({
         ) : null}
         {!isLoading && !error && page ? (
           <>
+            {page.redirected_from ? (
+              <div className="redirect-banner" role="note">
+                Перенаправлено с{' '}
+                <a
+                  href={`/pages/${encodeURIComponent(page.redirected_from)}?redirect=no`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    const from = page.redirected_from;
+                    if (from) onNavigateNoRedirect?.(from);
+                  }}
+                >
+                  <strong>{page.redirected_from}</strong>
+                </a>
+              </div>
+            ) : null}
+            {page.redirect_loop ? (
+              <div className="redirect-banner is-loop" role="alert">
+                Эта страница образует цикл перенаправлений.
+              </div>
+            ) : null}
+
             <nav className="breadcrumbs" aria-label="Хлебные крошки">
               <button
                 type="button"
