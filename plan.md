@@ -1,0 +1,436 @@
+# Ackordion Wiki (BLACK HORIZON 1908) — Development Plan
+
+Executable task queue for the project under `fandom/`. Task block format and status lifecycle are defined in
+[`plan-format.md`](plan-format.md); architecture rationale is in [`docs/aic.md`](docs/aic.md).
+
+**Principle:** KISS — smallest design that stays clear, fast, modular, testable, and extensible. KISS > DRY > abstraction.
+**Reuse:** import `github.com/InsideGallery/core`; the framework-light packages from `backend-ig` are already vendored.
+**Stack:** Go 1.26.x · Fiber v3 · MongoDB (mongo-driver v1) · MinIO · React 19 + TypeScript + Vite (SPA) · Helm/k8s.
+
+`agent.sh` executes the **first eligible `TODO` in physical file order** (heading starts `### TODO `, `Backward
+compatibility: Yes`, `Status: TODO`). Task IDs are stable identifiers and need not be contiguous — execution follows
+file order, not ID. Every block here is additive, so `Backward compatibility` is always `Yes`. Paths are relative to
+`fandom/` (e.g. `frontend/src/...`, `internal/...`, `pkg/...`) or to the repo root for siblings (`../core/...`,
+`../backend-ig/...`). Service tasks use the `domain`/`repository`/`handler`/`Tests`/`Swagger/docs` layer labels from
+`plan-format.md`; frontend-only tasks use the extra `frontend` label, which the format permits.
+
+## Design direction (Phase 10 onward)
+
+This phase **pivots the UI from the Obsidian-style 3-column shell to a classic Fandom / MediaWiki layout** (reference:
+the Terraria Fandom армор/article pages) while **preserving the `Костя` visual identity** (the green/crimson/gold
+tokens in `frontend/src/styles/tokens.css` and the Georgia serif display font). It **supersedes the layout half of AIC
+H7** ("replicate the `Костя` 3-column design 1:1"): the *tokens* are kept, the *layout* becomes Fandom. The Obsidian
+relations graph is **kept as a collapsible "Связи" widget**, not a permanent column.
+
+The new wiki features in Phase 11 port proven **algorithms and decisions from periwiki** (a MediaWiki-like wiki in Go),
+re-expressed for our Mongo + Fiber stack. The periwiki source docs are cited per task as
+`periwiki:docs/plans/<file>.md` (read at `https://github.com/danielledeleo/periwiki/tree/main/docs`); each task's WHAT
+embeds the algorithm so the executor does **not** need to fetch them.
+
+### Backend conventions every backend task MUST honor (from the live codebase)
+
+1. **Error-handler gotcha (`internal/app/runtime.go` `registerJSONErrorHandler`):** `webserver.ErrorHandler` always
+   returns HTTP 500 with `{ok:false,error:{...}}` for any non-nil error a handler returns. **Handlers must write their
+   own status/body (`c.Status(...).JSON(...)` / `c.Type(...).SendString(...)`) and `return nil`** — never `return err`
+   for a client error. Follow the existing `pageError` helper in `internal/handlers/pages.go`.
+2. **New repository indexes** go in the repo's `EnsureIndexes(ctx)` (e.g. `internal/repository/pages.go` `EnsureIndexes`)
+   **and** are mirrored as a JSON migration in `migrations/mongodb/` (naming `YYYYMMDDNNNN_<name>.json`). New repos with
+   `EnsureIndexes(ctx) error` are wired through `ensureBaselineIndexes` in `internal/app/runtime.go`.
+3. **New services** are injected via a `Set<Name>Service` setter on `*handlers.Handler` plus a `domain.NewService(...)`
+   call in `internal/app/runtime.go` (mirror `SetGraphService` / `SetProposalService`), and routes are registered in
+   `internal/handlers/routes.go` `InitRoutes` on the right group from `internal/handlers/middleware.go`
+   (`wikiRoutes.Public` / `.Proposals` / `.Moderation` / `.Admin`), **before** `RegisterSPA(h.app)`.
+4. **Root (non-`/api`) routes** (e.g. `sitemap.xml`) are swallowed by the SPA catch-all `app.Get("/*")` in
+   `internal/handlers/spa.go` unless registered before `RegisterSPA` or excepted in `isAPIPath`.
+5. **Russian ordering:** reuse `pageRussianCollation()` (`internal/repository/pages.go`) for any title-sorted query.
+6. **Response envelope:** use `core` `webserver.GetSuccessResponse` / `GetSuccessResponseList` / `GetResponseWithError`
+   (`../core/server/webserver/models.go`), exactly as the existing page handlers do.
+7. **Derived fields** (anything computed from markdown) are produced in/after `markdown.Render` and assigned in
+   `internal/domain/page/service.go` `PublishRevision` so they flow through the propose→approve publish path.
+
+---
+
+## Completed (Phase 0–9) — DONE, see git history for detail
+
+ACK-001 bootstrap module + runnable skeleton · ACK-002 vendor `backend-ig` packages · ACK-003 Mongo + migrate CLI +
+baseline indexes · ACK-004 account domain/repo (bcrypt) · ACK-005 auth API (register/login/me) + seeded roles · ACK-006
+wiki RBAC scopes + middleware · ACK-024 admin user/role API · ACK-007 markdown package (goldmark + wikilinks + sanitize)
+· ACK-008 page/revision domain+repo (append-only, optimistic concurrency) · ACK-009 public page read/list/search API ·
+ACK-010 proposal domain+repo · ACK-011 diff package + diff endpoint · ACK-012 proposal API (submit/list/approve/reject)
+· ACK-013 image upload/delete via MinIO · ACK-014 link-graph API · ACK-015 Obsidian vault importer CLI · ACK-016
+frontend scaffold + tokens + shell · ACK-017 reader UI · ACK-018 graph/backlinks panel UI · ACK-019 auth + propose/edit
+UI · ACK-020 moderation UI · ACK-021 containerization + Compose · ACK-022 Helm chart · ACK-025 backups/DR · ACK-023 CI
+gate + docs · ACK-026 Podman quick-start.
+
+The carried-over **multi-language** tasks ACK-027 and ACK-028 remain `TODO` in Phase 12 below, updated with the
+owner's Wikipedia-style language semantics: UI language can change independently, each article language is a separate
+page in a translation group, and missing translations stay missing so contributors can propose them.
+
+---
+
+## Phase 9.5 — Security & secret hardening (audited hard-codes — execute FIRST)
+
+> These three blocks fix the highest-severity hard-codes found in an audit of the live tree (committed superadmin
+> credentials, a guessable default JWT secret, `minioadmin`/`change-me` defaults, an `artworks`↔`wiki-media` bucket
+> drift bug, and a floating `latest` image tag). They are placed **before Phase 10** so `agent.sh` runs them first —
+> their IDs (ACK-050…052) are higher than the reskin's by design; execution follows **file order**, not ID. The lower-
+> severity, cosmetic configuration hygiene (extracting cross-product literals, de-duplication, the frontend config
+> module) is deferred to Phase 13 so it does not preempt the reskin the owner asked for.
+
+### TODO ACK-050 (NEW): Fail-fast on secret defaults + first-boot admin bootstrap (backend)
+
+- WHAT: Make the service refuse to boot with guessable secrets and stop baking credentials. (1) In `internal/config.go` change `JWTSecret` `envDefault:"change-me-in-production"` (line ~16) to `envDefault:""`, and in `internal/handlers/routes.go` `InitRoutes` extend the existing non-empty JWT check (~line 111) to ALSO reject the literal `change-me-in-production` (and any `change-me*` prefix) — return a startup error so a forgeable signing key cannot ship. (2) In `pkg/objectstore/store.go` change `AccessKey`/`SecretKey` `envDefault:"minioadmin"` (lines ~21-22) to `envDefault:""` and make the store constructor return an error when either is empty; **fix the config-drift bug** `Bucket envDefault:"artworks"` (line ~20) → `"wiki-media"` to match `.env.example` (`S3_BUCKET=wiki-media`, `S3_PUBLIC_BASE_URL=.../wiki-media`) so a deploy missing `S3_BUCKET` cannot silently write to the wrong bucket. (3) Add **first-boot superadmin bootstrap**: add `BootstrapAdminEmail string` (`WIKI_BOOTSTRAP_ADMIN_EMAIL`) and `BootstrapAdminPassword string` (`WIKI_BOOTSTRAP_ADMIN_PASSWORD`) to `internal/config.go` `Config`, and in `internal/app/runtime.go` (after `accountService` is built, ~line where services are constructed) idempotently upsert exactly one `superadmin` account from those env values when both are set (bcrypt-hash the password at runtime via the account service; do nothing when unset). Document the two new vars in `.env.example`. Honor the error-handler gotcha for any HTTP-facing change (none here — this is startup wiring).
+- WHERE:
+  Layer `handler`: `fandom/internal/config.go` (`JWTSecret`, `BootstrapAdminEmail`, `BootstrapAdminPassword`), `fandom/internal/handlers/routes.go` (`InitRoutes` placeholder-secret rejection), `fandom/internal/app/runtime.go` (bootstrap upsert).
+  Layer `repository`: `fandom/pkg/objectstore/store.go` (empty cred defaults + error, `wiki-media` bucket default).
+  Layer `domain`: `fandom/internal/domain/account/service.go` (reuse `CreateAccount`/an upsert for the bootstrap).
+  Tests: `fandom/internal/config_test.go` (empty + `change-me*` JWT secret rejected; bootstrap vars parsed), bootstrap idempotency test in `fandom/internal/app/` or `fandom/internal/domain/account/service_test.go`.
+  Swagger/docs: `fandom/.env.example` (+ `WIKI_BOOTSTRAP_ADMIN_EMAIL`/`_PASSWORD`); note in `fandom/README.md` quick-start.
+- WHY: A default JWT secret that passes the boot check makes every token forgeable; `minioadmin` defaults and the `artworks` bucket-default drift are real misconfig/security risks. An env-driven bootstrap is the prerequisite for removing the committed credential migrations (ACK-051).
+- References: `internal/config.go:15-22`, `internal/handlers/routes.go:54,111`, `pkg/objectstore/store.go:18-22`, `internal/domain/account/service.go` (`CreateAccount`, `WithPasswordHashCost`), `docs/aic.md` (R11, H12, H5).
+- Backward compatibility: Yes (additive hardening; functionality unchanged, secrets externalized).
+- Status: DONE.
+
+### TODO ACK-051 (NEW): Rotate and scrub committed seed credentials (migrations)
+
+- WHAT: Remove the baked superadmin credentials now that ACK-050 provides an env bootstrap. The migrations `migrations/mongodb/202604190002_seed_superadmin_account.json` and `202606210002_seed_maxim_superadmin_account.json` commit bcrypt password hashes (lines ~15) with `scopes:["*"]` for the hard-coded emails `admin@inside.gallery` and `maxim@weavers.team` (lines ~10,14). Because applied migrations are forward-only and editing them does NOT re-run, add a **new forward migration** `migrations/mongodb/2026*_rotate_seeded_admin_credentials.json` that either deletes those two seeded accounts (by their fixed `_id`s `66f0…0001`/`…0002`) or nulls their password hash so they are inert until the bootstrap (ACK-050) provisions a real superadmin. Then **scrub the literal emails + hashes** from the two committed seed JSON files (replace with the bootstrap note) so future installs do not bake a credential. Repoint the seeded-article author `published_by:"66f000000000000000000001"` in `202606210001_seed_ackordion_articles.json` (~line 279) to a stable **system-author** id created by the bootstrap (or a neutral sentinel) so the FK does not dangle once the admin account is env-provisioned. Add a short runbook noting the old hashes remain in git history and **must be treated as compromised and rotated** via the bootstrap env on next deploy.
+- WHERE:
+  Layer `deploy`: `fandom/migrations/mongodb/2026*_rotate_seeded_admin_credentials.json` (new), `fandom/migrations/mongodb/202604190002_seed_superadmin_account.json` (scrub), `fandom/migrations/mongodb/202606210002_seed_maxim_superadmin_account.json` (scrub), `fandom/migrations/mongodb/202606210001_seed_ackordion_articles.json` (author repoint).
+  Layer `handler`: n/a (bootstrap provided by ACK-050).
+  Tests: a migrate smoke test asserting the rotation migration runs and the seeded passwords are inert (extend `fandom/cmd/migrate/main_test.go` or a repository test).
+  Swagger/docs: `fandom/docs/runbook-secrets.md` (new) — rotation procedure + required bootstrap env keys.
+- WHY: A committed bcrypt superadmin hash with `*` scope is the single most dangerous finding (offline-crackable, full access); it must be neutralized and never shipped in a seed migration. Personal accounts (`maxim@…`) must never be a migration.
+- References: `migrations/mongodb/202604190002_seed_superadmin_account.json`, `202606210002_seed_maxim_superadmin_account.json`, `202606210001_seed_ackordion_articles.json` (~279), `pkg/mongomigrate/runner.go`, ACK-050, `docs/aic.md` (R11).
+- Backward compatibility: Yes (forward-only migration; superadmin re-provisioned via env bootstrap).
+- Status: DONE.
+
+### TODO ACK-052 (NEW): Externalize Helm/compose secrets, pin images, require real host (deploy)
+
+- WHAT: Stop the chart from shipping secret defaults and floating tags. In `deploy/helm/values.yaml`: (1) REMOVE the literal secret defaults `WIKI_JWT_SECRET: change-me-in-production` (~line 27), `MONGO_USER: root` / `MONGO_PASS: secret` (~28-29), `S3_ACCESS_KEY` / `S3_SECRET_KEY: minioadmin` (~30-31); source them from an external/sealed `Secret` (add `secret.create: false` + `secret.name`, reference its keys via `envFrom`/`secretKeyRef` in the Deployment template) and template a fail-fast (`required`) so `helm install` errors when the secret/keys are absent instead of shipping defaults. (2) Change `image.tag: latest` (~line 8) to default to the chart `appVersion` (`0.1.0`) or require `--set image.tag=<version/sha>`. (3) Make `app.host` (~line 17) an empty-default **required** value and derive `ingress.host` (~145) and `minio.publicBaseURL` (~60) from it so a default install cannot ship a `wiki.example.com` ingress/TLS cert. In `compose.yaml`: pin the floating `minio/minio:latest` (~line 54) and `minio/mc:latest` (~74) to fixed release tags (the local `WIKI_JWT_SECRET`/`MONGO_PASS`/`minioadmin` values in `compose.yaml`/`.env` are dev-only and gitignored — leave them). Run `helm lint` + `helm template` in CI to prove the chart fails without the secret and host.
+- WHERE:
+  Layer `deploy`: `fandom/deploy/helm/values.yaml`, `fandom/deploy/helm/templates/*` (Deployment env `secretKeyRef`/`required`, Ingress host), `fandom/compose.yaml` (pin minio image tags).
+  Layer `handler`: n/a.
+  Tests: `helm lint` + `helm template` in CI assert failure on missing secret/host; smoke that a values override renders.
+  Swagger/docs: `fandom/deploy/helm/values.yaml` comments documenting required external secret keys; `fandom/docs/runbook-secrets.md` (shared with ACK-051).
+- WHY: `image.tag: latest` breaks reproducible deploys/rollbacks; shipping `change-me`/`secret`/`minioadmin` and a `wiki.example.com` host as chart defaults means a default install is insecure and points at a placeholder domain.
+- References: `deploy/helm/values.yaml:8,17,27-31,60,145`, `compose.yaml:54,74`, `../k8s/`, `docs/aic.md` (H11, R11).
+- Backward compatibility: Yes (additive; real installs already override these via values/secret).
+- Status: DONE.
+
+---
+
+## Phase 10 — Classic Fandom reskin (frontend)
+
+> Tokens in `frontend/src/styles/tokens.css` are **not changed** by any Phase 10 task. All layout lives in
+> `frontend/src/styles/global.css`. After every task, `npm run build`, `npm run lint` (Biome), `npm run test` (Vitest),
+> and the Playwright `e2e/app-loads.spec.ts` must still pass. Do not change the public read API or any DTO in Phase 10.
+
+### TODO ACK-030 (NEW): Top global utility bar (brand + search + personal tools)
+
+- WHAT: Add a Fandom-style **global utility bar** as the topmost element of the app. Create `frontend/src/features/chrome/TopBar.tsx` exporting `TopBar` with props `{ query: string; onQueryChange: (q: string) => void; brandHref?: string; onNavigateHome: () => void; personalTools: ReactNode }`. It renders `<header className="global-bar">` containing: (1) the **brand** `<a className="brand">` → `<span>BLACK HORIZON</span><strong>1908</strong>` (Georgia serif, click → `onNavigateHome`), (2) the **search box** `<label className="search-box"><span>Поиск</span><input type="search" value={query} onChange=...></label>` moved verbatim out of `PageListSidebar`, pushed right with `margin-left:auto; max-width:380px`, and (3) the `personalTools` slot at far right. In `AppShell.tsx`, render `<TopBar .../>` ABOVE `<div className="site-shell">`, pass `query`/`setQuery`, and pass the existing `AuthPanel` actions as `personalTools` (reuse the same handlers already wired: `navigateToRoute({kind:'login'})`, `register`, `auth.logout`, `onPropose`, `onModeration`, `onPasswordChange`). REMOVE the brand and search-box markup from `PageListSidebar.tsx` and remove the `authPanel` slot from the sidebar (the sidebar keeps only the page list + meta for now). Add `.global-bar` CSS to `global.css`: `position:sticky; top:0; z-index:30; display:flex; align-items:center; gap:16px; height:52px; padding:0 18px; color:#fff; background:var(--green); border-bottom:3px solid var(--gold);` and `.global-bar .search-box{margin-left:auto;flex:0 1 380px;}` `.global-bar .search-box span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}` (visually hide the label). Keep `AuthPanel` usable inside the bar (a compact horizontal variant is fine; logged-out shows Войти/Регистрация, logged-in shows email + Предложить правку/Модерация(if `canModerate`)/Пароль/Выйти).
+- WHERE:
+  Layer `frontend`: `frontend/src/features/chrome/TopBar.tsx` (new), `frontend/src/app/AppShell.tsx`, `frontend/src/features/search/PageListSidebar.tsx`, `frontend/src/features/auth/AuthPanel.tsx`, `frontend/src/styles/global.css`.
+  Tests: `frontend/src/features/chrome/TopBar.test.tsx` (new: renders brand, search calls `onQueryChange`, personal tools slot), update `frontend/src/features/search/PageListSidebar.test.tsx` and `frontend/src/app/AppShell.test.tsx` for the moved search/brand.
+- WHY: The global bar is the defining Fandom chrome and the anchor for search + login; relocating brand/search/auth out of the dark Obsidian sidebar is the first step of the reskin. Doing it before the grid change (ACK-031) keeps each diff reviewable.
+- References: `frontend/src/app/AppShell.tsx` (lines ~265–290 render the sidebar + `authPanel`), `frontend/src/features/search/PageListSidebar.tsx`, `frontend/src/features/auth/AuthPanel.tsx`, `frontend/src/styles/tokens.css`, `docs/aic.md` (H7).
+- Backward compatibility: Yes (additive/parity-preserving change).
+- Status: DONE.
+
+### TODO ACK-031 (NEW): Content-grid restructure that removes the empty space
+
+- WHAT: Replace the 3-column shell with a Fandom **left-nav + width-filling article** content grid and eliminate the empty horizontal gutters. ROOT CAUSE of the empty space (verify in `global.css`): `.site-shell{grid-template-columns:248px minmax(0,1fr) 300px;}` (line ~51) gives the middle track far more width than `.note{width:min(1020px,calc(100% - 32px));margin:16px auto 42px;}` (line ~312) uses, and `margin:auto` centers the card → two empty side gutters. FIX, all in `frontend/src/styles/global.css`: (1) change `.site-shell` to a single content grid `display:grid; grid-template-columns:236px minmax(0,1fr); gap:0; max-width:1320px; margin:0 auto; min-height:calc(100vh - 52px);` (the 52px = global-bar height). (2) Change `.note` to `width:100%; max-width:1100px; margin:16px 0 42px;` (drop `auto` → left-aligned, fills toward the nav). (3) `.reader{min-width:0; padding:0 24px; background:transparent;}` (kill the faint full-width background that revealed the gap). (4) Retune the infobox into a Fandom **portable infobox**: `.fact-grid{... float:right; clear:right; width:min(300px,38%); margin:0 0 14px 18px;}` (from `min(340px,43%)`). (5) The relations graph third column becomes **opt-in**: keep `.network-panel` but only render it when a `has-meta` flag is set — add `.site-shell.has-meta{grid-template-columns:236px minmax(0,1fr) 312px;}`. In `AppShell.tsx`, change the shell wrapper to `<div className={"site-shell" + (showGraph ? " has-meta" : "")}>`, default `showGraph=false` (the toggle is wired in ACK-032/ACK-035); the left column now holds the existing `<PageListSidebar>` (page list + meta) and the middle holds `<main className="reader">`. Update the media queries (lines ~1262 and ~1272): at `max-width:1160px` collapse to `grid-template-columns:212px minmax(0,1fr)` and force-hide `.network-panel`; at `max-width:760px` keep `display:block` stacking and the existing `.fact-grid{float:none;width:100%}` rule.
+- WHERE:
+  Layer `frontend`: `frontend/src/styles/global.css` (`.site-shell` ~51, `.reader` ~256, `.note` ~312, `.fact-grid` ~495, `.network-panel` ~1147, media queries ~1262/~1272), `frontend/src/app/AppShell.tsx` (shell wrapper class + `showGraph` state).
+  Tests: update `frontend/src/app/AppShell.test.tsx` (shell renders sidebar + reader, graph column hidden by default); Playwright `frontend/e2e/app-loads.spec.ts` must still pass.
+- WHY: This is the core fix for the owner's complaint ("too much empty space"). Killing `margin:auto` on `.note` and dropping the always-on 300px graph column makes the article fill the width like a Fandom page; the graph survives as an opt-in column.
+- References: `frontend/src/styles/global.css`, `frontend/src/app/AppShell.tsx`, `docs/aic.md` (Quality Goal 3, H7).
+- Backward compatibility: Yes (additive/parity-preserving change).
+- Status: DONE.
+
+### TODO ACK-032 (NEW): Left wiki-navigation rail (links + page list + TOC slot)
+
+- WHAT: Turn the left column into a classic wiki **navigation rail**. Create `frontend/src/features/chrome/SiteNav.tsx` exporting `SiteNav` with props `{ homeSlug?: string; onNavigateHome: () => void; onAllPages: () => void; onCategories: () => void; onRandom: () => void; onRecentChanges: () => void; onToggleGraph: () => void; graphVisible: boolean; tocSlot?: ReactNode; children?: ReactNode }`. Render `<nav className="wiki-rail" aria-label="Навигация">` with a `.wiki-rail-nav` block of links: **Главная** (→ home), **Все страницы** (→ all-pages view), **Категории** (→ categories index), **Случайная страница** (pick a random slug from the loaded page list and `onNavigate`), **Свежие правки** (→ recent changes), and a **Связи** toggle button (`aria-pressed={graphVisible}`, calls `onToggleGraph`). Below the links render the `children` slot (the existing `<PageListSidebar>` page list, now without brand/search) and the `tocSlot` (filled by ACK-034). In `AppShell.tsx`, render `<SiteNav ...><PageListSidebar .../></SiteNav>` as the left grid child; wire `onToggleGraph` to flip the `showGraph` flag from ACK-031; wire `onRandom` to `navigateTo(sortedPages[Math.floor(... )].slug)` (use a deterministic non-`Math.random` pick is unnecessary here — UI only). For **Все страницы**, **Категории**, **Свежие правки**, add new `AppRoute` kinds `{kind:'allPages'}`, `{kind:'categories'}` (full impl in ACK-041), `{kind:'recentChanges'}` and corresponding `routePath`/`readRouteFromLocation` entries `/pages`, `/categories`, `/recent`; for this task **Все страницы** renders the full sorted page list in the main column (reuse `sortPagesByTitle`) and **Свежие правки** renders the page list sorted by `updated_at` desc; **Категории** may render a "скоро" placeholder until ACK-041. Style `.wiki-rail` in `global.css`: `padding:14px 12px; border-right:1px solid var(--line); background:var(--panel);` and `.wiki-rail-nav a,.wiki-rail-nav button{display:block;width:100%;text-align:left;padding:7px 10px;border-radius:6px;color:var(--green);font-weight:700;text-decoration:none;background:none;border:1px solid transparent;}` `.wiki-rail-nav a:hover,.wiki-rail-nav a.is-active{background:#fff;border-color:var(--line);}` `.wiki-rail-nav button[aria-pressed="true"]{background:var(--green);color:#fff;}`.
+- WHERE:
+  Layer `frontend`: `frontend/src/features/chrome/SiteNav.tsx` (new), `frontend/src/app/AppShell.tsx` (new routes `allPages`/`categories`/`recentChanges`, render `SiteNav`, random + toggle wiring), `frontend/src/styles/global.css`.
+  Tests: `frontend/src/features/chrome/SiteNav.test.tsx` (new: links fire callbacks, Связи toggle flips `aria-pressed`), update `frontend/src/app/AppShell.test.tsx` for the new routes.
+- WHY: A persistent left navigation menu (Главная / Все страницы / Категории / Случайная / Свежие правки) is the classic Fandom/MediaWiki sidebar; it gives the wiki real navigation instead of only a flat page list, and hosts the Связи toggle (ACK-035) and the page TOC (ACK-034).
+- References: `frontend/src/app/AppShell.tsx` (`AppRoute`, `readRouteFromLocation`, `routePath`, `sortPagesByTitle`), `frontend/src/features/search/PageListSidebar.tsx`, `docs/aic.md` (Functional Overview).
+- Backward compatibility: Yes (additive/parity-preserving change).
+- Status: DONE.
+
+### TODO ACK-033 (NEW): Article anatomy — breadcrumbs, action tabs, categories footer, tools
+
+- WHAT: Restyle `ReaderArticle.tsx` to the Fandom article anatomy. Add, in this order inside the article column: (1) **Breadcrumbs** `<nav className="breadcrumbs">` → `Главная › {page.title}` (Главная click → home); when the page has categories (ACK-040 surfaces them) show `Главная › {firstCategory} › {title}`, else just `Главная › {title}`. (2) **Action tabs** `<ul className="article-tabs">` → `Читать` (active), `Править` (calls existing `onEdit(page)`; only when `onEdit` provided / user can propose), and `История` (new prop `onHistory?: (page) => void`, right-aligned via `.article-tabs .tab-right`); the existing inline `Редактировать` button in `.note-title-row` is REMOVED in favor of the `Править` tab. (3) Keep `<h1>` page title (the "first heading"). (4) Keep the floated `FactGrid` portable infobox. (5) Keep `.note-body`. (6) Add a **categories footer** `<footer className="page-categories">` rendering `Категории:` + `page.categories?.map(...)` as links (calls a new `onNavigateCategory?: (name) => void`); render nothing when empty (full data wiring lands in ACK-041; for now read `page.categories ?? []`). (7) Add an **article tools line** `<div className="article-tools">` with a "Что ссылается сюда" affordance (wired in ACK-035) and the existing `published_at` date. Add CSS: `.breadcrumbs{color:var(--muted);font-size:.85rem;margin:8px 0;}` `.article-tabs{display:flex;gap:2px;list-style:none;margin:0 0 14px;padding:0;border-bottom:2px solid var(--green);}` `.article-tabs li>button,.article-tabs li>a{padding:7px 14px;border:1px solid var(--line);border-bottom:none;border-radius:6px 6px 0 0;background:var(--panel);color:var(--green);font-weight:700;}` `.article-tabs .is-active{background:#fff;border-color:var(--green);}` `.article-tabs .tab-right{margin-left:auto;}` `.page-categories{margin-top:28px;padding:10px 14px;border-top:1px solid var(--line);font-size:.9rem;}` `.page-categories a{color:var(--crimson);font-weight:700;}`. Cover hero: keep `.cover` for the home page only (when `page.slug === homeSlug`); on inner articles render a compact title block without the large hero to match Fandom (gate the `<section className="cover">` render on a new optional prop `showCover?: boolean`, default by `page?.slug === homeSlug`).
+- WHERE:
+  Layer `frontend`: `frontend/src/features/reader/ReaderArticle.tsx` (breadcrumbs, tabs, categories footer, tools, cover gating; add props `onHistory`, `onNavigateCategory`, `showCover`), `frontend/src/app/AppShell.tsx` (pass `onHistory` → `navigateToRoute({kind:'history', slug})` placeholder until ACK-043, pass `homeSlug` for cover gating), `frontend/src/styles/global.css`.
+  Tests: `frontend/src/features/reader/ReaderArticle.test.tsx` (tabs render, Править calls `onEdit`, categories footer hidden when empty, cover only on home).
+- WHY: Tabs (Читать/Править/История), breadcrumbs, and a categories footer are the unmistakable Fandom page furniture and the hooks the later feature tasks (history UI, categories UI, backlinks) attach to.
+- References: `frontend/src/features/reader/ReaderArticle.tsx`, `frontend/src/api/client.ts` (`PageRead`), `docs/aic.md` (H7).
+- Backward compatibility: Yes (additive/parity-preserving change).
+- Status: DONE.
+
+### TODO ACK-034 (NEW): In-page Table of Contents from existing headings
+
+- WHAT: Build a classic wiki **Table of Contents** from the headings the API already returns. The read API surfaces `headings: { level:number; text:string; id:string }[]` on `PageRead` (from `markdown.Render`), and the rendered HTML already contains matching `id` anchors on `h1`–`h6` — so NO backend change is needed. Create `frontend/src/features/reader/TableOfContents.tsx` exporting `TableOfContents({ headings, title }: { headings: Heading[]; title?: string })` plus a pure helper `buildTocTree(headings: Heading[]): TocNode[]` (`TocNode = { id; text; level; children: TocNode[] }`) that nests the flat level-ordered list into a tree (push deeper levels as children of the last shallower node; tolerate skipped levels). Render `<nav className="toc" aria-label="Содержание">` with a `.toc-header` "Содержание" + a `[скрыть]`/`[показать]` toggle button (`useState` collapsed=false) and a nested `<ol>` of `<a href={"#"+id}>` links; clicking smooth-scrolls to the heading (`document.getElementById(id)?.scrollIntoView({behavior:'smooth'})`, `preventDefault`). Render the TOC only when `headings.length >= 3`. Wire it into the **left rail** via `SiteNav`'s `tocSlot` (pass `<TableOfContents headings={activePage.headings}/>` from `AppShell` when a page is active) AND keep a copy at the top of `.note-body` is optional — left-rail placement matches the chosen design. CSS: `.toc{margin:12px 0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:.85rem;}` `.toc-header{display:flex;justify-content:space-between;font-weight:800;color:var(--green);margin-bottom:6px;}` `.toc ol{margin:0;padding-left:1.1em;}` `.toc a{color:var(--green);text-decoration:none;}` `.toc a:hover{color:var(--crimson);}` and CSS counters for numbering: `.toc{counter-reset:toc;}` `.toc li{counter-increment:toc;}` `.toc li>a::before{content:counters(toc,".") " ";color:var(--muted);}` (nested `<ol>` add `counter-reset:toc;`).
+- WHERE:
+  Layer `frontend`: `frontend/src/features/reader/TableOfContents.tsx` (new), `frontend/src/app/AppShell.tsx` (pass `tocSlot` into `SiteNav` when `activePage` set), `frontend/src/features/chrome/SiteNav.tsx` (render `tocSlot`), `frontend/src/styles/global.css`.
+  Tests: `frontend/src/features/reader/TableOfContents.test.tsx` (new: `buildTocTree` nests correctly incl. skipped levels; toggle hides/shows; hidden when <3 headings).
+- WHY: A navigable, numbered TOC is essential for multi-section lore pages and is a top-value periwiki feature (rank 5) that needs zero backend work because `headings` + HTML anchors already exist.
+- References: periwiki:docs/plans/2026-02-03-nested-toc.md (flat-headings → nested `<ol>` + CSS counters + collapsible "Contents [hide]"), `frontend/src/api/client.ts` (`Heading`, `PageRead.headings`), `pkg/markdown/render.go` (`Heading`, `collectHeadings`, auto heading IDs), `docs/aic.md`.
+- Backward compatibility: Yes (additive/parity-preserving change).
+- Status: DONE.
+
+### TODO ACK-035 (NEW): Relations graph as collapsible "Связи" widget + backlinks promotion
+
+- WHAT: Demote the always-on relations graph to an opt-in **collapsible widget** and promote backlinks to a Fandom-style "Что ссылается сюда" list. (1) `GraphPanel.tsx` keeps rendering `.network-panel` (radial SVG + backlinks) but is only mounted when `showGraph` is true (the `site-shell.has-meta` third column from ACK-031, toggled by `SiteNav`'s "Связи" button from ACK-032). Add a `.panel-header` close affordance that calls back to flip `showGraph` off (`onClose?: () => void`). (2) Always render a compact **backlinks list** in the article tools area regardless of the graph toggle: in `ReaderArticle.tsx` `.article-tools`, add a "Что ссылается сюда" section listing the page's inbound links. Source the data from the already-loaded `pageGraph` (`PageGraph.backlinks: GraphNode[]`) passed down from `AppShell` as a new optional prop `backlinks?: GraphNode[]` on `ReaderArticle`; render each as a link via `onNavigate(node.slug)`; show "Нет обратных ссылок" when empty. (3) The "Связи" toggle text reflects state (e.g. show count `outbound/inbound` from `pageGraph.center`). CSS: `.article-tools{margin-top:20px;padding-top:14px;border-top:1px solid var(--line);font-size:.9rem;color:var(--muted);}` `.backlinks-inline ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px;}` `.backlinks-inline a{color:var(--crimson);font-weight:700;}`. Keep `GraphPanel`'s own backlinks block inside the widget (no behavior change there).
+- WHERE:
+  Layer `frontend`: `frontend/src/features/graph/GraphPanel.tsx` (add `onClose`, conditional mount), `frontend/src/app/AppShell.tsx` (mount `GraphPanel` only when `showGraph`, pass `pageGraph.backlinks` to `ReaderArticle`), `frontend/src/features/reader/ReaderArticle.tsx` (inline backlinks in `.article-tools`), `frontend/src/styles/global.css`.
+  Tests: update `frontend/src/features/graph/GraphPanel.test.tsx` (close affordance), `frontend/src/features/reader/ReaderArticle.test.tsx` (inline backlinks render + empty state).
+- WHY: Fandom has no relations graph; keeping it as a collapsible widget preserves the distinctive Obsidian feature without re-introducing the empty third column, while the inline "Что ссылается сюда" delivers the genuinely MediaWiki-equivalent backlinks affordance on every page.
+- References: `frontend/src/features/graph/GraphPanel.tsx`, `frontend/src/api/client.ts` (`PageGraph`, `GraphNode`), periwiki:special/what_links_here.go (the "What links here" concept), `docs/aic.md` (H7).
+- Backward compatibility: Yes (additive/parity-preserving change).
+- Status: DONE.
+
+### TODO ACK-036 (NEW): De-gutter auth/editor/moderation screens + responsive pass
+
+- WHAT: Apply the same empty-space fix to the non-article full-screen views and finish the responsive pass. In `global.css`: change the shared rule `.auth-screen,.editor-workspace,.moderation-workspace{width:min(1080px,calc(100% - 32px));margin:18px auto 44px;}` (line ~545) to `{width:100%;max-width:1100px;margin:18px 0 44px;}` so these screens left-align inside the article column instead of centering with empty gutters (they now live in the same `.reader` middle track as articles). Verify the `@media (max-width:760px)` block still sets these to `width:calc(100% - 24px)` and the `.proposal-editor`/`.moderation-layout` single-column collapse still holds. Add responsive handling for the new chrome: `.global-bar{flex-wrap:wrap}` is undesirable — instead at `max-width:760px` collapse the global-bar search to a smaller `flex-basis` and stack the `.wiki-rail` above the content (the existing `.site-shell{display:block}` mobile rule already stacks the grid children, so ensure `.wiki-rail{border-right:none;border-bottom:1px solid var(--line)}` on mobile). Confirm no remaining `margin:... auto ...` centered content card exists outside the home cover. Do a final visual self-check: on a wide viewport the article text and infobox must reach near the right edge of the content track with only the page's right padding as margin.
+- WHERE:
+  Layer `frontend`: `frontend/src/styles/global.css` (lines ~545 shared card rule, ~1262/~1272 media queries, `.global-bar`/`.wiki-rail` responsive rules).
+  Tests: Playwright `frontend/e2e/app-loads.spec.ts` and `frontend/e2e/propose-flow.spec.ts` / `frontend/e2e/moderation-flow.spec.ts` must still pass (the editor/moderation screens still render and submit).
+- WHY: The auth/propose/moderation screens reproduced the same centered-card gutters; this finishes the "no empty space" goal across every view and makes the reskin coherent on small screens.
+- References: `frontend/src/styles/global.css`, `frontend/e2e/`, `docs/aic.md` (Quality Goal 3).
+- Backward compatibility: Yes (additive/parity-preserving change).
+- Status: DONE.
+
+### TODO ACK-037 (NEW): Main page as a regular, editable, proposable wiki page
+
+- WHAT: Make the site's **main page an ordinary `pages` document** that is read, proposed, edited, and versioned exactly like any article — not a hardcoded shell (reference: `demo.peri.wiki/wiki/Main_Page` and the Terraria Fandom main page, which are normal editable pages). (1) Backend: add `MainPageSlug string` to `internal/config.go` (`WIKI_MAIN_PAGE_SLUG`, default e.g. `glavnaya`) and expose it to the SPA via a tiny public endpoint `GET /api/v1/wiki/site` returning `{ "main_page_slug": "...", "site_title": "..." }` (register on `wikiRoutes.Public` before `RegisterSPA`, honor the error-handler gotcha). Add a seed migration `migrations/mongodb/2026*_seed_main_page.json` that creates the main page + its first published revision (welcome markdown with a few `[[wikilinks]]`) so a fresh install has an editable home; author it with the bootstrap/system id from ACK-051 (not a baked credential). (2) Frontend: in `frontend/src/app/AppShell.tsx`, fetch `/site` on load and set `homeSlug` from `main_page_slug` (fall back to `sortedPages[0]` when unset); make the `/` route resolve to that slug and render it through the normal `ReaderArticle` so the **Читать / Править / История** tabs (ACK-033) and the propose→review→publish flow all operate on the main page. Show the cover hero (the ACK-033 `showCover` gate) on the main page. Keep `/` and `/pages/{main_page_slug}` as equivalent URLs. Add `getSite()` to `frontend/src/api/client.ts`.
+- WHERE:
+  Layer `handler`: `fandom/internal/config.go` (`MainPageSlug`), `fandom/internal/handlers/site.go` (new, `GET /api/v1/wiki/site`) or `pages.go`, `fandom/internal/handlers/routes.go`.
+  Layer `frontend`: `fandom/frontend/src/api/client.ts` (`getSite`), `fandom/frontend/src/app/AppShell.tsx` (home → `main_page_slug`, `homeSlug`), `fandom/frontend/src/features/reader/ReaderArticle.tsx` (cover on main).
+  Tests: `fandom/internal/handlers/site_test.go`; `frontend/src/app/AppShell.test.tsx` (/ renders main page via reader with Edit/History tabs).
+  Swagger/docs: `fandom/.env.example` (+ `WIKI_MAIN_PAGE_SLUG`); `fandom/migrations/mongodb/2026*_seed_main_page.json`.
+- WHY: Like MediaWiki/Fandom, the most-visited page must be ordinary editable content so contributors can propose changes to it; hardcoding the home blocks the editorial workflow on the main page.
+- References: `demo.peri.wiki/wiki/Main_Page` and the Terraria Fandom main page (UX reference), `internal/domain/page/service.go` (`GetBySlug`), `internal/handlers/pages.go`, `frontend/src/app/AppShell.tsx` (`homeSlug`, `sortedPages[0]`), `docs/aic.md` (H3).
+- Backward compatibility: Yes (additive; falls back to first page when `MainPageSlug` unset).
+- Status: TODO.
+
+---
+
+## Phase 11 — Wiki features ported from periwiki (backend + UI)
+
+> Each backend task MUST honor the seven conventions listed under "Design direction" above (error-handler gotcha,
+> index+migration, service wiring, SPA route ordering, Russian collation, response envelope, derived-field publish path).
+
+### TODO ACK-040 (NEW): Category taxonomy — model, extraction, indexes, and read API
+
+- WHAT: Add **categories** to the content model and expose category browsing. Decision (from periwiki): categories are declared in **frontmatter** (`categories: [Лор, Война]` or a single `category:`), NOT inline `[[Category:X]]`. (1) Add `Categories []string` (bson `categories`, json `categories`, `validate:"dive,max=128"`) to BOTH `Page` (`internal/domain/page/entity.go`) and `PageRevision` (`internal/domain/page/revision.go`). (2) In `pkg/markdown/infobox.go` extend `isReservedMetadataKey` to also reserve `categories`/`category` (so they are not shown as infobox fact rows) and add a helper `func ExtractCategories(meta map[string]any) []string` that reads `Infobox.Metadata["categories"]` (a `[]any` or comma string) and `["category"]` (single), normalizing to a deduped trimmed `[]string` preserving order. (3) In `internal/domain/page/service.go` `PublishRevision`, after `markdown.Render`, set `revision.Categories = markdown.ExtractCategories(infobox.Metadata)`; when advancing the page, persist the same list onto `Page.Categories` (extend `revisionPageUpdate` in `internal/repository/revisions.go` to `$set` `categories`). (4) In `internal/repository/pages.go` add a **multikey index** `categories_1` to `EnsureIndexes` and a repo method `ListByCategory(ctx, name string, cursor PageCursor) ([]page.Page, error)` filtering `{categories: name}` reusing `pageFindOptions` + `pageRussianCollation`, and `ListCategories(ctx) ([]CategoryCount, error)` via an aggregation (`$unwind` `$categories` → `$group` count → `$sort` by `_id` with the ru collation) returning `{Name string; Count int}`. (5) Add a migration `migrations/mongodb/2026*_pages_categories_index.json` mirroring the multikey index. (6) Handlers in `internal/handlers/pages.go` (or new `internal/handlers/categories.go`): `GET /api/v1/wiki/categories` → `ListCategories` (envelope list of `{name,count}`); `GET /api/v1/wiki/categories/:name` → `ListByCategory` (paginated page summaries, same shape as `ListPages`). Register both on `wikiRoutes.Public` in `routes.go` before `RegisterSPA`. (7) Add `Categories []string` to `PageReadResponse` and the list summary DTO so the UI can read them. Honor the error-handler gotcha (write status, return nil).
+- WHERE:
+  Layer `domain`: `fandom/internal/domain/page/entity.go`, `fandom/internal/domain/page/revision.go`, `fandom/internal/domain/page/service.go` (`PublishRevision`).
+  Layer `repository`: `fandom/internal/repository/pages.go` (`EnsureIndexes`, `ListByCategory`, `ListCategories`), `fandom/internal/repository/revisions.go` (`revisionPageUpdate`).
+  Layer `handler`: `fandom/internal/handlers/categories.go` (new) or `pages.go`, `fandom/internal/handlers/routes.go`, `fandom/internal/handlers/pages.go` (`PageReadResponse.Categories`).
+  Layer `domain` (markdown): `fandom/pkg/markdown/infobox.go` (`isReservedMetadataKey`, `ExtractCategories`).
+  Tests: `fandom/pkg/markdown/infobox_test.go` (extraction), `fandom/internal/repository/pages_test.go` (`ListByCategory`/`ListCategories`), `fandom/internal/handlers/categories_test.go`.
+  Swagger/docs: godoc on the category endpoints; `fandom/migrations/mongodb/2026*_pages_categories_index.json`.
+- WHY: Categories are the core organizing principle of a fandom wiki (Персонажи, Локации, События); embedding `categories[]` with a Mongo multikey index is the simplest faithful port of periwiki's taxonomy and powers both the article footer (ACK-041) and the left-nav Категории browser.
+- References: periwiki:docs/plans/2026-02-02-taxonomy-system-design.md (frontmatter categories, member listing = `find({categories:X})`, hybrid category page, `$graphLookup` for future hierarchy), `pkg/markdown/infobox.go` (`isReservedMetadataKey`, `Infobox.Metadata`), `internal/repository/pages.go` (`pageRussianCollation`, `pageFindOptions`, `EnsureIndexes`), `internal/domain/page/service.go` (`PublishRevision`), `docs/aic.md`.
+- Backward compatibility: Yes (additive; pages without categories get an empty list).
+- Status: TODO.
+
+### TODO ACK-041 (NEW): Category UI — footer links, category index, and category pages
+
+- WHAT: Surface categories in the SPA. (1) In `frontend/src/api/client.ts` add `categories?: string[]` to `PageSummary`/`PageRead`, add types `CategorySummary = { name: string; count: number }` and `CategoryPage = { name: string; pages: PageSummary[]; next_cursor?: string }`, and add client methods `listCategories(): Promise<CategorySummary[]>` (GET `/categories`) and `getCategory(name, query?): Promise<CategoryPage>` (GET `/categories/{name}`). (2) Wire the **categories footer** in `ReaderArticle.tsx` (region added in ACK-033) to render `page.categories` as links calling `onNavigateCategory(name)`. (3) Implement the routes stubbed in ACK-032: `{kind:'categories'}` (`/categories`) renders a `CategoryIndex` component listing all categories with counts (link each to its page); `{kind:'category', name}` (`/categories/:name`) renders a `CategoryView` component showing the category name as `<h1>` and its member pages as a list (reuse the page-list item styling), with "load more" via `next_cursor`. (4) Add `routePath`/`readRouteFromLocation` entries for `/categories` and `/categories/:name` (regex `^/categories/([^/]+)$`, `decodeURIComponent`). (5) Wire `SiteNav`'s `onCategories` to navigate to `/categories`.
+- WHERE:
+  Layer `frontend`: `frontend/src/api/client.ts` (types + `listCategories`/`getCategory`), `frontend/src/features/categories/CategoryIndex.tsx` + `CategoryView.tsx` (new), `frontend/src/app/AppShell.tsx` (routes `categories`/`category`, render new views, pass `onNavigateCategory`), `frontend/src/features/reader/ReaderArticle.tsx` (footer wiring), `frontend/src/features/chrome/SiteNav.tsx` (`onCategories`).
+  Layer `handler`: n/a (consumes ACK-040).
+  Tests: `frontend/src/features/categories/CategoryView.test.tsx` (renders members, load-more), update `frontend/src/app/AppShell.test.tsx` for the new routes.
+- WHY: Categories are only useful if readers can see and browse them; the footer bar + a category index/page is the standard Fandom browsing path and completes the taxonomy feature.
+- References: periwiki:docs/plans/2026-02-02-taxonomy-system-design.md (category page = intro + member list), `frontend/src/api/client.ts`, `frontend/src/app/AppShell.tsx`, `frontend/src/features/reader/ReaderArticle.tsx`, `docs/aic.md`.
+- Backward compatibility: Yes (additive/parity-preserving change).
+- Status: TODO.
+
+### TODO ACK-042 (NEW): Revision-history read API (domain + repo already exist)
+
+- WHAT: Expose the **already-implemented** revision history through HTTP — this is a handler-only addition. The domain (`internal/domain/page/service.go` `ListRevisions(ctx, pageID, cursor)` → `RevisionListResult{Revisions, NextCursor}` and `GetRevision(ctx, id)`) and repo (`internal/repository/revisions.go` `ListByPage`, indexes `page_id_1__id_1` and `page_id_1_published_at_-1`) exist but no route calls them. Add: (1) `GET /api/v1/wiki/pages/:slug/revisions` — resolve `:slug`→`pageID` via the page service `GetBySlug`/`GetPageBySlug`, then `ListRevisions`; respond with a list DTO `RevisionSummaryResponse { id; base_revision?; slug; title; summary?; published_by; published_at }` (do NOT include the full `markdown`/`rendered_html` in the list — keep it light) plus `next_cursor`. (2) `GET /api/v1/wiki/revisions/:id` — `GetRevision`; respond with a full DTO `RevisionReadResponse` including `markdown`, `rendered_html`, `headings`, `infobox`, `links`, `published_by`, `published_at` (reuse the existing `revisionPublishResponse` mapping in `internal/handlers/proposals.go` or extract a shared mapper). Register both on `wikiRoutes.Public` in `routes.go` before `RegisterSPA`, guarded by `if h.pageService != nil`. Honor the error-handler gotcha (write `pageError`-style status + return nil). Add a cursor parser mirroring `parsePageCursor`.
+- WHERE:
+  Layer `handler`: `fandom/internal/handlers/revisions.go` (new) or `pages.go`, `fandom/internal/handlers/routes.go` (register two public routes).
+  Layer `domain`: n/a (reuses `page.Service.ListRevisions`/`GetRevision`).
+  Layer `repository`: n/a (reuses `revisions.ListByPage`).
+  Tests: `fandom/internal/handlers/revisions_test.go` (list by slug, get by id, not-found, cursor paging).
+  Swagger/docs: godoc on the two endpoints.
+- WHY: Append-only revision history is non-negotiable for a wiki (vandalism/mistake recovery); the storage is done, so this is a small, high-value handler task that unblocks the История tab (ACK-043).
+- References: `internal/domain/page/service.go` (`ListRevisions` ~254, `GetRevision` ~280, `GetBySlug` ~173), `internal/repository/revisions.go` (`ListByPage` ~69, indexes), `internal/handlers/proposals.go` (`revisionPublishResponse`), `internal/handlers/pages.go` (`parsePageCursor`, `pageError`), periwiki:docs/plans/2026-02-02-old-revision-restore-design.md, `docs/aic.md`.
+- Backward compatibility: Yes (additive/parity-preserving change).
+- Status: TODO.
+
+### TODO ACK-043 (NEW): Revision-history UI (История tab → list, view, diff)
+
+- WHAT: Build the **История** view behind the tab added in ACK-033. (1) In `frontend/src/api/client.ts` add `RevisionSummary`/`RevisionRead` types and methods `listРevisions`→`listRevisions(slug, query?): Promise<{revisions: RevisionSummary[]; next_cursor?: string}>` (GET `/pages/{slug}/revisions`) and `getRevision(id): Promise<RevisionRead>` (GET `/revisions/{id}`). (2) Add `AppRoute` `{kind:'history'; slug:string; revisionID?:string}` mapped to `/pages/:slug/history` (and `/pages/:slug/history/:revisionID`); wire `ReaderArticle`'s `onHistory` to navigate there. (3) Create `frontend/src/features/history/RevisionHistory.tsx`: a list of revisions (published_at via `Intl.DateTimeFormat('ru')`, `published_by`, `summary`), each row links to view that revision (renders `RevisionRead.rendered_html` read-only in a `.note-body`, with a "это старая версия" banner) and offers "сравнить с текущей". (4) **Diff between revisions:** reuse the existing unified-diff renderer — extract `UnifiedDiffView` from `frontend/src/features/moderation/ModerationDashboard.tsx` into a shared `frontend/src/features/diff/UnifiedDiffView.tsx` (no behavior change; update the moderation import) and render a client-side line diff of two revisions' `markdown` (a small line-diff helper is acceptable; or call a future endpoint — keep it client-side for now). (5) Style reuses `.note`, `.note-body`, `.unified-diff`.
+- WHERE:
+  Layer `frontend`: `frontend/src/api/client.ts` (types + methods), `frontend/src/features/history/RevisionHistory.tsx` (new), `frontend/src/features/diff/UnifiedDiffView.tsx` (extracted shared), `frontend/src/features/moderation/ModerationDashboard.tsx` (import the shared diff view), `frontend/src/app/AppShell.tsx` (history routes + `onHistory` wiring).
+  Layer `handler`: n/a (consumes ACK-042).
+  Tests: `frontend/src/features/history/RevisionHistory.test.tsx` (lists revisions, opens a revision, shows old-version banner), keep moderation tests green after the diff-view extraction.
+  Swagger/docs: n/a.
+- WHY: The История tab gives readers/moderators the auditable change log and old-version viewing that defines a wiki; reusing the proven unified-diff view avoids duplicate diff code.
+- References: `frontend/src/features/moderation/ModerationDashboard.tsx` (`UnifiedDiffView`), `frontend/src/api/client.ts`, `frontend/src/app/AppShell.tsx`, periwiki:docs/plans/2026-02-02-old-revision-restore-design.md, `docs/aic.md`.
+- Backward compatibility: Yes (additive/parity-preserving change).
+- Status: TODO.
+
+### TODO ACK-044 (NEW): Redirects / aliases — model, resolution, one-hop + loop guard
+
+- WHAT: Add MediaWiki-style **redirects** and **aliases**. Decisions (from periwiki): declared in frontmatter `redirect: Целевая_страница`; resolve **one hop only** (never follow chains); a redirect loop (target itself redirects back) serves the page with a banner instead of looping; `?redirect=no` suppresses the redirect. (1) Add `RedirectTarget string` (bson `redirect_target,omitempty`) and `Aliases []string` (bson `aliases,omitempty`) to `Page` (`internal/domain/page/entity.go`). (2) `pkg/markdown/infobox.go`: reserve `redirect` in `isReservedMetadataKey` (`aliases`/`alias` are already reserved) and add `func ExtractRouting(meta map[string]any) (redirect string, aliases []string)` reading `Metadata["redirect"]` (normalize to a slug via `NormalizeTarget`+`Slug`) and `Metadata["aliases"]`/`["alias"]`. (3) In `PublishRevision`, set these onto the page update (`$set redirect_target`, `$set aliases`) via `revisionPageUpdate`. (4) Repo `internal/repository/pages.go`: add a `GetBySlugOrAlias(ctx, slug) (Page, error)` that first matches `{slug}` then `{aliases: slug}`; add a **partial index** `redirect_target_1` `{partialFilterExpression:{redirect_target:{$exists:true}}}` and a sparse multikey index on `aliases` (non-unique to avoid collisions blocking publish; document the trade-off), plus a migration. (5) Domain `Service.GetBySlug`: after loading the page, if `RedirectTarget != ""` resolve **one hop** — load the target; if the target ALSO has a non-empty `RedirectTarget` (loop/double-redirect) do NOT follow, return the original page flagged as a loop. Return a small result struct `ResolvedPage{ Page; Revision; RedirectedFrom string; RedirectLoop bool }` (or add fields to the existing read result). (6) Handler `GetPage` in `internal/handlers/pages.go`: accept `?redirect=no` (when present, skip resolution and serve the literal slug). When a redirect resolves, return **200** with the target page plus `redirected_from: <original slug>` in `PageReadResponse` (the SPA performs the address-bar update — avoids a server 301 that the SPA router doesn't expect); when `RedirectLoop`, return the page with `redirect_loop: true`. Honor the error-handler gotcha.
+- WHERE:
+  Layer `domain`: `fandom/internal/domain/page/entity.go` (fields), `fandom/internal/domain/page/service.go` (`GetBySlug` one-hop resolution, result struct), `fandom/pkg/markdown/infobox.go` (`isReservedMetadataKey`, `ExtractRouting`).
+  Layer `repository`: `fandom/internal/repository/pages.go` (`GetBySlugOrAlias`, partial+sparse indexes, `EnsureIndexes`), `fandom/internal/repository/revisions.go` (`revisionPageUpdate` sets redirect/aliases).
+  Layer `handler`: `fandom/internal/handlers/pages.go` (`GetPage` `?redirect=no`, `redirected_from`/`redirect_loop` in DTO).
+  Tests: `fandom/pkg/markdown/infobox_test.go`, `fandom/internal/domain/page/service_test.go` (one-hop, loop, alias), `fandom/internal/handlers/pages_test.go` (`?redirect=no`, redirected_from).
+  Swagger/docs: godoc; `fandom/migrations/mongodb/2026*_pages_redirect_alias_index.json`.
+- WHY: Redirects/aliases handle misspellings, renames, and "Аккардион"↔"Akkardion"-style aliases; the one-hop + loop-guard rules are periwiki's exact, battle-tested decisions and avoid the classic infinite-redirect bug. Returning a 200 + `redirected_from` (not a 301) keeps the SPA router simple.
+- References: periwiki:docs/plans/alias-redirect-design.md (frontmatter `redirect`, one-hop, `?redirect=no`, loop → 200 + banner, double-redirect warning, partial index), `internal/domain/page/service.go` (`GetBySlug`), `internal/repository/pages.go` (`GetPageBySlug`, `EnsureIndexes`), `pkg/markdown/slug.go` (`Slug`, `normalizeTarget`), `docs/aic.md`.
+- Backward compatibility: Yes (pages without `redirect`/`aliases` behave exactly as today).
+- Status: TODO.
+
+### TODO ACK-045 (NEW): Redirect UI — follow target + "Перенаправлено с …" banner
+
+- WHAT: Make the reader honor redirects. (1) In `frontend/src/api/client.ts` add `redirected_from?: string` and `redirect_loop?: boolean` to `PageRead`. (2) In `AppShell.tsx`/`ReaderArticle.tsx`, when a fetched page has `redirected_from`, update the address bar to the resolved slug (`window.history.replaceState` to `/pages/{resolvedSlug}`) and render a `.redirect-banner` "Перенаправлено с **{redirected_from}**" with a link that re-requests the original slug with `?redirect=no` (so the user can reach the literal redirect page). When `redirect_loop` is true, render a warning banner "Эта страница образует цикл перенаправлений." and show the page content as-is. (3) Add a `redirectNo?: boolean` option to `wikiApiClient.getPage(slug, { redirectNo })` that appends `?redirect=no`. (4) CSS `.redirect-banner{margin:8px 0;padding:8px 12px;border:1px solid var(--gold);border-radius:6px;background:#fff;color:var(--muted);font-size:.9rem;}` `.redirect-banner.is-loop{border-color:var(--crimson);color:var(--crimson);}`.
+- WHERE:
+  Layer `frontend`: `frontend/src/api/client.ts` (`PageRead` fields + `getPage` option), `frontend/src/app/AppShell.tsx` (address-bar replace on redirect), `frontend/src/features/reader/ReaderArticle.tsx` (banner), `frontend/src/styles/global.css`.
+  Layer `handler`: n/a (consumes ACK-044).
+  Tests: `frontend/src/features/reader/ReaderArticle.test.tsx` (banner on `redirected_from`, loop banner).
+  Swagger/docs: n/a.
+- WHY: Redirects are invisible without the reader following them and showing the standard "redirected from" affordance; the loop banner surfaces the guarded edge case to editors.
+- References: periwiki:docs/plans/alias-redirect-design.md, `frontend/src/api/client.ts`, `frontend/src/app/AppShell.tsx`, `frontend/src/features/reader/ReaderArticle.tsx`, `docs/aic.md`.
+- Backward compatibility: Yes (additive/parity-preserving change).
+- Status: TODO.
+
+### TODO ACK-046 (NEW): HTTP caching — no-store on writes, ETag/304 on page reads
+
+- WHAT: Add periwiki's tiered HTTP caching. **Tier 3 (uncacheable):** add a tiny middleware that sets `Cache-Control: no-store` and attach it to the `Proposals`, `Moderation`, `Admin`, and `/auth` groups in `internal/handlers/middleware.go`/`routes.go` (safe blanket since these never cache). **Tier 2 (conditional) on `GET /api/v1/wiki/pages/:slug`:** in `internal/handlers/pages.go` `GetPage`, after resolving the page+current revision but BEFORE serializing the body, compute a **weak ETag** from the revision identity (`W/"<page.current_revision>"`) and a `Last-Modified` from `revision.PublishedAt` (RFC1123). Read `If-None-Match`/`If-Modified-Since`; if the ETag matches (or not-modified since), `c.Set` the validators + `Cache-Control: public, no-cache` and `return c.SendStatus(fiber.StatusNotModified)` (304) WITHOUT serializing — this is the CPU short-circuit. Otherwise set the same validators + `Cache-Control: public, no-cache` and return the JSON as today. Do the same lightweight treatment for `GET /api/v1/wiki/pages/:slug/revisions/:id` reads if cheap (a revision is immutable → `Cache-Control: public, max-age=86400` Tier 1). Keep this **per-handler** (not a global middleware) because the validator depends on fetched data — exactly as periwiki notes. Ensure it coexists with the global `registerJSONErrorHandler` (return nil paths only) and the IP rate limiter (caching does not bypass it).
+- WHERE:
+  Layer `handler`: `fandom/internal/handlers/middleware.go` (a `noStore` middleware + attach to write groups), `fandom/internal/handlers/routes.go` (attach `noStore` to `/auth` group), `fandom/internal/handlers/pages.go` (`GetPage` ETag/Last-Modified/304; revision read max-age).
+  Layer `domain`/`repository`: n/a (uses existing `current_revision` + `PublishedAt`).
+  Tests: `fandom/internal/handlers/pages_test.go` (304 on matching `If-None-Match`; 200 + ETag otherwise), `fandom/internal/handlers/scope_routes_test.go` or a small test asserting `no-store` on a write route.
+  Swagger/docs: godoc note on caching behavior.
+- WHY: Read performance for public traffic is AIC Quality Goal 3; the ETag 304 short-circuit (skip serialization on revalidation) and `no-store` on mutations are periwiki's exact, low-effort wins, and `current_revision` is a perfect immutable validator. (Full Tier-1 `max-age` for `?revision=` and asset fingerprinting can come later.)
+- References: periwiki:docs/plans/2026-02-28-http-caching-design.md (3 tiers, weak ETag from revision hash, 304 short-circuit, per-handler not middleware, `no-store` on auth/admin), `internal/handlers/pages.go` (`GetPage`, `pageReadResponse`), `internal/handlers/middleware.go` (`newWikiRouteGroups`), `internal/domain/page/revision.go` (`PublishedAt`), `docs/aic.md` (Quality Goal 3).
+- Backward compatibility: Yes (additive headers; bodies unchanged on 200).
+- Status: TODO.
+
+### TODO ACK-047 (NEW): Auto-generated "Relevant links" table (from backlinks + graph)
+
+- WHAT: Render an **auto-generated "Relevant links" / "Связанные страницы" table** on every page, computed from the link graph — **no manual authoring**. The relevance set is derived from the page's **backlinks** (inbound "what links here") merged with its **outbound** links: rank **mutual** links (both inbound and outbound) first, then inbound-only (pure backlinks), then by inbound count, then Russian-collated title; exclude `missing`/`stub` nodes (no real target); cap at a constant (e.g. 24). **It is dynamic by nature** — backlinks change whenever other pages link in — so it is **computed at read time from the graph and NOT baked into the immutable revision HTML** (that would go stale). (1) Backend: add `RelevantLinks(ctx, slug string, limit int) ([]Node, error)` to `internal/domain/graph/service.go`, reusing the existing `buildGraph` output (`Adjacency` for outbound, `Backlinks` for inbound, `nodeIDFromPage`/node lookup); add a `Relevant []Node` field to the existing `Neighborhood` struct and populate it in `Service.Neighborhood` so it ships with the data the SPA **already fetches** via `GET /api/v1/wiki/pages/:slug/graph` — **no new endpoint, no extra round-trip, no extra per-read cost** beyond the existing neighborhood call. (Honor the error-handler gotcha for any handler-facing change; the graph handler already returns `nil` after writing.) (2) Frontend: add `relevant: GraphNode[]` to the `PageGraph` type in `frontend/src/api/client.ts`; in `frontend/src/features/reader/ReaderArticle.tsx` render `pageGraph.relevant` as a Fandom navbox-style `<table className="rel-links">` (columns: **Страница** + a relation marker such as ↔ mutual / ← ссылается сюда, derived from inbound/outbound membership) in the article footer/meta area; each row navigates via `onNavigate(node.slug)`; hide the table when empty. This **supersedes/upgrades the compact inline backlinks list** from ACK-035 into the ranked table (keep one presentation, not two). (3) Style `.rel-links` in `frontend/src/styles/global.css`: full-width bordered table, `var(--panel)` header row, `var(--crimson)` links, `var(--line)` borders — preserving the `Костя` tokens. No `pkg/markdown` change and no bluemonday change (the table is React-rendered from JSON graph data, not injected HTML). Inline `[[wikilinks]]` are unchanged.
+- WHERE:
+  Layer `domain`: `fandom/internal/domain/graph/service.go` (`RelevantLinks`, `Neighborhood.Relevant`, populate in `Neighborhood`).
+  Layer `handler`: `fandom/internal/handlers/graph.go` (the `PageGraphResponse`/`Neighborhood` alias surfaces `relevant` automatically; add the json mapping/DTO field if a separate response struct is used).
+  Layer `frontend`: `fandom/frontend/src/api/client.ts` (`PageGraph.relevant`), `fandom/frontend/src/features/reader/ReaderArticle.tsx` (render the table; replace the ACK-035 inline list), `fandom/frontend/src/styles/global.css` (`.rel-links`).
+  Tests: `fandom/internal/domain/graph/service_test.go` (ranking order: mutual → backlinks → by inbound count; missing/stub excluded; limit honored; empty when isolated), `fandom/frontend/src/features/reader/ReaderArticle.test.tsx` (table renders rows + relation markers, hidden when empty).
+  Swagger/docs: godoc on `RelevantLinks`; a one-line note in `fandom/README.md`.
+- WHY: The owner wants a table of relevant links **auto-generated from backlinks**, not hand-maintained. Computing it from the existing link graph keeps it always-current with zero author effort, and folding it into the neighborhood response the reader already loads avoids endpoint sprawl and extra round-trips (KISS). Keeping it read-time (not in stored HTML) is required because backlinks change as other pages are published.
+- References: `internal/domain/graph/service.go` (`buildGraph` ~130, `Neighborhood` ~78, `Backlinks`/`Adjacency`, `nodeIDFromPage`), `internal/handlers/graph.go` (`GetPageGraph`, `PageGraphResponse`), `frontend/src/api/client.ts` (`PageGraph`, `GraphNode`), `frontend/src/features/reader/ReaderArticle.tsx`, ACK-014 (link-graph API), ACK-035 (inline backlinks it upgrades), `docs/aic.md` (H7, Functional Overview — backlinks).
+- Backward compatibility: Yes (additive `relevant` field + UI table; pages with no backlinks hide the table).
+- Status: TODO.
+
+---
+
+## Phase 12 — Multi-language wiki support (carried over from the prior plan)
+
+> These two blocks carry over the previous multi-language plan and remain `TODO`, with corrected Wikipedia-style
+> semantics: changing language changes the UI and the active content language; page existence is scoped by language;
+> translation links are shown only for localized pages with published content in the target language; and there is no
+> automatic fallback from Ukrainian/English/etc. to Russian content. If `/uk/...` is opened and only the Russian page
+> exists, the Ukrainian page is shown as missing/stub and can receive a normal translation proposal.
+
+### TODO ACK-027 (NEW): Language-aware page model and routing
+
+- WHAT: Add first-class language support to pages and revisions with Wikipedia-style content semantics. Store `language` (BCP-47, default `ru`) and a shared `translation_group` key so `ru/akkardion`, `uk/akordion`, `en/ackordion`, etc. are separate localized pages linked as translations of the same concept. Make slug uniqueness scoped by language, add indexes for `{language, slug}` and `{translation_group, language}`, expose language-aware public routes (`/api/v1/wiki/{lang}/pages/{slug}` or equivalent query contract), and preserve the existing Russian routes as the default-language alias. A page lookup MUST NOT fall back to another language: if `uk/foo` does not exist but `ru/foo` or another page in the translation group exists, return the normal missing/stub response for `uk/foo` so a contributor can propose the Ukrainian translation. Expose translation availability on page reads as a list/map of localized pages with published current revisions only; do not include languages without a page or with only a missing/stub placeholder. Publishing a translation uses the same propose→moderator approve path and writes derived fields for that language's revision only.
+- WHERE:
+  Layer `domain`: `fandom/internal/domain/page/{entity.go,revision.go,service.go}`.
+  Layer `repository`: `fandom/internal/repository/{pages.go,revisions.go}` plus Mongo indexes/migrations.
+  Layer `handler`: `fandom/internal/handlers/pages.go`, `fandom/internal/handlers/routes.go`.
+  Tests: page/revision repository tests for language-scoped uniqueness and translation-group lookup; handler tests for default-language compatibility, explicit-language lookup, no cross-language fallback, and missing-language proposal targets.
+  Swagger/docs: `fandom/docs/aic.md` language model notes.
+- WHY: Translations should not be duplicate unrelated articles, but readers must never see Russian content silently substituted for a missing Ukrainian/English/etc. page. Language-scoped pages plus translation groups make real translation work visible and keep existing Russian URLs backward-compatible.
+- References: `docs/aic.md`, `fandom/pkg/markdown/slug.go`.
+- Backward compatibility: Yes (default `ru` keeps existing content addressable).
+- Status: TODO.
+
+### TODO ACK-028 (NEW): Localized UI, language switcher, and proposal workflow
+
+- WHAT: Add frontend language selection and translation navigation. Keep UI strings in locale dictionaries and let the user switch UI/content language from the global bar / wiki nav. Reader pages show language links only for translations returned by the backend for the current page's translation group; hide languages that have no published corresponding page. If the user manually opens a missing localized URL (for example `/uk/pages/foo` while only Russian exists), render the normal missing-page/proposal state for Ukrainian instead of navigating to or displaying the Russian page. Proposal creation must carry target `language` and `translation_group` so "create translation" starts a proposal for the missing localized page; moderation must display language/translation-group context. Search/list/category views filter by the active content language, while page cards may surface available translation badges/links for existing translations only.
+- WHERE:
+  Layer `frontend`: `fandom/frontend/src/app`, `fandom/frontend/src/features/{reader,search,propose,moderation,auth}`, `fandom/frontend/src/i18n`.
+  Layer `handler`: proposal DTOs and moderation responses include language and translation group.
+  Layer `domain`: proposal entity/service includes target language.
+  Tests: frontend route tests for language switcher, hidden unavailable translations, explicit missing localized route behavior, and proposal tests for missing translation creation.
+  Swagger/docs: README usage notes for default language and translation workflow.
+- WHY: Multi-language support must be visible and ergonomic for readers and contributors: switching language should reveal real localized pages when they exist, and missing localized pages should invite translation proposals instead of masking the gap with another language's content.
+- References: Wikipedia language links and Terraria Fandom language links as UX references; `docs/aic.md`.
+- Backward compatibility: Yes (default Russian UI remains available).
+- Status: TODO.
+
+---
+
+## Phase 13 — Configuration hygiene & de-duplication (audited hard-codes — lower severity)
+
+> The remaining audited hard-codes: non-secret literals that should be config or shared constants. Placed after the
+> reskin/features so they do not preempt the owner's priorities. The Russian UI-string surface (13 files) is the i18n
+> concern handled by ACK-028 and is deliberately NOT duplicated here.
+
+### TODO ACK-053 (NEW): Extract cross-product & operational literals to `WIKI_` config
+
+- WHAT: Move hard-coded cross-product/operational literals (inherited from the InsideGallery platform) into `WIKI_` env config. (1) **CORS:** `pkg/middlewares/security.go` `DefaultCORSOrigins` (lines ~11-16) is an `inside.gallery` allowlist used as the fallback because `internal/handlers/middleware.go:21` calls `NewCORS(nil)` — this wiki cannot override it. Add `CORSOrigins []string` (`WIKI_CORS_ORIGINS`, comma-separated) to `internal/config.go`, thread it through `useGlobalMiddleware` so `NewCORS(cfg.CORSOrigins)` is used; keep the gallery list only as a commented example in `.env.example`. (2) **JWT identity:** `pkg/middlewares/claims.go` `JWTIssuer="inside.gallery"` (~22) and the email audience (~25) → `WIKI_JWT_ISSUER` / `WIKI_JWT_AUDIENCE`, threaded into `IssueEmailJWT` and verification. (3) **JWT TTL:** `EmailTokenDuration=8h` (~37) → `WIKI_JWT_TTL` (the wiki uses only the email token). (4) **publicBaseURL require:** `internal/handlers/routes.go:54` bakes `publicBaseURL:"http://localhost:8080"` into `handlers.New` (overwritten by `SetPublicBaseURL` but a footgun) — initialize it empty and treat unset as a startup error in `InitRoutes`. (5) **Rate limits (optional):** promote `proposalSubmitIPMax`/`proposalSubmitIPWindow` (`routes.go:18-19`) and `DefaultIPMax`/`AuthIPMax`/`AuthIPWindow` (`pkg/middlewares/rate_limit.go`) to `WIKI_RATE_*` so anti-abuse limits change without a rebuild. Keep current values as documented defaults. Honor the error-handler gotcha for handler-facing changes.
+- WHERE:
+  Layer `handler`: `fandom/internal/config.go` (`CORSOrigins`, `JWTIssuer`, `JWTAudience`, `JWTTTL`, rate-limit fields), `fandom/internal/handlers/middleware.go` (`NewCORS(cfg.CORSOrigins)`), `fandom/internal/handlers/routes.go` (publicBaseURL require, rate-limit wiring).
+  Layer `repository`: n/a.
+  Layer `domain`: `fandom/pkg/middlewares/claims.go` (issuer/audience/TTL as params), `fandom/pkg/middlewares/security.go` (drop hardcoded-default reliance), `fandom/pkg/middlewares/rate_limit.go`.
+  Tests: `fandom/internal/config_test.go` (new env parsed), a CORS test asserting configured origins win.
+  Swagger/docs: `fandom/.env.example` (+ `WIKI_CORS_ORIGINS` / `WIKI_JWT_ISSUER` / `WIKI_JWT_AUDIENCE` / `WIKI_JWT_TTL` / `WIKI_RATE_*`).
+- WHY: The service currently inherits another product's CORS allowlist and JWT issuer with no override, and a compile-time 8 h token TTL; a distinct service must own these as per-env config (and the publicBaseURL localhost default is a prod footgun).
+- References: `pkg/middlewares/security.go:11-16`, `pkg/middlewares/claims.go:22-40`, `internal/handlers/middleware.go:21`, `internal/handlers/routes.go:18-19,54`, `pkg/middlewares/rate_limit.go:13-40`, `docs/aic.md` (H4, H5, R8).
+- Backward compatibility: Yes (env-driven with current values as defaults).
+- Status: TODO.
+
+### TODO ACK-054 (NEW): De-duplicate shared literals + delete inherited dead code
+
+- WHAT: Collapse duplicated literals into single sources and remove gallery-platform cruft (verify each removal with `grep` first). (1) `serviceName="fandom-wiki"` is defined twice — `internal/app/runtime.go:29` and `cmd/wiki/main.go:15`; extract one exported const (e.g. `wiki.ServiceName`) imported by both. (2) The 10 MB cap is duplicated as `maxMediaSize=10<<20` (`internal/handlers/media.go:23`) and `importMaxMediaSize=10<<20` (`cmd/import/main.go:38`), and the "10 MB"/MIME-allowlist error strings are duplicated (`media.go:94`, `cmd/import/main.go:645,680`) — extract one exported `MaxMediaSize` const + a shared MIME allowlist/error in the `domain/page` (or a small `media`) package, and build the human message from the const. (3) The wiki scope path-prefixes in `internal/domain/account/roles.go:18-23` duplicate the route group prefixes in `internal/handlers/middleware.go:33-41`; introduce one shared `wikiAPIPrefix="/api/v1/wiki"` const feeding both so routes and seeded scopes cannot drift (the seed migration `202604190001_seed_rbac_roles.json` stays as seed data). (4) Delete inherited dead code after a grep proves it is unreferenced in the wiki: the legacy `/v1/art/dashboard/seller/` scope-bypass in `pkg/middlewares/scope_auth.go:79-94` (`allowLegacySellerOnboarding`), the unused `ScanIPMax`/`ChallengePolling*`/`NFCTokenDuration`/`ArtTokenDuration` consts (`rate_limit.go`/`claims.go`), and the gallery role set in `pkg/storage/models/role.go` (owner/artist/gallery/art-expert). (5) `cmd/import/main.go:36` `defaultPublishedByID="66f0…0001"` magic ObjectID → require the `-published-by` flag (no default) or document it as a seed sentinel. Run `go build ./... && go test ./... && golangci-lint run` after the removals.
+- WHERE:
+  Layer `handler`: `fandom/internal/app/runtime.go`, `fandom/cmd/wiki/main.go` (`ServiceName`), `fandom/internal/handlers/media.go`, `fandom/cmd/import/main.go` (`MaxMediaSize`/MIME), `fandom/internal/handlers/middleware.go` + `fandom/internal/domain/account/roles.go` (`wikiAPIPrefix`).
+  Layer `domain`: `fandom/pkg/middlewares/scope_auth.go`, `fandom/pkg/middlewares/rate_limit.go`, `fandom/pkg/middlewares/claims.go`, `fandom/pkg/storage/models/role.go` (delete dead consts/roles).
+  Tests: existing tests must pass; remove tests covering deleted code.
+  Swagger/docs: note in `fandom/pkg/PROVENANCE.md` that copied middlewares were trimmed of gallery-only code.
+- WHY: Duplicated literals drift (the `artworks` vs `wiki-media` bucket bug in ACK-050 is exactly this class), and the inherited inside.gallery seller/NFC/art code is dead weight and an unnecessary authz surface in a wiki — removing it shrinks the attack surface and maintenance load (KISS).
+- References: `internal/app/runtime.go:29`, `cmd/wiki/main.go:15`, `internal/handlers/media.go:23,94`, `cmd/import/main.go:36,38,645,680`, `internal/domain/account/roles.go:18-23`, `internal/handlers/middleware.go:33-41`, `pkg/middlewares/scope_auth.go:79-94`, `pkg/middlewares/rate_limit.go:13-40`, `pkg/storage/models/role.go`, `docs/aic.md` (KISS).
+- Backward compatibility: Yes (behavior-preserving dedupe + removal of unreachable code; verified by grep + tests).
+- Status: TODO.
+
+### TODO ACK-055 (NEW): Frontend central config module (`frontend/src/config.ts`)
+
+- WHAT: Replace scattered frontend literals with one config module. Create `frontend/src/config.ts` exporting: `API = { wikiBase, authBase }` reading `import.meta.env.VITE_API_BASE` with the current literals as fallback (`/api/v1/wiki`, `/api/v1/auth`); `STORAGE_KEYS = { authToken:'ackordion_auth_token', authAccount:'ackordion_auth_account', pendingProposals:'ackordion_pending_proposals' }`; `SITE = { title:'BLACK HORIZON 1908', brandPrimary:'BLACK HORIZON', brandSecondary:'1908' }`; `ASSETS = { storyCover }`; `LIMITS = { pageLimit:100, proposalLimit:50, maxStoredProposals:12, titleMaxLength:512 }`; `GRAPH = { size:300, knownRadius:90, missingRadius:126 }`; `ROLES = { moderator:'moderator', superadmin:'superadmin' }`; `SCOPES = { adminOwnership:'admin' }`. Replace the duplicated base-URL literals in `api/client.ts:136`, `features/propose/api.ts:50`, `features/moderation/api.ts:72`, `features/auth/api.ts:67` and the derived paths in `features/moderation/permissions.ts:3-4` with `API.*`; the storage keys in `features/auth/AuthContext.tsx:6-7` and `features/propose/pendingProposals.ts:5-6` with `STORAGE_KEYS`/`LIMITS`; the brand/title literals in `app/AppShell.tsx:163`, `features/reader/ReaderArticle.tsx:30`, `features/search/PageListSidebar.tsx:45,55-56` (and the ACK-030 `TopBar`) with `SITE`; the magic numbers (`pageLimit`, `proposalLimit`, `maxStoredProposals`, graph geometry, `maxLength={512}`) with `LIMITS`/`GRAPH`; the role/scope sets in `permissions.ts:5,36` with `ROLES`/`SCOPES`. **Relocate the cover asset** out of the prototype folder: copy `Костя/assets/story-cover.png` → `frontend/src/assets/story-cover.png` and import it in `config.ts` (`new URL('./assets/story-cover.png', import.meta.url)`), removing the fragile `../../../Костя/...` path at `app/AppShell.tsx:16`. **Fix the latent bug** at `features/reader/ReaderArticle.tsx:373`: `pageStatus()` returns the site title as a fallback "status" — return an empty/stub kicker instead and source the title from `SITE.title`. Do NOT route Russian UI strings through `config.ts` (that is ACK-028's i18n surface).
+- WHERE:
+  Layer `frontend`: `fandom/frontend/src/config.ts` (new), `fandom/frontend/src/assets/story-cover.png` (relocated), and edits to `api/client.ts`, `features/propose/api.ts`, `features/moderation/api.ts`, `features/auth/api.ts`, `features/moderation/permissions.ts`, `features/auth/AuthContext.tsx`, `features/propose/pendingProposals.ts`, `app/AppShell.tsx`, `features/reader/ReaderArticle.tsx`, `features/search/PageListSidebar.tsx`.
+  Tests: a `frontend/src/config.test.ts` smoke test; update existing tests for the moved constants; `npm run build` must resolve the relocated asset.
+  Swagger/docs: a `VITE_API_BASE` note in `fandom/frontend` env docs / README.
+- WHY: The API base is duplicated 4× and not deploy-configurable; storage keys, brand, limits, and graph geometry are scattered; the cover asset reaches outside `frontend/` into the prototype folder (build-fragile). One config module makes the SPA deploy-configurable and removes the drift, and fixes the `pageStatus` bug surfaced by the audit.
+- References: `frontend/src/api/client.ts:136`, `features/propose/api.ts:50`, `features/moderation/api.ts:72`, `features/auth/api.ts:67`, `features/moderation/permissions.ts:3-5,36`, `features/auth/AuthContext.tsx:6-7`, `features/propose/pendingProposals.ts:5-6`, `app/AppShell.tsx:16-17,163`, `features/reader/ReaderArticle.tsx:30,373`, `features/search/PageListSidebar.tsx:45,55-56`, ACK-028 (i18n), `docs/aic.md`.
+- Backward compatibility: Yes (values preserved as fallbacks; behavior unchanged).
+- Status: TODO.
+
+---
+
+## Deferred backlog (documented, not queued)
+
+Lower-value periwiki features, recorded for later. They are **not** `### TODO` blocks (so `agent.sh` skips them);
+promote one to a numbered TODO when a concrete need appears.
+
+- **sitemap.xml + SEO meta** — periwiki:docs/plans/sitemap-registry.md. Low value for a private/family wiki; a root
+  `GET /sitemap.xml` must register before `RegisterSPA` (SPA catch-all) or be excepted in `spa.go` `isAPIPath`.
+- **Stale-content detection / render-template hash** — periwiki:docs/plans/2026-02-03-stale-content-detection-design.md.
+  Only relevant once rendered HTML is cached and templates change; our HTML is stored immutably per revision, so this is
+  largely moot today.
+- **Talk / discussion pages** — periwiki:docs/plans/2026-02-04-talk-pages-exploration.md. periwiki itself deferred this;
+  edit summaries on proposals suffice for a small editor base. If built, talk pages are just namespaced articles.
+- **User namespace + Special:Contributions** — periwiki:docs/plans/2026-03-01-user-namespace-design.md. Niche for a few
+  editors; reuses the article model (`User:Имя` is a normal page), so cheap to add later. `Special:Contributions/Имя`
+  maps to `revisions.find({published_by: id}).sort({published_at:-1})`.
+- **Category hierarchy (sub-categories)** — periwiki:docs/plans/2026-02-02-taxonomy-system-design.md. ACK-040 ships flat
+  categories; hierarchy via Mongo `$graphLookup` over a small `{child,parent}` collection can follow if depth is wanted.
