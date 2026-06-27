@@ -48,6 +48,7 @@ func newRevisionHandlerFixture(t *testing.T) *revisionHandlerFixture {
 	)
 	pageService := domainpage.NewService(pages, revisions)
 	handler := New(app, accountService, authTestJWTSecret, pageService)
+	handler.SetPublicBaseURL("http://localhost:8080")
 
 	if err := handler.InitRoutes(); err != nil {
 		t.Fatalf("InitRoutes() error = %v", err)

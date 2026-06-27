@@ -54,6 +54,7 @@ func TestGetSiteInfoReturnsConfiguredValues(t *testing.T) {
 			handler := New(app, accountService, authTestJWTSecret)
 			handler.SetMainPageSlug(tc.mainPageSlug)
 			handler.SetSiteTitle(tc.siteTitle)
+			handler.SetPublicBaseURL("http://localhost:8080")
 
 			if err := handler.InitRoutes(); err != nil {
 				t.Fatalf("InitRoutes() error = %v", err)

@@ -17,7 +17,7 @@ const wikiScopeRouteTestSecret = "wiki-scope-route-secret" //nolint:gosec // tes
 func TestWikiRouteGroupsScopeMatrix(t *testing.T) {
 	app := fiber.New()
 	api := app.Group("/api/v1")
-	routes := newWikiRouteGroups(api, wikiScopeRouteTestSecret)
+	routes := newWikiRouteGroups(api, wikiScopeRouteTestSecret, middlewares.JWTIssuer, middlewares.JWTAudienceEmail)
 	registerWikiScopeProbeRoutes(routes)
 
 	publicStatus := wikiScopeRequestStatus(t, app, http.MethodGet, "/api/v1/wiki/ru/pages", "")
@@ -160,7 +160,7 @@ func TestWikiScopePrefixesDoNotWidenToSiblingRoutes(t *testing.T) {
 func TestNoStoreHeaderOnWriteRouteGroups(t *testing.T) {
 	app := fiber.New()
 	api := app.Group("/api/v1")
-	routes := newWikiRouteGroups(api, wikiScopeRouteTestSecret)
+	routes := newWikiRouteGroups(api, wikiScopeRouteTestSecret, middlewares.JWTIssuer, middlewares.JWTAudienceEmail)
 	routes.Proposals.Post("/", wikiScopeProbeOK)
 	routes.Moderation.Get("/proposals", wikiScopeProbeOK)
 	routes.Admin.Post("/users/:id/role", wikiScopeProbeOK)
@@ -253,12 +253,24 @@ func TestInitRoutesRejectsUnsafeJWTSecrets(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			app := fiber.New()
 			handler := New(app, account.NewAccountService(nil), testCase.secret)
+			handler.SetPublicBaseURL("http://localhost:8080")
 
 			err := handler.InitRoutes()
 			if (err != nil) != testCase.wantErr {
 				t.Fatalf("InitRoutes() error = %v, wantErr %t", err, testCase.wantErr)
 			}
 		})
+	}
+}
+
+func TestInitRoutesRejectsEmptyPublicBaseURL(t *testing.T) {
+	app := fiber.New()
+	handler := New(app, account.NewAccountService(nil), wikiScopeRouteTestSecret)
+	// deliberately omit SetPublicBaseURL
+
+	err := handler.InitRoutes()
+	if err == nil {
+		t.Fatal("InitRoutes() expected error for empty publicBaseURL, got nil")
 	}
 }
 
@@ -272,7 +284,7 @@ func registerWikiScopeProbeRoutes(routes wikiRouteGroups) {
 }
 
 func registerAdjacentWikiScopeProbeRoutes(api fiber.Router, jwtSecret string) {
-	wiki := api.Group("/wiki", newWikiScopeChain(jwtSecret)...)
+	wiki := api.Group("/wiki", newWikiScopeChain(jwtSecret, middlewares.JWTIssuer, middlewares.JWTAudienceEmail)...)
 
 	wiki.Post("/proposals-archive", wikiScopeProbeOK)
 	wiki.Post("/moderation-extra", wikiScopeProbeOK)
@@ -290,6 +302,8 @@ func wikiScopeTokensByRole(t *testing.T) map[string]string {
 	for _, role := range account.PredefinedRoles() {
 		token, err := middlewares.IssueEmailJWT(
 			wikiScopeRouteTestSecret,
+			middlewares.JWTIssuer,
+			middlewares.JWTAudienceEmail,
 			"account-"+role.ID,
 			role.ID+"@example.com",
 			role.ID,

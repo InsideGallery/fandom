@@ -18,7 +18,7 @@ type wikiRouteGroups struct {
 
 func (h *Handler) useGlobalMiddleware() {
 	h.app.Use(
-		middlewares.NewCORS(nil),
+		middlewares.NewCORS(h.corsOrigins),
 		middlewares.SecurityHeaders(),
 		recover.New(recover.Config{
 			EnableStackTrace: true,
@@ -26,18 +26,18 @@ func (h *Handler) useGlobalMiddleware() {
 				slog.Default().Error("recovered panic", "err", recovered)
 			},
 		}),
-		middlewares.NewIPRateLimiter(middlewares.DefaultIPMax, middlewares.DefaultIPWindow),
+		middlewares.NewIPRateLimiter(h.rateDefaultMax, h.rateDefaultWindow),
 	)
 }
 
-func newWikiRouteGroups(api fiber.Router, jwtSecret string) wikiRouteGroups {
+func newWikiRouteGroups(api fiber.Router, jwtSecret, jwtIssuer, jwtAudience string) wikiRouteGroups {
 	wiki := api.Group("/wiki")
 
 	return wikiRouteGroups{
 		Public:     wiki,
-		Proposals:  wiki.Group("/proposals", append([]any{noStore}, newWikiScopeChain(jwtSecret)...)...),
-		Moderation: wiki.Group("/moderation", append([]any{noStore}, newWikiWriteScopeChain(jwtSecret)...)...),
-		Admin:      wiki.Group("/admin", append([]any{noStore}, newWikiWriteScopeChain(jwtSecret)...)...),
+		Proposals:  wiki.Group("/proposals", append([]any{noStore}, newWikiScopeChain(jwtSecret, jwtIssuer, jwtAudience)...)...),
+		Moderation: wiki.Group("/moderation", append([]any{noStore}, newWikiWriteScopeChain(jwtSecret, jwtIssuer, jwtAudience)...)...),
+		Admin:      wiki.Group("/admin", append([]any{noStore}, newWikiWriteScopeChain(jwtSecret, jwtIssuer, jwtAudience)...)...),
 	}
 }
 
@@ -49,16 +49,16 @@ func noStore(c fiber.Ctx) error {
 	return c.Next()
 }
 
-func newWikiScopeChain(jwtSecret string) []any {
+func newWikiScopeChain(jwtSecret, jwtIssuer, jwtAudience string) []any {
 	return []any{
-		middlewares.NewEmailAuthMiddleware(jwtSecret),
+		middlewares.NewEmailAuthMiddleware(jwtSecret, jwtIssuer, jwtAudience),
 		middlewares.NewScopeAuthMiddleware(jwtSecret),
 	}
 }
 
-func newWikiWriteScopeChain(jwtSecret string) []any {
+func newWikiWriteScopeChain(jwtSecret, jwtIssuer, jwtAudience string) []any {
 	return []any{
-		middlewares.NewEmailAuthMiddleware(jwtSecret),
+		middlewares.NewEmailAuthMiddleware(jwtSecret, jwtIssuer, jwtAudience),
 		newWikiWriteScopeMiddleware(),
 	}
 }

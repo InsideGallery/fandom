@@ -63,6 +63,7 @@ func newCategoryHandlerFixture(t *testing.T) *categoryHandlerFixture {
 	)
 	pageService := domainpage.NewService(repo, revisions)
 	handler := New(app, accountService, authTestJWTSecret, pageService)
+	handler.SetPublicBaseURL("http://localhost:8080")
 
 	if err := handler.InitRoutes(); err != nil {
 		t.Fatalf("InitRoutes() error = %v", err)

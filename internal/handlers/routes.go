@@ -15,11 +15,6 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
-const (
-	proposalSubmitIPMax    = 20
-	proposalSubmitIPWindow = 15 * time.Minute
-)
-
 type Handler struct {
 	app                *fiber.App
 	accountService     *account.AccountService
@@ -29,9 +24,19 @@ type Handler struct {
 	objectStore        mediaObjectStore
 	confirmationSender emailConfirmationSender
 	jwtSecret          string
+	jwtIssuer          string
+	jwtAudience        string
+	jwtTTL             time.Duration
+	corsOrigins        []string
 	publicBaseURL      string
 	mainPageSlug       string
 	siteTitle          string
+	rateDefaultMax     int
+	rateDefaultWindow  time.Duration
+	rateAuthMax        int
+	rateAuthWindow     time.Duration
+	rateProposalMax    int
+	rateProposalWindow time.Duration
 }
 
 type emailConfirmationSender interface {
@@ -54,7 +59,6 @@ func New(
 		accountService: accountService,
 		pageService:    pages,
 		jwtSecret:      strings.TrimSpace(jwtSecret),
-		publicBaseURL:  "http://localhost:8080",
 	}
 }
 
@@ -114,6 +118,58 @@ func (h *Handler) SetSiteTitle(title string) {
 	h.siteTitle = strings.TrimSpace(title)
 }
 
+func (h *Handler) SetJWTIssuer(issuer string) {
+	if h == nil {
+		return
+	}
+
+	h.jwtIssuer = strings.TrimSpace(issuer)
+}
+
+func (h *Handler) SetJWTAudience(audience string) {
+	if h == nil {
+		return
+	}
+
+	h.jwtAudience = strings.TrimSpace(audience)
+}
+
+func (h *Handler) SetJWTTTL(ttl time.Duration) {
+	if h == nil {
+		return
+	}
+
+	h.jwtTTL = ttl
+}
+
+func (h *Handler) SetCORSOrigins(origins []string) {
+	if h == nil {
+		return
+	}
+
+	h.corsOrigins = origins
+}
+
+func (h *Handler) SetRateLimits(
+	defaultMax int,
+	defaultWindow time.Duration,
+	authMax int,
+	authWindow time.Duration,
+	proposalMax int,
+	proposalWindow time.Duration,
+) {
+	if h == nil {
+		return
+	}
+
+	h.rateDefaultMax = defaultMax
+	h.rateDefaultWindow = defaultWindow
+	h.rateAuthMax = authMax
+	h.rateAuthWindow = authWindow
+	h.rateProposalMax = proposalMax
+	h.rateProposalWindow = proposalWindow
+}
+
 func (h *Handler) InitRoutes() error {
 	if h == nil {
 		return errors.New("handler is required")
@@ -131,11 +187,52 @@ func (h *Handler) InitRoutes() error {
 		return err
 	}
 
+	if h.publicBaseURL == "" {
+		return errors.New("public base URL is required")
+	}
+
+	// Apply defaults for unconfigured operational values.
+	if h.jwtIssuer == "" {
+		h.jwtIssuer = middlewares.JWTIssuer
+	}
+
+	if h.jwtAudience == "" {
+		h.jwtAudience = middlewares.JWTAudienceEmail
+	}
+
+	if h.jwtTTL == 0 {
+		h.jwtTTL = middlewares.EmailTokenDuration
+	}
+
+	if h.rateDefaultMax == 0 {
+		h.rateDefaultMax = middlewares.DefaultIPMax
+	}
+
+	if h.rateDefaultWindow == 0 {
+		h.rateDefaultWindow = middlewares.DefaultIPWindow
+	}
+
+	if h.rateAuthMax == 0 {
+		h.rateAuthMax = middlewares.AuthIPMax
+	}
+
+	if h.rateAuthWindow == 0 {
+		h.rateAuthWindow = middlewares.AuthIPWindow
+	}
+
+	if h.rateProposalMax == 0 {
+		h.rateProposalMax = middlewares.ProposalIPMax
+	}
+
+	if h.rateProposalWindow == 0 {
+		h.rateProposalWindow = middlewares.ProposalIPWindow
+	}
+
 	h.useGlobalMiddleware()
 
 	api := h.app.Group("/api/v1")
 
-	wikiRoutes := newWikiRouteGroups(api, h.jwtSecret)
+	wikiRoutes := newWikiRouteGroups(api, h.jwtSecret, h.jwtIssuer, h.jwtAudience)
 	wikiRoutes.Public.Get("/site", h.GetSiteInfo)
 
 	if h.graphService != nil {
@@ -154,7 +251,7 @@ func (h *Handler) InitRoutes() error {
 	}
 
 	if h.proposalService != nil {
-		proposalSubmitRateLimit := middlewares.NewIPRateLimiter(proposalSubmitIPMax, proposalSubmitIPWindow)
+		proposalSubmitRateLimit := middlewares.NewIPRateLimiter(h.rateProposalMax, h.rateProposalWindow)
 
 		wikiRoutes.Proposals.Post("/", proposalSubmitRateLimit, h.CreateProposal)
 		wikiRoutes.Moderation.Get("/proposals", h.ListPendingProposals)
@@ -171,14 +268,14 @@ func (h *Handler) InitRoutes() error {
 	wikiRoutes.Admin.Patch("/users/:id/scopes", h.AdminSetUserExtraScopes)
 
 	authGroup := api.Group("/auth", noStore)
-	authRateLimit := middlewares.NewIPRateLimiter(middlewares.AuthIPMax, middlewares.AuthIPWindow)
+	authRateLimit := middlewares.NewIPRateLimiter(h.rateAuthMax, h.rateAuthWindow)
 
 	authGroup.Post("/register", authRateLimit, h.Register)
 	authGroup.Post("/login", authRateLimit, h.Login)
 	// Email confirmation is deferred for local testing. Re-enable with h.ConfirmEmail later.
 	// authGroup.Get("/confirm", h.ConfirmEmail)
-	authGroup.Get("/me", middlewares.NewEmailAuthMiddleware(h.jwtSecret), h.Me)
-	authGroup.Patch("/password", middlewares.NewEmailAuthMiddleware(h.jwtSecret), h.ChangePassword)
+	authGroup.Get("/me", middlewares.NewEmailAuthMiddleware(h.jwtSecret, h.jwtIssuer, h.jwtAudience), h.Me)
+	authGroup.Patch("/password", middlewares.NewEmailAuthMiddleware(h.jwtSecret, h.jwtIssuer, h.jwtAudience), h.ChangePassword)
 
 	RegisterSPA(h.app)
 

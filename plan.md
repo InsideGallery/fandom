@@ -392,7 +392,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Multi-language support must be visible and ergonomic for readers and contributors: switching language should reveal real localized pages when they exist, and missing localized pages should invite translation proposals instead of masking the gap with another language's content.
 - References: `docs/adr/0003-language-url-scheme-and-english-base.md`, ACK-080/081/082 (i18n machinery), Wikipedia language links and Terraria Fandom language links as UX references; `docs/aic.md`, `CONTEXT.md` (Language).
 - Backward compatibility: Yes (additive; UI defaults to English per ADR-0003, with ru/uk available).
-- Status: TODO.
+- Status: DONE.
 
 ---
 
@@ -414,7 +414,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: The service currently inherits another product's CORS allowlist and JWT issuer with no override, and a compile-time 8 h token TTL; a distinct service must own these as per-env config (and the publicBaseURL localhost default is a prod footgun).
 - References: `pkg/middlewares/security.go:11-16`, `pkg/middlewares/claims.go:22-40`, `internal/handlers/middleware.go:21`, `internal/handlers/routes.go:18-19,54`, `pkg/middlewares/rate_limit.go:13-40`, `docs/aic.md` (H4, H5, R8).
 - Backward compatibility: Yes (env-driven with current values as defaults).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-054 (NEW): De-duplicate shared literals + delete inherited dead code
 
@@ -871,6 +871,130 @@ page in a translation group, and missing translations stay missing so contributo
 
 ---
 
+## Phase 19 — Deployment: GitHub image build + GitOps autodeploy (match backend-ig / brf.im)
+
+> Brings `fandom` in line with the house deployment pattern (verified against `../backend-ig` and `../brf.im`): a
+> **tag-based GitOps pull model**. On a `v*.*.*` git tag, CI builds + pushes the GHCR image, then bumps the image tag in
+> the central **`InsideGallery/k8s`** repo; **ArgoCD** (an ApplicationSet auto-discovering `services/*/*`) syncs it into
+> the cluster — there is **no `kubectl`/KUBECONFIG in CI**. `fandom` already has a working multi-stage `Containerfile`
+> (builds `wiki` + `migrate`, image `ghcr.io/insidegallery/fandom-wiki`), a CI **gate** (`.github/workflows/ci.yml`), and
+> a rich standalone `deploy/helm` chart (with migrate-job + backup-cronjob). What's missing is the image-build/push
+> workflow, the autodeploy wiring, and the central-repo service manifest. **Note:** `../k8s` is a *separate git repo*;
+> tasks ACK-132/133 author files there (a separate PR/commit), so the "keep changes unstaged in fandom" rule does not
+> apply to them — keep a reference copy + runbook under `fandom/deploy/` as well.
+
+### TODO ACK-130 (NEW): GitHub Actions — build + push the image on a version tag
+
+- WHAT: Add `fandom/.github/workflows/deploy.yml` triggered `on: push: tags: ['v*.*.*']` (do NOT trigger on branch merge — releases are by tag, like the siblings). A `push-image` job: checks out, logs in to GHCR (`docker login ghcr.io -u insidegallery --password-stdin` using `secrets.DEPLOY_GHCR_TOKEN` with fallback to `secrets.GIT_TOKEN`), sets `RELEASE_VERSION=${GITHUB_REF#refs/*/}`, and **builds the existing `Containerfile`** → `docker build -f Containerfile -t ghcr.io/insidegallery/fandom-wiki:${RELEASE_VERSION} .` → `docker push` (model on `../brf.im/.github/workflows/deploy.yml`; fandom uses a `Containerfile`, so pass `-f Containerfile`). Pass build args/env the Containerfile needs: `GOPRIVATE=github.com/InsideGallery,github.com/FrogoAI` and any token for private `go get` (a `GIT_TOKEN`-based `GOFLAGS`/`.netrc` or `git config insteadOf`, mirroring how backend-ig handles private modules). **No `latest` tag** — one image per semver tag. Keep `ci.yml` as the PR/main gate (unchanged). Document the required repo secrets in the workflow header.
+- WHERE:
+  Layer `deploy`: `fandom/.github/workflows/deploy.yml` (new).
+  Layer `handler`/`domain`/`repository`: n/a.
+  Tests: workflow is YAML-validated by being well-formed; (optional) `act`/lint not required. A README note that pushing `vX.Y.Z` ships a release.
+  Swagger/docs: `fandom/docs/runbook-deploy.md` (new) — release-by-tag procedure + required secrets; `fandom/README.md` deployment section.
+- WHY: Without an image-build workflow there is nothing to deploy; matching the siblings' tag-based GHCR build keeps releases reproducible and version-pinned (no floating `latest`, consistent with ACK-052).
+- References: `../brf.im/.github/workflows/deploy.yml` (docker build/push template), `../backend-ig/.github/workflows/deploy.yml` + `../backend-ig/Makefile` (release-* targets, private-module handling), `fandom/Containerfile`, `fandom/.github/workflows/ci.yml`, `docs/aic.md` (H11).
+- Backward compatibility: Yes (additive workflow; CI gate unchanged).
+- Status: TODO.
+
+### TODO ACK-131 (NEW): GitHub Actions — autodeploy job that bumps the central k8s repo
+
+- WHAT: Add a second job `deploy` to `fandom/.github/workflows/deploy.yml`, `needs: [push-image]`, that performs the GitOps tag-bump exactly like the siblings: `git clone https://x-access-token:${DEPLOY_K8S_REPO_TOKEN}@github.com/InsideGallery/k8s.git` (fallback `GIT_TOKEN`), then `cd k8s && ./update_version.sh --no-commit ${RELEASE_VERSION} wiki` (the service key from ACK-132), then `git add services/Fandom/wiki/values.yaml`, `git commit -m "Update fandom wiki to ${RELEASE_VERSION}"`, `git push`. ArgoCD does the cluster apply — no `kubectl` here. Configure git author identity for the bot commit. Guard so the job only runs on tag builds. Document the `DEPLOY_K8S_REPO_TOKEN` secret (write access to `InsideGallery/k8s`).
+- WHERE:
+  Layer `deploy`: `fandom/.github/workflows/deploy.yml` (add `deploy` job).
+  Tests: n/a (CI-only); a runbook note describing the end-to-end tag → bump → ArgoCD sync flow.
+  Swagger/docs: `fandom/docs/runbook-deploy.md` (the autodeploy flow + secret).
+- WHY: This is the "autodeploy" half — a merged-then-tagged release automatically reaches the cluster via ArgoCD, with zero manual `kubectl`, identical to `backend-ig`/`brf.im`.
+- References: `../backend-ig/.github/workflows/deploy.yml` (the `deploy` job), `../brf.im/.github/workflows/deploy.yml`, `../k8s/update_version.sh`, `../k8s/argocd/services-applicationset.yaml`, ACK-132.
+- Backward compatibility: Yes (additive job).
+- Status: TODO.
+
+### TODO ACK-132 (NEW): Central k8s service chart for fandom (in the `InsideGallery/k8s` repo)
+
+- WHAT: In the **separate `../k8s` repo**, add `services/Fandom/wiki/Chart.yaml` + `values.yaml` as a **thin wrapper on the shared `charts/service`** chart (mirror `../k8s/services/BrfIM/brfim/`): `Chart.yaml` declares a dependency `name: service, version: 0.1.0, repository: "file://../../../charts/service"`; `values.yaml` populates the `service:` key — `image.repository: ghcr.io/insidegallery/fandom-wiki`, `image.tag: <vX.Y.Z>` (bumped by `update_version.sh`), `replicas: 2`, ports `http:8080` + `monitor:8011`, probes on the `monitor` port at fandom's paths (`/startupz` `/livez` `/readyz`), `ingress.host: <wiki public host>` with `className: nginx` + `cert-manager.io/cluster-issuer: letsencrypt-prod`, `secrets: [wiki-secrets]` (envFrom a pre-created Secret), and a `configmap:` with `APP_ADDR=:8080`, `APP_MONITOR_ADDR=:8011`, `OTEL_SERVICE_NAME: wiki`, `OTEL_SERVICE_VERSION` (auto-bumped), the shared Alloy OTEL endpoint, `DEPLOYMENT_ENVIRONMENT: production`, and the non-secret `MONGO_*`/`S3_*` keys. Wire ArgoCD: add a `Fandom → fandom` namespace case to `../k8s/argocd/services-applicationset.yaml` and the `fandom` namespace to `../k8s/argocd/project.yaml` destinations (OR place the service under the existing `InsideGallery/` org folder to reuse its namespace mapping — pick one and note it). **Also commit a reference copy** of `Chart.yaml`/`values.yaml` under `fandom/deploy/k8s-service/` so the intended manifest is reviewable from this repo. Validate with `helm dependency build` + `helm template` on the wrapper.
+- WHERE:
+  Layer `deploy`: `../k8s/services/Fandom/wiki/{Chart.yaml,values.yaml}` (new, separate repo), `../k8s/argocd/services-applicationset.yaml` (namespace case), `../k8s/argocd/project.yaml` (namespace), `fandom/deploy/k8s-service/{Chart.yaml,values.yaml}` (reference copy in this repo).
+  Tests: `helm dependency build && helm template` on the wrapper renders Deployment/Service/Ingress/ConfigMap; assert image repo + probe paths + ingress host.
+  Swagger/docs: `fandom/docs/runbook-deploy.md` (which repo holds what; how to add the service folder).
+- WHY: ArgoCD's ApplicationSet auto-discovers `services/*/*`, so a native thin-wrapper folder is all that's needed to make fandom a managed app — looking exactly like the siblings and reusing the shared chart's Deployment/Service/Ingress.
+- References: `../k8s/services/BrfIM/brfim/{Chart.yaml,values.yaml}`, `../k8s/charts/service/` (templates + values), `../k8s/argocd/{services-applicationset.yaml,project.yaml}`, `fandom/Containerfile` (ports/healthcheck), `fandom/deploy/helm/values.yaml` (existing values to translate).
+- Backward compatibility: Yes (additive new service in the GitOps repo; no existing service touched).
+- Status: TODO.
+
+### TODO ACK-133 (NEW): Cluster prerequisites — migrations, secrets, backups for the thin chart
+
+- WHAT: The shared `charts/service` chart has **no migrate-job or backup-cronjob** (fandom's standalone `deploy/helm` does). Close that gap for the GitOps deployment: (1) **Migrations** — run the image's `migrate` binary as an **ArgoCD PreSync hook Job** (or an initContainer on the Deployment via `charts/service` values if it supports one) using `SERVICE=migrate` against the same env/secrets; define it as an extra manifest in `../k8s/services/Fandom/wiki/` (or as a Helm hook). (2) **Namespace prerequisites** — document and template the out-of-band Secrets that must pre-exist: `wiki-secrets` (keys `WIKI_JWT_SECRET`, `MONGO_USER`, `MONGO_PASS`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `WIKI_BOOTSTRAP_ADMIN_*`) and the `ghcr-login-secret` image-pull secret. (3) **Backups** — port the existing `deploy/helm/templates/backup-cronjob.yaml` (Mongo + MinIO backup) into a small CronJob manifest alongside the service, or explicitly decide backups run elsewhere — do NOT silently drop the backup capability that `deploy/helm` already provides (cf. ACK-025 / `docs/runbook-backup-restore.md`). Write the whole cluster bring-up (secrets creation → first sync → migrations → verify) into the deploy runbook.
+- WHERE:
+  Layer `deploy`: `../k8s/services/Fandom/wiki/migrate-job.yaml` (or hook), `../k8s/services/Fandom/wiki/backup-cronjob.yaml` (ported), `fandom/deploy/k8s-service/` (reference copies), `fandom/docs/runbook-deploy.md` (bring-up procedure + required secrets).
+  Layer `handler`/`domain`/`repository`: n/a (reuses the `migrate` binary already in the image).
+  Tests: `helm template`/`kubectl --dry-run=client` renders the migrate Job + cronjob; runbook steps are explicit.
+  Swagger/docs: `fandom/docs/runbook-deploy.md`, cross-ref `fandom/docs/runbook-backup-restore.md` and `fandom/docs/runbook-secrets.md`.
+- WHY: A deploy that applies the Deployment but never runs migrations, or that drops the existing automated backups, is a regression hidden by "it deployed". Making migrations a PreSync hook and keeping backups preserves the operational guarantees `deploy/helm` already had while still using the native thin chart.
+- References: `fandom/deploy/helm/templates/{migrate-job.yaml,backup-cronjob.yaml,secret.yaml}`, `../k8s/charts/service/templates/`, `fandom/Containerfile` (`SERVICE=migrate`), `fandom/docs/runbook-backup-restore.md`, ACK-025, ACK-052.
+- Backward compatibility: Yes (additive cluster manifests; preserves existing migrate/backup behavior).
+- Status: TODO.
+
+---
+
+## Phase 20 — Reader UX: create-on-missing, real DB search, bounded sidebar
+
+> Three owner-requested reader/editor improvements. Frontend-only unless a task says otherwise; run the full build/lint/
+> test + Playwright gates after each. Much of the "missing → propose" flow already exists (inline missing wikilinks and
+> missing *translations* route to propose via `onProposeMissing`/`MissingPageState` in `ReaderArticle.tsx`); these tasks
+> close the remaining gaps: a **direct URL to a non-existent page**, an explicit **create-page button**, **content** (not
+> just title) search via MongoDB, and a **sidebar that no longer lists every page**.
+
+### TODO ACK-140 (NEW): Direct-URL 404 → "propose this page" state (not a generic error)
+
+- WHAT: When a reader opens a URL for a page that does not exist (e.g. `/{lang}/pages/belaur`), show a **"create this page" call-to-action**, not the generic "Не удалось загрузить страницу." error. In `frontend/src/app/AppShell.tsx`, the page-fetch `catch` currently funnels every failure into `readerError`; distinguish a **404** (`WikiApiError.status === 404`, the typed error the client already carries) from other errors and set a dedicated `pageMissing` state with the requested slug. Render a missing-page panel (reuse/extend `MissingPageState` + `missingDefaults` from `ReaderArticle.tsx`) reading e.g. "Страницы «belaur» пока нет — создать" with a button → `navigateToRoute({ kind: 'newProposal', slug, title: <humanized slug> })`. **Login-aware:** if the user is not authenticated, the button routes to `login` (then on to `newProposal`), mirroring the existing propose-gating. Keep real errors (network/500) showing the error message. Add a Vitest test (404 slug renders the CTA, not the error; click → newProposal with defaults; anonymous → login) and a Playwright `create-missing-page.spec.ts` (open a nonexistent slug → CTA visible).
+- WHERE:
+  Layer `frontend`: `frontend/src/app/AppShell.tsx` (404 detection + `pageMissing` state + render), `frontend/src/features/reader/ReaderArticle.tsx` (generalize `MissingPageState` to a "create page" variant, not only "create translation"), `frontend/src/api/client.ts` (ensure `WikiApiError.status` is surfaced for `getPage`).
+  Tests: `frontend/src/app/AppShell.test.tsx` (404 → CTA), `frontend/e2e/create-missing-page.spec.ts` (new).
+  Swagger/docs: `README.md` (note: opening a nonexistent page invites creating it).
+- WHY: The owner's example (`/pages/belaur`) must invite creation, the core wiki affordance, instead of looking broken. The backend already 404s correctly and the propose flow already exists — this is the missing front-door.
+- References: `frontend/src/app/AppShell.tsx` (page fetch `catch`, `readerError`), `frontend/src/features/reader/ReaderArticle.tsx` (`MissingPageState`, `missingDefaults`, `is_stub`), `frontend/src/api/client.ts` (`WikiApiError.status`), ACK-065 (401/status handling), `CONTEXT.md` (Stub/missing).
+- Backward compatibility: Yes (additive UX state; existing pages unaffected).
+- Status: TODO.
+
+### TODO ACK-141 (NEW): Explicit "Create page" button for logged-in users + confirm red-link propose
+
+- WHAT: (1) Add a clearly-labeled **"Создать страницу"** action visible **only to authenticated users**, in the global top bar personal-tools area (`TopBar`) and/or the left wiki-nav, → `navigateToRoute({ kind: 'newProposal' })` in new-page mode (empty title/body). Today only a generic "Предложить правку" (`onPropose`) exists; make new-page creation a first-class, discoverable button gated on `auth` state. (2) **Confirm** the inline red-link flow for the owner's `[[Браур]]` example: clicking a `.missing-link` already calls `onProposeMissing` → `newProposal` with the target slug + title prefilled (`ReaderArticle.tsx`); verify it resolves the undefined page (e.g. `braur`) and opens the proposal prefilled, and lock it with a Playwright assertion. Use i18n keys (ACK-081) for the new button label.
+- WHERE:
+  Layer `frontend`: `frontend/src/features/chrome/TopBar.tsx` (create-page button, auth-gated) and/or the wiki-nav rail, `frontend/src/app/AppShell.tsx` (wire the handler), `frontend/src/i18n/*` (label key).
+  Tests: `frontend/src/features/chrome/TopBar.test.tsx` (button shown only when logged in → newProposal), `frontend/e2e/propose-flow.spec.ts` (extend: click a missing `[[link]]` → prefilled proposal).
+  Swagger/docs: `README.md` (creating pages).
+- WHY: The owner asked for an explicit create-page button when logged in, and for red links to invite creation; the data flow exists but the affordance must be discoverable and verified end-to-end.
+- References: `frontend/src/app/AppShell.tsx` (`onPropose`, `newProposal`), `frontend/src/features/reader/ReaderArticle.tsx` (`missing-link`, `onProposeMissing`, `missingDefaults`), ACK-081 (i18n), ACK-140.
+- Backward compatibility: Yes (additive button; existing propose unchanged).
+- Status: TODO.
+
+### TODO ACK-142 (NEW): MongoDB content search (index page body, not just title/slug)
+
+- WHAT: Make search query page **content**, not only `title`+`slug`. Today the Mongo `$text` index (`pages_text_search`, `internal/repository/pages.go` `pagesTextIndexModel`) covers only `title` and `slug`. Add a **derived `search_text` field** on the `pages` document — title + headings + the **plain-text** of the body (strip markdown/HTML; reuse what `markdown.Render` already extracts: headings, and a plain-text pass over the rendered HTML) — produced in the publish path (`internal/domain/page/service.go` `PublishRevision`, §5.9 derived-fields-through-publish) and stored on the page. Extend `pagesTextIndexModel` to include `search_text` (keep `title` higher weight via `SetWeights`), add the index to `EnsureIndexes` **and** a migration JSON; the existing `pageSearchQuery` `$text` + score sort keeps working. Note in the deferred backlog that **Elasticsearch** is the planned future upgrade (this is the "MongoDB for now" step). Tests: a word appearing only in the body finds the page; title matches still rank first; existing search tests stay green.
+- WHERE:
+  Layer `domain`: `internal/domain/page/{entity.go,service.go}` (add `SearchText` field; populate in `PublishRevision`), `internal/domain/page/service_test.go`.
+  Layer `repository`: `internal/repository/pages.go` (`pagesTextIndexModel` + weights; `pageSearchQuery` unchanged), `internal/repository/pages_test.go`, `migrations/mongodb/2026*_index_pages_search_text.json` (new).
+  Layer `markdown`: `pkg/markdown` (a small plain-text extractor helper if not already present), `pkg/markdown/*_test.go`.
+  Tests: as above (body-only term found; ranking).
+  Swagger/docs: update `SearchPages` godoc; note Elasticsearch as the future path.
+- WHY: Real search must find pages by their content, not just their titles — essential once there are hundreds of pages. A denormalized `search_text` + the existing `$text` index is the KISS MongoDB answer; Elasticsearch is deferred until scale demands it.
+- References: `internal/repository/pages.go` (`pagesTextIndexModel`, `pageSearchQuery`, `$text`/`score`), `internal/domain/page/service.go` (`PublishRevision`), `pkg/markdown/render.go` (headings/HTML), AGENTS.md §5.9, deferred backlog (Elasticsearch).
+- Backward compatibility: Yes (additive field + index; old pages get `search_text` on next publish, a one-off backfill can re-render — note it).
+- Status: TODO.
+
+### TODO ACK-143 (NEW): Bounded sidebar — stop loading and listing every page
+
+- WHAT: The sidebar must not list all pages (there may be hundreds). Today `AppShell.tsx` bulk-loads `listPages(lang, {limit: 100})` and the sidebar renders the whole `sortedPages` list when not searching. Change it to a **bounded** sidebar: show a small set — **recent changes (top N)** (reuse ACK-103) plus a **"Все страницы"** link to the AllPages view (ACK-106) — instead of the full list; the header **search** (already server-side via `/search`) drives result listings. Remove the bulk all-pages fetch used only to populate the sidebar. Repoint the two things that currently depend on the full in-memory list: **`homeSlug`** → take it from `/site` `main_page_slug` (already fetched) instead of `sortedPages[0]`; **Random page** → call the `/random` endpoint (ACK-106) instead of picking from `sortedPages`. Keep search results rendering in the list area. Tests: sidebar renders ≤ N recent items + an All-pages link and does NOT fetch the full list; search still populates results; home + random no longer depend on a full page list.
+- WHERE:
+  Layer `frontend`: `frontend/src/app/AppShell.tsx` (drop bulk `listPages`; recent-N + All-pages link; `homeSlug` from `/site`; random via `/random`), `frontend/src/features/search/PageListSidebar.tsx` (bounded render + All-pages link), `frontend/src/api/client.ts` (use recent-changes/random endpoints).
+  Tests: `frontend/src/app/AppShell.test.tsx` + `frontend/src/features/search/PageListSidebar.test.tsx` (bounded list, no full fetch), e2e sanity.
+  Swagger/docs: none.
+- WHY: Loading and listing every page does not scale to hundreds and makes the sidebar a wall of links; a bounded recent list + search + AllPages is the standard wiki navigation model and removes a full-collection fetch on every load. Depends on ACK-103 (recent changes) and ACK-106 (AllPages + `/random`).
+- References: `frontend/src/app/AppShell.tsx` (`pageLimit`, `sortedPages`, `sidebarPages`, `homeSlug`, random), `frontend/src/features/search/PageListSidebar.tsx`, ACK-103, ACK-106, ACK-037/site endpoint.
+- Backward compatibility: Yes (navigation reshaped; all pages still reachable via search + AllPages).
+- Status: TODO.
+
+---
+
 ## Deferred backlog (documented, not queued)
 
 Lower-value periwiki features, recorded for later. They are **not** `### TODO` blocks (so `agent.sh` skips them);
@@ -888,6 +1012,9 @@ promote one to a numbered TODO when a concrete need appears.
   maps to `revisions.find({published_by: id}).sort({published_at:-1})`.
 - **Category hierarchy (sub-categories)** — periwiki:docs/plans/2026-02-02-taxonomy-system-design.md. ACK-040 ships flat
   categories; hierarchy via Mongo `$graphLookup` over a small `{child,parent}` collection can follow if depth is wanted.
+- **Elasticsearch search backend** — the planned upgrade beyond ACK-142's MongoDB `$text` content search. Promote when
+  the corpus or query quality outgrows Mongo text search (fuzzy/typo tolerance, relevance tuning, faceting). Keep the
+  search behind the existing `page.Service.Search` port so swapping Mongo→ES is a repository change, not an API change.
 
 ### Borderline review findings (2026-06-27) — not yet worth a TODO
 

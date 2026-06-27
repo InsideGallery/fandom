@@ -72,6 +72,7 @@ func newProposalHandlerFixture(t *testing.T) *proposalHandlerFixture {
 	proposalService := domainproposal.NewService(proposals, pageService)
 	handler := New(app, accountService, authTestJWTSecret, pageService)
 	handler.SetProposalService(proposalService)
+	handler.SetPublicBaseURL("http://localhost:8080")
 
 	if err := handler.InitRoutes(); err != nil {
 		t.Fatalf("InitRoutes() error = %v", err)
@@ -374,7 +375,7 @@ func TestCreateProposalEndpointIsRateLimited(t *testing.T) {
 		ProposedMarkdown: "# Аккардион",
 	}
 
-	for i := 0; i < proposalSubmitIPMax; i++ {
+	for i := 0; i < middlewares.ProposalIPMax; i++ {
 		resp, responseBody := proposalPostJSON(t, fixture.app, "/api/v1/wiki/proposals", token, body)
 		if resp.StatusCode == http.StatusTooManyRequests {
 			t.Fatalf("request %d was rate limited too early; body = %s", i+1, responseBody)
@@ -397,6 +398,8 @@ func proposalHandlerToken(t *testing.T, roleID, accountID string) string {
 
 		token, err := middlewares.IssueEmailJWT(
 			authTestJWTSecret,
+			middlewares.JWTIssuer,
+			middlewares.JWTAudienceEmail,
 			accountID,
 			accountID+"@example.com",
 			roleID,
