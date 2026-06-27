@@ -5,6 +5,7 @@ linters:
   default: none
   enable:
     - bodyclose
+    - depguard
     - dogsled
     - errcheck
     - forbidigo
@@ -19,6 +20,35 @@ linters:
     - whitespace
     - wsl_v5
   settings:
+    depguard:
+      rules:
+        domain-no-infra:
+          files:
+            - "**/internal/domain/**/*.go"
+          deny:
+            - pkg: "github.com/gofiber"
+              desc: "domain must not import Fiber; dependency direction is domain←handler"
+            - pkg: "go.mongodb.org"
+              desc: "domain must not import MongoDB; use repository ports instead"
+            - pkg: "github.com/minio"
+              desc: "domain must not import MinIO; use the objectstore port"
+            - pkg: "net/http"
+              desc: "domain must not import net/http; expose only domain ports"
+            - pkg: "github.com/InsideGallery/fandom/internal/repository"
+              desc: "domain must not import repository; repositories implement domain ports"
+        handlers-no-repository:
+          files:
+            - "**/internal/handlers/**/*.go"
+          deny:
+            - pkg: "github.com/InsideGallery/fandom/internal/repository"
+              desc: "handlers must not import repository directly; call domain services instead"
+        pkg-no-internal:
+          files:
+            - "**/pkg/**/*.go"
+            - "!**_test.go"
+          deny:
+            - pkg: "github.com/InsideGallery/fandom/internal"
+              desc: "pkg utilities must not import internal; they are framework-agnostic"
     forbidigo:
       forbid:
         - pattern: ^print.*$

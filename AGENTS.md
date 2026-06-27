@@ -53,7 +53,7 @@ Read in this order before changing code:
 ## 4) Engineering principles (house standard)
 
 - **KISS > DRY > abstraction.** Smallest design that stays clear, fast, modular, testable. No `manager/processor/util` layers.
-- **Clean dependency direction:** `handler → app → domain`; domain never imports Fiber/Mongo/SDKs. Ports defined at the consumer (Go implicit interface satisfaction).
+- **Clean dependency direction:** `handler → app → domain`; domain never imports Fiber/Mongo/SDKs. Ports defined at the consumer (Go implicit interface satisfaction). This invariant is enforced by `depguard` in `.golangci.yml`.
 - **DTO/model separation:** DTOs in `internal/dto` / handler structs (`json` only); persistence models carry `json` + `bson`; handlers exchange DTOs, not models.
 - **Command-Query Separation**, small functions (5–20 lines, ≤3 args → options struct), early returns.
 - **Errors:** always checked and wrapped (`fmt.Errorf("context: %w", err)`); sentinel errors at package boundaries; `errors.Is`/`As`. Lowercase, unpunctuated messages.

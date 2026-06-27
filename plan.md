@@ -464,7 +464,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: MDCA explicitly says "enforce with package-import linters (`go-arch-lint`, `depguard`) where possible." The architecture's central invariant (imports flow inward, domain is infra-free) is currently protected only by reviewer discipline; one careless `import "go.mongodb.org/..."` in a domain file would pass CI today. Encoding it in `depguard` is the cheapest durable guarantee and matches the house standard.
 - References: `.golangci.yml`, `.github/workflows/ci.yml`, `internal/domain/`, `docs/aic.md` (Quality Goal 1), `frogoai:mdca.md` (The Dependency Rule, "Enforce with package-import linters").
 - Backward compatibility: Yes (lint-only guardrail; current tree already complies).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-062 (NEW): Stop sharing `pkg/markdown` types as both persistence fields and transport DTOs
 
