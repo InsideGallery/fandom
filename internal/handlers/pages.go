@@ -1,0 +1,299 @@
+package handlers
+
+import (
+	"errors"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+
+	domainpage "github.com/InsideGallery/fandom/internal/domain/page"
+	"github.com/InsideGallery/fandom/pkg/markdown"
+	"github.com/gofiber/fiber/v3"
+
+	webserver "github.com/InsideGallery/core/server/webserver"
+)
+
+type PageSummaryResponse struct {
+	ID              string    `json:"id"`
+	Slug            string    `json:"slug"`
+	Title           string    `json:"title"`
+	CurrentRevision string    `json:"current_revision,omitempty"`
+	MediaURLs       []string  `json:"media_urls"`
+	Categories      []string  `json:"categories"`
+	IsStub          bool      `json:"is_stub"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
+}
+
+type PageListResponse struct {
+	Pages      []PageSummaryResponse `json:"pages"`
+	NextCursor string                `json:"next_cursor,omitempty"`
+}
+
+type PageReadResponse struct {
+	ID              string             `json:"id"`
+	Slug            string             `json:"slug"`
+	Title           string             `json:"title"`
+	CurrentRevision string             `json:"current_revision,omitempty"`
+	IsStub          bool               `json:"is_stub"`
+	HTML            string             `json:"html,omitempty"`
+	Markdown        string             `json:"markdown,omitempty"`
+	MediaURLs       []string           `json:"media_urls"`
+	Categories      []string           `json:"categories"`
+	Infobox         markdown.Infobox   `json:"infobox"`
+	Links           []markdown.Link    `json:"links"`
+	Headings        []markdown.Heading `json:"headings"`
+	PublishedAt     *time.Time         `json:"published_at,omitempty"`
+	CreatedAt       time.Time          `json:"created_at"`
+	UpdatedAt       time.Time          `json:"updated_at"`
+}
+
+// ListPages godoc
+//
+//	@Summary		List public wiki pages
+//	@Description	List wiki page summaries ordered by Russian collation. No authentication required.
+//	@Tags			Wiki Public
+//	@Produce		json
+//	@Param			limit	query		int		false	"Page size, maximum 100"
+//	@Param			cursor	query		string	false	"Continuation cursor from the previous page"
+//	@Success		200		{object}	webserver.Response{data=PageListResponse}	"Pages"
+//	@Failure		400		{object}	webserver.Response							"Invalid pagination"
+//	@Failure		500		{object}	webserver.Response							"Internal error"
+//	@Router			/api/v1/wiki/pages [get]
+func (h *Handler) ListPages(c fiber.Ctx) error {
+	cursor, requestedLimit, err := parsePageCursor(c)
+	if err != nil {
+		return pageError(c, fiber.StatusBadRequest, err)
+	}
+
+	result, err := h.pageService.List(c.Context(), cursor)
+	if err != nil {
+		return handlePageServiceError(c, err, "list public pages failed", "failed to list pages")
+	}
+
+	return c.JSON(pageListEnvelope(pageListResponse(result), requestedLimit))
+}
+
+// GetPage godoc
+//
+//	@Summary		Read public wiki page
+//	@Description	Return page metadata plus stored sanitized HTML, raw markdown, infobox, headings, and resolved links.
+//	@Tags			Wiki Public
+//	@Produce		json
+//	@Param			slug	path		string	true	"Page slug"
+//	@Success		200		{object}	webserver.Response{data=PageReadResponse}	"Page"
+//	@Failure		400		{object}	webserver.Response							"Invalid slug"
+//	@Failure		404		{object}	webserver.Response							"Page not found"
+//	@Failure		500		{object}	webserver.Response							"Internal error"
+//	@Router			/api/v1/wiki/pages/{slug} [get]
+func (h *Handler) GetPage(c fiber.Ctx) error {
+	result, err := h.pageService.GetBySlug(c.Context(), c.Params("slug"))
+	if err != nil {
+		return handlePageServiceError(c, err, "read public page failed", "failed to read page")
+	}
+
+	if result == nil || result.Page == nil {
+		return pageError(c, fiber.StatusNotFound, domainpage.ErrPageNotFound)
+	}
+
+	return c.JSON(webserver.GetSuccessResponse(pageReadResponse(result)))
+}
+
+// SearchPages godoc
+//
+//	@Summary		Search public wiki pages
+//	@Description	Search wiki pages using the MongoDB text index. No authentication required.
+//	@Tags			Wiki Public
+//	@Produce		json
+//	@Param			q		query		string	true	"Search query"
+//	@Param			limit	query		int		false	"Page size, maximum 100"
+//	@Param			cursor	query		string	false	"Continuation cursor from the previous page"
+//	@Success		200		{object}	webserver.Response{data=PageListResponse}	"Matching pages"
+//	@Failure		400		{object}	webserver.Response							"Invalid query or pagination"
+//	@Failure		500		{object}	webserver.Response							"Internal error"
+//	@Router			/api/v1/wiki/search [get]
+func (h *Handler) SearchPages(c fiber.Ctx) error {
+	cursor, requestedLimit, err := parsePageCursor(c)
+	if err != nil {
+		return pageError(c, fiber.StatusBadRequest, err)
+	}
+
+	result, err := h.pageService.Search(c.Context(), c.Query("q"), cursor)
+	if err != nil {
+		return handlePageServiceError(c, err, "search public pages failed", "failed to search pages")
+	}
+
+	return c.JSON(pageListEnvelope(pageListResponse(result), requestedLimit))
+}
+
+func parsePageCursor(c fiber.Ctx) (domainpage.Cursor, int, error) {
+	limit, err := parsePageLimit(c.Query("limit"))
+	if err != nil {
+		return domainpage.Cursor{}, 0, err
+	}
+
+	lastID := strings.TrimSpace(c.Query("cursor"))
+	if lastID == "" {
+		lastID = strings.TrimSpace(c.Query("last_id"))
+	}
+
+	return domainpage.Cursor{
+		LastID: lastID,
+		Limit:  limit,
+	}, limit, nil
+}
+
+func parsePageLimit(raw string) (int, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return domainpage.DefaultListLimit, nil
+	}
+
+	limit, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, errors.New("limit must be an integer")
+	}
+
+	if limit < 1 {
+		return 0, errors.New("limit must be greater than zero")
+	}
+
+	if limit > domainpage.MaxListLimit {
+		return domainpage.MaxListLimit, nil
+	}
+
+	return limit, nil
+}
+
+func pageListEnvelope(data PageListResponse, requestedLimit int) *webserver.Response {
+	return webserver.GetSuccessResponseList(data, len(data.Pages), 1, requestedLimit)
+}
+
+func pageListResponse(result domainpage.ListResult) PageListResponse {
+	pages := make([]PageSummaryResponse, 0, len(result.Pages))
+	for _, page := range result.Pages {
+		pages = append(pages, pageSummaryResponse(page))
+	}
+
+	return PageListResponse{
+		Pages:      pages,
+		NextCursor: result.NextCursor,
+	}
+}
+
+func pageSummaryResponse(page *domainpage.Page) PageSummaryResponse {
+	if page == nil {
+		return PageSummaryResponse{}
+	}
+
+	return PageSummaryResponse{
+		ID:              page.ID,
+		Slug:            page.Slug,
+		Title:           page.Title,
+		CurrentRevision: page.CurrentRevision,
+		MediaURLs:       mediaURLsResponse(page.MediaURLs),
+		Categories:      categoriesResponse(page.Categories),
+		IsStub:          page.IsStub(),
+		CreatedAt:       page.CreatedAt,
+		UpdatedAt:       page.UpdatedAt,
+	}
+}
+
+func pageReadResponse(result *domainpage.PageRead) PageReadResponse {
+	response := PageReadResponse{}
+
+	if result == nil || result.Page == nil {
+		return response
+	}
+
+	response.ID = result.Page.ID
+	response.Slug = result.Page.Slug
+	response.Title = result.Page.Title
+	response.CurrentRevision = result.Page.CurrentRevision
+	response.IsStub = result.Page.IsStub()
+	response.CreatedAt = result.Page.CreatedAt
+	response.UpdatedAt = result.Page.UpdatedAt
+	response.MediaURLs = mediaURLsResponse(result.Page.MediaURLs)
+	response.Categories = categoriesResponse(result.Page.Categories)
+	response.Links = []markdown.Link{}
+	response.Headings = []markdown.Heading{}
+	response.Infobox = markdown.Infobox{Items: []markdown.InfoboxItem{}}
+
+	if result.Revision == nil {
+		return response
+	}
+
+	publishedAt := result.Revision.PublishedAt
+	response.HTML = result.Revision.RenderedHTML
+	response.Markdown = result.Revision.Markdown
+
+	if len(result.Revision.MediaURLs) > 0 {
+		response.MediaURLs = mediaURLsResponse(result.Revision.MediaURLs)
+	}
+
+	response.Infobox = infoboxResponse(result.Revision.Infobox)
+	response.Links = linksResponse(result.Revision.Links)
+	response.Headings = headingsResponse(result.Revision.Headings)
+	response.PublishedAt = &publishedAt
+
+	return response
+}
+
+func infoboxResponse(infobox markdown.Infobox) markdown.Infobox {
+	if infobox.Items == nil {
+		infobox.Items = []markdown.InfoboxItem{}
+	}
+
+	return infobox
+}
+
+func linksResponse(links []markdown.Link) []markdown.Link {
+	if links == nil {
+		return []markdown.Link{}
+	}
+
+	return links
+}
+
+func headingsResponse(headings []markdown.Heading) []markdown.Heading {
+	if headings == nil {
+		return []markdown.Heading{}
+	}
+
+	return headings
+}
+
+func mediaURLsResponse(mediaURLs []string) []string {
+	if mediaURLs == nil {
+		return []string{}
+	}
+
+	return mediaURLs
+}
+
+func categoriesResponse(categories []string) []string {
+	if categories == nil {
+		return []string{}
+	}
+
+	return categories
+}
+
+func handlePageServiceError(c fiber.Ctx, err error, logMessage, publicMessage string) error {
+	switch {
+	case errors.Is(err, domainpage.ErrInvalidInput):
+		return pageError(c, fiber.StatusBadRequest, err)
+	case errors.Is(err, domainpage.ErrPageNotFound),
+		errors.Is(err, domainpage.ErrRevisionNotFound):
+		return pageError(c, fiber.StatusNotFound, err)
+	default:
+		slog.Error(logMessage, "err", err)
+
+		return pageError(c, fiber.StatusInternalServerError, errors.New(publicMessage))
+	}
+}
+
+func pageError(c fiber.Ctx, status int, err error) error {
+	return c.Status(status).JSON(webserver.GetResponseWithError(err, status))
+}

@@ -261,7 +261,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Categories are the core organizing principle of a fandom wiki (Персонажи, Локации, События); embedding `categories[]` with a Mongo multikey index is the simplest faithful port of periwiki's taxonomy and powers both the article footer (ACK-041) and the left-nav Категории browser.
 - References: periwiki:docs/plans/2026-02-02-taxonomy-system-design.md (frontmatter categories, member listing = `find({categories:X})`, hybrid category page, `$graphLookup` for future hierarchy), `pkg/markdown/infobox.go` (`isReservedMetadataKey`, `Infobox.Metadata`), `internal/repository/pages.go` (`pageRussianCollation`, `pageFindOptions`, `EnsureIndexes`), `internal/domain/page/service.go` (`PublishRevision`), `docs/aic.md`.
 - Backward compatibility: Yes (additive; pages without categories get an empty list).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-041 (NEW): Category UI — footer links, category index, and category pages
 
@@ -368,21 +368,21 @@ page in a translation group, and missing translations stay missing so contributo
 
 ### TODO ACK-027 (NEW): Language-aware page model and routing
 
-- WHAT: Add first-class language support to pages and revisions with Wikipedia-style content semantics. Store `language` (BCP-47, default `ru`) and a shared `translation_group` key so `ru/akkardion`, `uk/akordion`, `en/ackordion`, etc. are separate localized pages linked as translations of the same concept. Make slug uniqueness scoped by language, add indexes for `{language, slug}` and `{translation_group, language}`, expose language-aware public routes (`/api/v1/wiki/{lang}/pages/{slug}` or equivalent query contract), and preserve the existing Russian routes as the default-language alias. A page lookup MUST NOT fall back to another language: if `uk/foo` does not exist but `ru/foo` or another page in the translation group exists, return the normal missing/stub response for `uk/foo` so a contributor can propose the Ukrainian translation. Expose translation availability on page reads as a list/map of localized pages with published current revisions only; do not include languages without a page or with only a missing/stub placeholder. Publishing a translation uses the same propose→moderator approve path and writes derived fields for that language's revision only.
+- WHAT: Add first-class language support to pages and revisions with Wikipedia-style content semantics. Store `language` (BCP-47, default `ru`) and a shared `translation_group` key so `ru/akkardion`, `uk/akordion`, `en/ackordion`, etc. are separate localized pages linked as translations of the same concept. Make slug uniqueness scoped by language, add indexes for `{language, slug}` and `{translation_group, language}`, expose language-aware public routes with an **explicit, mandatory language prefix** `/api/v1/wiki/{lang}/pages/{slug}` for `lang ∈ {en,uk,ru}` as the **only** canonical content URLs — **do NOT** preserve the old unprefixed Russian routes (the wiki is pre-launch; breaking legacy URLs is accepted per ADR-0003, so no default-language alias and no redirect are required). Also language-scope the full-graph read (`GET /api/v1/wiki/graph` gains an optional `?lang=` filter) so the Phase 15 map can render one content language at a time. A page lookup MUST NOT fall back to another language: if `uk/foo` does not exist but `ru/foo` or another page in the translation group exists, return the normal missing/stub response for `uk/foo` so a contributor can propose the Ukrainian translation. Expose translation availability on page reads as a list/map of localized pages with published current revisions only; do not include languages without a page or with only a missing/stub placeholder. Publishing a translation uses the same propose→moderator approve path and writes derived fields for that language's revision only.
 - WHERE:
   Layer `domain`: `fandom/internal/domain/page/{entity.go,revision.go,service.go}`.
   Layer `repository`: `fandom/internal/repository/{pages.go,revisions.go}` plus Mongo indexes/migrations.
   Layer `handler`: `fandom/internal/handlers/pages.go`, `fandom/internal/handlers/routes.go`.
   Tests: page/revision repository tests for language-scoped uniqueness and translation-group lookup; handler tests for default-language compatibility, explicit-language lookup, no cross-language fallback, and missing-language proposal targets.
   Swagger/docs: `fandom/docs/aic.md` language model notes.
-- WHY: Translations should not be duplicate unrelated articles, but readers must never see Russian content silently substituted for a missing Ukrainian/English/etc. page. Language-scoped pages plus translation groups make real translation work visible and keep existing Russian URLs backward-compatible.
-- References: `docs/aic.md`, `fandom/pkg/markdown/slug.go`.
-- Backward compatibility: Yes (default `ru` keeps existing content addressable).
+- WHY: Translations should not be duplicate unrelated articles, but readers must never see Russian content silently substituted for a missing Ukrainian/English/etc. page. Language-scoped pages plus translation groups make real translation work visible; explicit `/{lang}/` URLs are clear, cacheable, and shareable per language (ADR-0003).
+- References: `docs/adr/0003-language-url-scheme-and-english-base.md`, `docs/aic.md`, `fandom/pkg/markdown/slug.go`, `CONTEXT.md` (Language).
+- Backward compatibility: Yes (additive language model; pre-launch, legacy unprefixed URLs intentionally dropped per ADR-0003).
 - Status: TODO.
 
 ### TODO ACK-028 (NEW): Localized UI, language switcher, and proposal workflow
 
-- WHAT: Add frontend language selection and translation navigation. Keep UI strings in locale dictionaries and let the user switch UI/content language from the global bar / wiki nav. Reader pages show language links only for translations returned by the backend for the current page's translation group; hide languages that have no published corresponding page. If the user manually opens a missing localized URL (for example `/uk/pages/foo` while only Russian exists), render the normal missing-page/proposal state for Ukrainian instead of navigating to or displaying the Russian page. Proposal creation must carry target `language` and `translation_group` so "create translation" starts a proposal for the missing localized page; moderation must display language/translation-group context. Search/list/category views filter by the active content language, while page cards may surface available translation badges/links for existing translations only.
+- WHAT: Add frontend language selection and translation navigation. **The base/source UI locale is English** (per ADR-0003): the UI defaults to English, `en` is the source-of-truth dictionary, and `uk`/`ru` are translations — the i18n machinery, English-default, hardcoded-string extraction, and the UI switcher are built in **ACK-080/081/082** (this block's UI-string concerns are satisfied by those). Keep UI strings in locale dictionaries and let the user switch the **UI** locale from the global bar (ACK-082); **content** language is chosen by navigating `/{lang}/...` (independent of UI locale). Reader pages show language links only for translations returned by the backend for the current page's translation group; hide languages that have no published corresponding page. If the user manually opens a missing localized URL (for example `/uk/pages/foo` while only Russian exists), render the normal missing-page/proposal state for Ukrainian instead of navigating to or displaying the Russian page. Proposal creation must carry target `language` and `translation_group` so "create translation" starts a proposal for the missing localized page; moderation must display language/translation-group context. Search/list/category views filter by the active content language, while page cards may surface available translation badges/links for existing translations only.
 - WHERE:
   Layer `frontend`: `fandom/frontend/src/app`, `fandom/frontend/src/features/{reader,search,propose,moderation,auth}`, `fandom/frontend/src/i18n`.
   Layer `handler`: proposal DTOs and moderation responses include language and translation group.
@@ -390,8 +390,8 @@ page in a translation group, and missing translations stay missing so contributo
   Tests: frontend route tests for language switcher, hidden unavailable translations, explicit missing localized route behavior, and proposal tests for missing translation creation.
   Swagger/docs: README usage notes for default language and translation workflow.
 - WHY: Multi-language support must be visible and ergonomic for readers and contributors: switching language should reveal real localized pages when they exist, and missing localized pages should invite translation proposals instead of masking the gap with another language's content.
-- References: Wikipedia language links and Terraria Fandom language links as UX references; `docs/aic.md`.
-- Backward compatibility: Yes (default Russian UI remains available).
+- References: `docs/adr/0003-language-url-scheme-and-english-base.md`, ACK-080/081/082 (i18n machinery), Wikipedia language links and Terraria Fandom language links as UX references; `docs/aic.md`, `CONTEXT.md` (Language).
+- Backward compatibility: Yes (additive; UI defaults to English per ADR-0003, with ru/uk available).
 - Status: TODO.
 
 ---
@@ -520,6 +520,170 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: A logged-in UI backed by an unvalidated token makes a normal, expected condition (8 h expiry, or a dev restart with a changed `WIKI_JWT_SECRET`) look like a broken propose flow — exactly the `invalid or expired token` confusion observed locally. Validating on load and treating 401 as “session expired → re-login” aligns the client with the server's snapshot-at-login, no-revocation model (H5/R5) and is a small, self-contained frontend fix.
 - References: `frontend/src/features/auth/AuthContext.tsx:101-115,25,70-72`, `frontend/src/features/auth/api.ts:63,87` (`me`), `frontend/src/api/client.ts:118-124`, `frontend/src/features/propose/api.ts:95,105-111`, `pkg/middlewares/email_jwt.go:76-89` (the 401 source), `pkg/middlewares/claims.go:37` (8 h TTL), `docs/aic.md` (H5, R5).
 - Backward compatibility: Yes (frontend-only; a valid session behaves exactly as today, an invalid one now self-clears instead of dead-ending).
+- Status: TODO.
+
+---
+
+## Phase 15 — Whole-site map "Карта мира" (frontend; ADR-0002)
+
+> Implements the owner's requirement: a main page that can draw the **full site-map as a graph (Obsidian-style)**.
+> The full-graph backend already exists (`GET /api/v1/wiki/graph` → `graphService.Full`, `internal/handlers/graph.go`);
+> these tasks build the **view**. Decisions are recorded in [`docs/adr/0002-full-site-map-graph-d3-force.md`](docs/adr/0002-full-site-map-graph-d3-force.md):
+> a dedicated `/{lang}/map` view (pan/zoom/drag, force-directed) rendered with **`d3-force` on Canvas**, with a static
+> preview on the main page. The existing small "Связи" widget (`frontend/src/features/graph/GraphPanel.tsx`) is the
+> per-page **neighborhood** and is left unchanged. After every task: `npm run build && npm run lint && npm run test`
+> and the Playwright suite must pass. Frontend-only unless a task says otherwise.
+
+### TODO ACK-070 (NEW): Extract one ordered route table in AppShell (prerequisite refactor)
+
+- WHAT: Behavior-preserving refactor that replaces the two hand-synced maps in `frontend/src/app/AppShell.tsx` (`readRouteFromLocation` ↔ `routePath`, flagged in the Borderline review findings) with a **single ordered route table** so later tasks can add `/map` and `/{lang}/` prefixes without maintaining two parallel maps. Create `frontend/src/app/routes.ts` exporting (1) a `Route` discriminated union covering the **existing 11 route kinds exactly** (no new kinds here), (2) an ordered `const routeTable: { kind; match(pathname): params | null; build(params): string }[]`, (3) `matchRoute(pathname): Route` (first table entry whose `match` returns non-null; falls through to the existing default/home kind) and (4) `buildPath(route): string`. Rewrite `AppShell.tsx` to call `matchRoute`/`buildPath` instead of the inline maps; delete the now-dead `readRouteFromLocation`/`routePath`. Every current URL must resolve to the identical route kind and params as before (assert via the existing `AppShell.test.tsx` mappings — extend them into a table-driven `routes.test.ts` round-trip: `buildPath(matchRoute(p))` is stable for every known path). Do NOT add a router library (H7 keeps routing dependency-free). No visible behavior change.
+- WHERE:
+  Layer `frontend`: `frontend/src/app/routes.ts` (new), `frontend/src/app/AppShell.tsx` (consume `matchRoute`/`buildPath`, remove the parallel maps).
+  Tests: `frontend/src/app/routes.test.ts` (new, table-driven match/build round-trip for all 11 kinds), `frontend/src/app/AppShell.test.tsx` (unchanged behavior).
+  Swagger/docs: none.
+- WHY: Phase 15 (`/map`) and Phase 16 (`/{lang}/` prefixes) both add route kinds; the existing two-map design (~729-line AppShell) is already at its limit and drifts when edited by hand. Extracting the table first turns each later routing change into a one-line table entry — essential for a weaker executor model to add routes safely (KISS, de-risks ACK-075/082).
+- References: `frontend/src/app/AppShell.tsx` (`readRouteFromLocation`, `routePath`, the 11 route kinds), `plan.md` Borderline review findings ("Hand-rolled SPA router approaching its limit"), `docs/aic.md` (H7), CLAUDE.md §6.
+- Backward compatibility: Yes (pure refactor; identical routes).
+- Status: TODO.
+
+### TODO ACK-071 (NEW): Add d3-force dependency + full-graph fetch hook
+
+- WHAT: Add the project's first frontend runtime dependency and a typed accessor for the full graph. (1) `npm install d3-force` (the physics simulation only — NOT the full `d3` bundle) in `frontend/`, and add `@types/d3-force` to devDependencies; commit the lockfile. (2) Confirm `frontend/src/api/client.ts` already exposes the full-graph fetch (`getWikiGraph()` → `WikiGraph` at `/graph`, present today ~line 159); if it returns the typed `WikiGraph` keep it, otherwise add it mirroring the existing pattern. (3) Add a small hook `frontend/src/features/map/useWikiGraph.ts` that fetches the full graph once (loading/error/data states), reusing the existing API client and error types — no rendering yet. Add a Vitest test mocking the client. Honor the no-scattered-literals rule: any base URL stays in the API client/`config.ts`, not the hook.
+- WHERE:
+  Layer `frontend`: `frontend/package.json` + lockfile (`d3-force`, `@types/d3-force`), `frontend/src/features/map/useWikiGraph.ts` (new), `frontend/src/api/client.ts` (verify/confirm `getWikiGraph`).
+  Tests: `frontend/src/features/map/useWikiGraph.test.ts` (new; mocked fetch success/error).
+  Swagger/docs: note the new dependency rationale points to `docs/adr/0002-full-site-map-graph-d3-force.md`.
+- WHY: `d3-force` is the accepted lock-in (ADR-0002) that makes an Obsidian-grade layout feasible without hand-rolling physics; isolating the dependency add + data fetch in one tiny task keeps the heavier rendering task (ACK-072) focused.
+- References: `docs/adr/0002-full-site-map-graph-d3-force.md`, `frontend/src/api/client.ts:159` (`getWikiGraph`/`/graph`), `internal/handlers/graph.go` (`GetWikiGraph`), CLAUDE.md §6 (config, no scattered literals).
+- Backward compatibility: Yes (additive; nothing renders the graph yet).
+- Status: TODO.
+
+### TODO ACK-072 (NEW): SiteMapCanvas — d3-force simulation rendered on Canvas (static)
+
+- WHAT: Create `frontend/src/features/map/SiteMapCanvas.tsx` rendering the full `WikiGraph` as a force-directed map on an HTML `<canvas>`. Props `{ graph: WikiGraph; onNavigate?: (slug: string) => void }` (navigation wired in ACK-073). Build a `d3-force` simulation in a `useEffect` (`forceLink` over `graph.edges` keyed by node id, `forceManyBody` charge, `forceCenter`, `forceCollide` by node radius); on each `tick`, draw edges then nodes onto the canvas 2D context (clear + redraw). Node radius scales with `inbound_count + outbound_count`; **missing/stub** nodes (per `isMissingNode` logic already in `GraphPanel.tsx`) draw hollow/dashed; draw the node title next to large nodes only (avoid clutter). Stop the simulation on unmount (`simulation.stop()`); cap iterations / use `alphaDecay` so it settles and idles (no infinite CPU). Pull all geometry constants (charge, radii, link distance, font) from `frontend/src/config.ts` (create the map-config section there; if ACK-055 has not yet created `config.ts`, create it minimally for these constants) — **no magic numbers**, no hardcoded hex (use the CSS token values read from `tokens.css` via getComputedStyle or passed in). No pan/zoom/drag yet — fixed viewport sized to its container. Add a Vitest test that mounts it with a small mocked graph and asserts a canvas is present and the simulation initializes without throwing (jsdom: stub `getContext`).
+- WHERE:
+  Layer `frontend`: `frontend/src/features/map/SiteMapCanvas.tsx` (new), `frontend/src/config.ts` (map geometry constants), `frontend/src/styles/global.css` (canvas container sizing only).
+  Tests: `frontend/src/features/map/SiteMapCanvas.test.tsx` (new; mounts with mocked graph, stubbed canvas context).
+  Swagger/docs: none.
+- WHY: This is the core of the Obsidian-style map. Splitting the simulation+draw from interaction (ACK-073) keeps each step small enough for a weaker model and independently testable; idling the simulation honors the read-performance quality goal.
+- References: `docs/adr/0002-full-site-map-graph-d3-force.md`, `frontend/src/features/graph/GraphPanel.tsx` (`isMissingNode`, node fields, token usage), `frontend/src/api/client.ts` (`WikiGraph`, `GraphNode` types), `frontend/src/styles/tokens.css`, CLAUDE.md §6.
+- Backward compatibility: Yes (additive component, not yet routed).
+- Status: TODO.
+
+### TODO ACK-073 (NEW): Map interaction — pan, zoom, drag, click-to-navigate (Canvas hit-testing)
+
+- WHAT: Add interaction to `SiteMapCanvas`. (1) **Pan/zoom**: maintain a `{x, y, k}` transform in state; wheel zooms toward the cursor, drag on empty space pans; apply the transform to the 2D context before drawing (`ctx.translate`/`ctx.scale`). Clamp `k` to a sensible min/max from `config.ts`. (2) **Node drag**: on `mousedown` within a node's radius, fix that node (`fx`/`fy`) and follow the pointer, releasing on `mouseup` (re-heat the simulation slightly). (3) **Click-to-navigate**: a click (not a drag) that lands on a node with a `slug`+`page_id` calls `onNavigate(slug)`; missing/stub nodes are non-navigable (cursor feedback). Implement **hit-testing** as a pure helper `hitTest(nodes, point, transform): nodeId | null` (inverse-transform the pointer, nearest node within radius) so it is unit-testable without a DOM. Provide keyboard/accessibility fallback: a visually-hidden list of node links (reuse the node→`/{lang}/pages/{slug}` paths) so the map is navigable without the canvas. Add Vitest tests for the pure `hitTest` and transform math (table-driven).
+- WHERE:
+  Layer `frontend`: `frontend/src/features/map/SiteMapCanvas.tsx` (interaction handlers), `frontend/src/features/map/hitTest.ts` (new pure helper), `frontend/src/config.ts` (zoom clamp constants).
+  Tests: `frontend/src/features/map/hitTest.test.ts` (new; pure hit-test + transform math).
+  Swagger/docs: none.
+- WHY: Pan/zoom/drag + click-through is what makes it feel like Obsidian rather than a static chart (ADR-0002); isolating the math in pure helpers keeps it testable and within a weaker model's reach. The hidden link list keeps the feature accessible and gives Playwright a stable navigation target.
+- References: `docs/adr/0002-full-site-map-graph-d3-force.md`, `frontend/src/features/map/SiteMapCanvas.tsx` (ACK-072), `frontend/src/app/routes.ts` (`buildPath` for page links, ACK-070), CLAUDE.md §6.
+- Backward compatibility: Yes (additive interaction on a not-yet-routed component).
+- Status: TODO.
+
+### TODO ACK-074 (NEW): Colour map nodes by category + category filter (backend + frontend)
+
+- WHAT: Make the map readable by **category** (the chosen entity model — ADR-0001 — has no types, so categories are the grouping). (1) **Backend**: extend the graph node projection with the page's categories. In `internal/domain/graph/service.go`, add `Categories []string` to `PageLinks` and to the graph `Node` (json `categories`), and populate it in `build`; in `internal/repository/` (the `ListOutboundLinks` projection backing `graph.PageLinkRepository`) include `categories` in the projected fields. Mirror any new index need (none expected — read-only projection). Add/extend a repository test asserting categories round-trip into the projection, and a graph service test asserting nodes carry categories. (2) **Frontend**: in `SiteMapCanvas`, map each node's **first/primary category** to a stable colour (a deterministic palette derived from category name → token-based hues; legend-friendly). Add a `CategoryFilter` control (`frontend/src/features/map/CategoryFilter.tsx`) listing the categories present in the graph with toggles; filtering dims/hides non-matching nodes and their now-orphaned edges (client-side, no refetch). Constants/palette in `config.ts`. Vitest tests for the pure colour-mapping and filter-predicate helpers.
+- WHERE:
+  Layer `domain`: `internal/domain/graph/service.go` (`PageLinks.Categories`, `Node.Categories`, populate in `build`), `internal/domain/graph/service_test.go`.
+  Layer `repository`: `internal/repository/pages.go` (or wherever `ListOutboundLinks` projects) — add `categories` to the projection; `internal/repository/pages_test.go`.
+  Layer `frontend`: `frontend/src/features/map/SiteMapCanvas.tsx` (colour by category), `frontend/src/features/map/CategoryFilter.tsx` (new), `frontend/src/features/map/colors.ts` (new pure helper), `frontend/src/config.ts` (palette), `frontend/src/api/client.ts` (`GraphNode.categories` type).
+  Tests: `frontend/src/features/map/colors.test.ts` (new), `internal/domain/graph/service_test.go`, `internal/repository/pages_test.go`.
+  Swagger/docs: update the `GetWikiGraph` godoc note in `internal/handlers/graph.go` to mention `categories` on nodes.
+- WHY: Without category colour/filter, a whole-site graph of many countries/characters/cities is an undifferentiated hairball. Categories are the only grouping signal in the chosen model (ADR-0001), so the graph must carry and use them. Keep the backend change a pure additive projection field (no DTO/persistence coupling — honors ACK-062's separation rule).
+- References: `docs/adr/0001-categories-infobox-not-typed-entities.md`, `internal/domain/graph/service.go` (`PageLinks`, `Node`, `build`), `internal/repository/pages.go` (`ListOutboundLinks`), `internal/domain/page/entity.go` (`Categories`), ACK-040 (category model), `docs/aic.md` (R6, derived fields).
+- Backward compatibility: Yes (additive node field; existing graph consumers ignore it).
+- Status: TODO.
+
+### TODO ACK-075 (NEW): Route the map at /{lang}/map + main-page preview entry
+
+- WHAT: Surface the map. (1) Add a `map` route kind to the route table (ACK-070) at path `/{lang}/map` (after Phase 16 lands `/{lang}/`; until then register it at `/map` and let the language work move it — note this dependency in the block). The route renders a full-height `MapView` (`frontend/src/features/map/MapView.tsx`) composing `useWikiGraph` + `SiteMapCanvas` + `CategoryFilter`, titled "Карта мира" (use the i18n key once ACK-081 exists; a literal is acceptable here and gets replaced by ACK-081). (2) Add a **main-page preview**: a `MapPreview` component (a small, non-interactive `SiteMapCanvas` variant — static settled layout, no wheel/drag, capped node count) rendered as a block the main page can include, wrapped in a link to the `/map` route. Wire a nav entry to the map in the left wiki-nav rail / global bar. (3) Playwright `e2e/map-loads.spec.ts`: visiting `/map` shows the canvas and the hidden node-link list; clicking the main-page preview navigates to the map. Keep geometry/limits in `config.ts`.
+- WHERE:
+  Layer `frontend`: `frontend/src/app/routes.ts` (add `map` kind), `frontend/src/app/AppShell.tsx` (render `MapView` for the kind; nav entry), `frontend/src/features/map/MapView.tsx` (new), `frontend/src/features/map/MapPreview.tsx` (new), `frontend/src/features/reader/ReaderArticle.tsx` (include the preview on the main page, gated like the cover), `frontend/src/config.ts` (preview node cap).
+  Tests: `frontend/e2e/map-loads.spec.ts` (new), `frontend/src/features/map/MapView.test.tsx` (new; renders with mocked graph), `frontend/src/app/AppShell.test.tsx` (map route resolves).
+  Swagger/docs: `README.md` — add the map view to the feature list.
+- WHY: Completes the owner's requirement #1 (full site-map on/from the main page). The static preview keeps the main page fast (read-performance quality goal) while the dedicated view gives the interactive graph room. Depends on ACK-070 (route table) and is enhanced by ACK-074 (colours) and Phase 16 (`/{lang}/`).
+- References: `docs/adr/0002-full-site-map-graph-d3-force.md`, `frontend/src/app/routes.ts` (ACK-070), `frontend/src/features/map/*` (ACK-072/073/074), `frontend/src/features/reader/ReaderArticle.tsx` (cover gate, ACK-033/037), CLAUDE.md §6.
+- Backward compatibility: Yes (additive route + optional main-page block).
+- Status: TODO.
+
+---
+
+## Phase 16 — English-base UI + multi-language wiki (frontend + backend; ADR-0003)
+
+> Implements the owner's language requirement and **revises** the carried-over ACK-027/028. Decisions in
+> [`docs/adr/0003-language-url-scheme-and-english-base.md`](docs/adr/0003-language-url-scheme-and-english-base.md):
+> **English is the base/source UI locale**, `uk`+`ru` are translations, the dictionary system is open to more locales;
+> content URLs are `/{lang}/pages/{slug}` for `{en,uk,ru}` with **no legacy-URL compatibility** (pre-launch); UI language
+> and content language are independent; no silent cross-language content fallback. ACK-027 (backend language model) and
+> ACK-028 (frontend localization) above are revised per this ADR; the tasks below add the i18n machinery and the
+> English-base specifics. Run backend + frontend test/lint gates after each task.
+
+### TODO ACK-080 (NEW): i18n dictionary scaffold (English source of truth, extensible registry)
+
+- WHAT: Add the UI-localization machinery with **no visible change yet**. Create `frontend/src/i18n/` with: (1) `en.ts` as the **source-of-truth** dictionary (a flat, typed key→string map; English values), (2) `uk.ts` and `ru.ts` as same-shape dictionaries (start as copies of `en` to be filled in ACK-081), (3) `index.ts` exposing a `locales` **registry** (`{ code, label, dict }[]`) designed so adding a 4th locale is one entry — **no hardcoded 3-language assumptions** anywhere (iterate the registry), (4) a `LocaleProvider` + `useT()` hook returning `t(key, vars?)` that looks up the active locale's dict and **falls back to `en`** for missing keys (UI fallback is fine and expected; this is the UI layer, not content). Active locale defaults to **`en`**, is read from `localStorage` (key in `config.ts`) then `navigator.language` if it matches a registered locale, else `en`. Type the key set from `en` so `uk`/`ru` are compile-checked for completeness. No component consumes `useT()` yet. Vitest tests: fallback-to-en for a missing key, locale selection precedence, registry-driven locale list.
+- WHERE:
+  Layer `frontend`: `frontend/src/i18n/{en.ts,uk.ts,ru.ts,index.ts}` (new), `frontend/src/i18n/LocaleProvider.tsx` (new, `useT`), `frontend/src/config.ts` (locale storage key, default locale), `frontend/src/app/AppShell.tsx` (wrap tree in `LocaleProvider`).
+  Tests: `frontend/src/i18n/i18n.test.ts` (new; fallback, precedence, registry).
+  Swagger/docs: none.
+- WHY: A typed, registry-driven dictionary with English as the source is the foundation the switcher (ACK-082) and string extraction (ACK-081) build on; doing it as a no-op-visible scaffold keeps the big extraction task mechanical and low-risk for a weaker model. The "more locales later" requirement is met by the registry shape.
+- References: `docs/adr/0003-language-url-scheme-and-english-base.md`, `plan.md` ACK-028 (frontend localization, revised), `frontend/src/app/AppShell.tsx`, CLAUDE.md §6 (i18n is the locale dictionaries, not `config.ts`).
+- Backward compatibility: Yes (additive; no string is switched yet, UI stays Russian until ACK-081).
+- Status: TODO.
+
+### TODO ACK-081 (NEW): Extract hardcoded UI strings into the dictionaries (en/uk/ru)
+
+- WHAT: Replace **every hardcoded user-facing UI string** in the SPA with a `t('key')` call against the ACK-080 dictionaries, and fill `en` (source), `ru` (the current literals, moved verbatim), and `uk` (Ukrainian translation). Work component-by-component (chrome/TopBar, wiki-nav, reader tabs Читать/Править/История, graph "Связи"/"Обратные ссылки", search "Поиск", auth, propose, moderation, map "Карта мира", empty/loading notes like "Загрузка связей.", "Пока нет."). Use stable hierarchical keys (e.g. `graph.relations`, `reader.tabs.history`, `search.label`). Do NOT touch page **content** (articles stay in their content language) — only chrome. After extraction the **default UI is English** (ACK-080 default), with the same text available in `ru`/`uk`. Update affected component tests to query by role/test-id or the English string. Keep the `en` key set authoritative; ensure `uk`/`ru` have no missing keys (type-checked).
+- WHERE:
+  Layer `frontend`: `frontend/src/i18n/{en,uk,ru}.ts` (fill), and every component with literals — `frontend/src/features/{chrome,graph,reader,search,auth,propose,moderation,map}/**`, `frontend/src/app/AppShell.tsx`.
+  Tests: update `frontend/src/**/*.test.tsx` that assert on Russian literals to the new default (English) or role/test-id queries.
+  Swagger/docs: none.
+- WHY: This is the concrete realization of "base language = English" (ADR-0003): today's strings are hardcoded Russian, so English-base is impossible until they live in dictionaries. Doing it as one mechanical pass after the scaffold keeps it reviewable; splitting from ACK-080 keeps each step small.
+- References: `docs/adr/0003-language-url-scheme-and-english-base.md`, `frontend/src/i18n/*` (ACK-080), `frontend/src/features/graph/GraphPanel.tsx` (example literals: "Связи", "Обратные ссылки", "Загрузка связей."), CLAUDE.md §6.
+- Backward compatibility: Yes (text relocated, not removed; ru/uk preserve all strings).
+- Status: TODO.
+
+### TODO ACK-082 (NEW): Language switcher in the global bar (UI locale, independent of content)
+
+- WHAT: Add a **UI language switcher** to the global utility bar (`frontend/src/features/chrome/TopBar.tsx`), driven by the ACK-080 `locales` registry (renders one option per registered locale — no hardcoded list). Selecting a locale updates the `LocaleProvider` active locale and persists it to `localStorage`; the whole UI re-renders via `useT()`. The switcher changes **UI chrome only** — it does **not** change the content language or navigate (ADR-0003: UI and content language are independent). Default selection is English. Add `<html lang>` syncing to the active UI locale for accessibility. Vitest test: switching updates rendered chrome strings and persists; default is English; the registry drives the option list. (Content-language switching — choosing which translation of an article to read — is the ACK-027/028 + ACK-075 concern, not this control.)
+- WHERE:
+  Layer `frontend`: `frontend/src/features/chrome/TopBar.tsx` (switcher UI), `frontend/src/i18n/LocaleProvider.tsx` (setter/persist), `frontend/src/app/AppShell.tsx` (pass-through), `frontend/src/config.ts` (storage key).
+  Tests: `frontend/src/features/chrome/TopBar.test.tsx` (new/extended; switch + persist + default + registry-driven).
+  Swagger/docs: `README.md` — note the UI language switcher and supported locales.
+- WHY: Lets readers/contributors use the wiki in English/Ukrainian/Russian (and future locales) regardless of which content language they are reading — the visible payoff of Phase 16. Keeping it chrome-only avoids conflating it with content translation (a frequent source of bugs the ADR guards against).
+- References: `docs/adr/0003-language-url-scheme-and-english-base.md`, `frontend/src/i18n/index.ts` (registry, ACK-080), `frontend/src/features/chrome/TopBar.tsx` (ACK-030), CLAUDE.md §6.
+- Backward compatibility: Yes (additive control; default English preserves ACK-081 behavior).
+- Status: TODO.
+
+### TODO ACK-083 (NEW): Seed an English main page in the main page's translation group
+
+- WHAT: Ensure the home page exists in the **base content language (English)** as a member of the main page's translation group, so an English-base wiki has an English home while the existing Russian main page (ACK-037) stays. Add a forward migration `migrations/mongodb/2026*_seed_main_page_en.json` that creates an English main `pages` document + first published revision (welcome markdown with a few `[[wikilinks]]`), in the **same `translation_group`** as the seeded Russian main page (per the ACK-027 language model: `language:"en"`, shared group key), authored by the inert **`system-author`** account (ACK-060). Keep the Russian main page (`language:"ru"`) as-is — no auto-translation, no fallback. The `/` route resolves to the active content language's main page (English by default), falling back to the configured `WIKI_MAIN_PAGE_SLUG` page when a language's home is missing per the normal missing-page rules. Add a migrate smoke test asserting both main pages exist, share a translation group, and resolve independently.
+- WHERE:
+  Layer `deploy`: `migrations/mongodb/2026*_seed_main_page_en.json` (new).
+  Layer `handler`: `internal/handlers/site.go` / `internal/config.go` — only if `GET /wiki/site` must expose a per-language main slug (extend minimally; otherwise none).
+  Tests: `cmd/migrate/main_test.go` (extend; both main pages exist, shared translation_group, independent resolution).
+  Swagger/docs: `migrations/mongodb/2026*_seed_main_page_en.json`; note in `README.md`.
+- WHY: With English as the base language and `/{lang}/` URLs (ADR-0003), `/en/...` is the default entry, so a fresh install must have an English home; relying on the Russian page would violate the no-fallback rule. Depends on ACK-027 (translation groups) and ACK-060 (`system-author`).
+- References: `docs/adr/0003-language-url-scheme-and-english-base.md`, `plan.md` ACK-027 (translation groups, revised), ACK-037 (main page), ACK-060 (`system-author`), `migrations/mongodb/202606210001_seed_ackordion_articles.json` (seed pattern).
+- Backward compatibility: Yes (additive seed; Russian main page unchanged).
+- Status: TODO.
+
+---
+
+## Phase 17 — Contributor onboarding clarity (docs + test)
+
+### TODO ACK-090 (NEW): Make the contributor-onboarding model explicit and correct the AIC
+
+- WHAT: Resolve the documented contradiction and lock in the chosen onboarding model: **open self-registration grants `contributor`** (already implemented — `account.DefaultRegisteredRoleID = RoleIDContributor`, assigned in `internal/handlers/auth.go` `Register`), **proposing requires login**, and **publishing stays moderator-only**. (1) Correct `docs/aic.md`: the Business Case says "any visitor can propose" while the design requires login — change it to the accurate "any visitor can **register** and propose; moderators publish" (and reconcile the Functional Overview wording). (2) Add a short **"Contributing"** section to `README.md` describing register → propose → moderator review → publish, and the role ladder. (3) Add a Playwright `e2e/register-propose.spec.ts` (or extend the existing propose-flow e2e) asserting a freshly **registered** account can immediately submit a proposal (proving the auto-contributor grant end-to-end) and that an anonymous user cannot. No code/behavior change to the backend is expected — if the e2e reveals registration is gated or the scope is not granted, fix that minimally and note it.
+- WHERE:
+  Layer `handler`: `internal/handlers/auth.go` / `internal/domain/account/roles.go` — verify only (change only if the e2e proves a gap).
+  Layer `frontend`: `frontend/e2e/register-propose.spec.ts` (new) or extend `frontend/e2e/propose-flow.spec.ts`.
+  Tests: the new/extended e2e; any existing auth/proposal tests stay green.
+  Swagger/docs: `docs/aic.md` (Business Case + Functional Overview wording), `README.md` (Contributing section).
+- WHY: The owner's requirement #3 ("invite more people to add; moderators apply changes") is already implemented but mis-documented, which will mislead future contributors and agents. Making it explicit + an end-to-end test guards the invite path; correcting the AIC removes a doc/code conflict that CLAUDE.md §9 says must be resolved, not left to "guess".
+- References: `internal/domain/account/roles.go` (`DefaultRegisteredRoleID`), `internal/handlers/auth.go` (`Register`), `internal/handlers/middleware.go` (proposals require auth), `docs/aic.md` (Business Case, Functional Overview), `CONTEXT.md` (Editorial workflow), CLAUDE.md §9.
+- Backward compatibility: Yes (docs + test; code unchanged unless a gap is found).
 - Status: TODO.
 
 ---
