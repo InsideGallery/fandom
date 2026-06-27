@@ -119,6 +119,32 @@ page in a translation group, and missing translations stay missing so contributo
 
 ---
 
+## Phase 9.6 — Seed integrity gap (review 2026-06-27 — execute before the main-page work)
+
+> Review finding: ACK-051 repointed the seeded-article author to the **string sentinel** `"system-author"`
+> (`migrations/mongodb/202606210001_seed_ackordion_articles.json:279`), but **no account document with that id
+> exists** — the rotation migration `202606210004` only neutered the two old admin accounts, it did not create a
+> system author. So every seeded revision's `published_by` is a dangling reference, and ACK-037 (next TODO) is told to
+> author the main page "with the system id from ACK-051" — an id that does not resolve. Account `_id` is a plain
+> `string` (`internal/domain/account/entity.go:19`), so a fixed-id inert account is the simplest fix. This block runs
+> before Phase 10 so the system author exists when ACK-037 seeds the main page.
+
+### TODO ACK-060 (NEW): Seed an inert "system" author account so `published_by` resolves
+
+- WHAT: Create a real but **inert** system author account so seeded/imported content and the ACK-037 main page reference a resolvable author instead of a dangling sentinel. Add a forward migration `migrations/mongodb/2026*_seed_system_author_account.json` that upserts one account with the **fixed id** `"system-author"` (matches the existing `published_by:"system-author"` in `202606210001_seed_ackordion_articles.json:279`, so no article repoint is needed — verify the string id round-trips through `repository/accounts.go` decode since `account.Account.ID` is `string`), `email:"system@local"` (or empty), `password:null` (login-disabled, like the ACK-051 rotation), `role_id:"reader"`, `extra_scopes:[]`, and a human display field `name:"Система"` (add a `Name string bson:"name,omitempty" json:"name,omitempty"` field to `internal/domain/account/entity.go` if one does not exist — additive). The account must be unable to log in (null password is already rejected by the bcrypt compare path; confirm `account.Service` login rejects a null/empty hash). This account is the canonical author id that ACK-037's main-page seed and any future seed/import default should use. Do NOT grant it any write scope. Honor forward-only migration rules (no edits to applied migrations).
+- WHERE:
+  Layer `domain`: `fandom/internal/domain/account/entity.go` (additive `Name` field if missing), `fandom/internal/domain/account/service.go` (confirm null/empty password hash cannot authenticate).
+  Layer `repository`: n/a (reuses `repository/accounts.go` decode; verify string `_id` decodes).
+  Layer `deploy`: `fandom/migrations/mongodb/2026*_seed_system_author_account.json` (new).
+  Tests: a migrate smoke test asserting the `system-author` account exists, has no usable password, and `reader` role (extend `fandom/cmd/migrate/main_test.go`); an `account` service test that a null/empty password hash is rejected at login.
+  Swagger/docs: note in `fandom/docs/runbook-secrets.md` that `system-author` is an inert seed identity (not a credential).
+- WHY: A `published_by` that points at no account makes the revision-history change log (ACK-042/043), breadcrumbs/tools (ACK-033), and any future contributions view show an unresolvable author, and ACK-037 cannot honor its own instruction to author the main page with the "system id from ACK-051". A fixed-id, login-disabled account closes the dangling reference with one additive migration (KISS) and stays consistent with the no-baked-credential rule (ACK-050/051).
+- References: `migrations/mongodb/202606210001_seed_ackordion_articles.json:279`, `migrations/mongodb/202606210004_rotate_seeded_admin_credentials.json`, `internal/domain/account/entity.go:19`, `internal/domain/account/service.go`, `internal/repository/accounts.go`, ACK-051, ACK-037, `docs/aic.md` (R11, H12).
+- Backward compatibility: Yes (additive seed + optional additive field; existing `published_by` strings now resolve).
+- Status: DONE.
+
+---
+
 ## Phase 10 — Classic Fandom reskin (frontend)
 
 > Tokens in `frontend/src/styles/tokens.css` are **not changed** by any Phase 10 task. All layout lives in
@@ -204,7 +230,7 @@ page in a translation group, and missing translations stay missing so contributo
 
 ### TODO ACK-037 (NEW): Main page as a regular, editable, proposable wiki page
 
-- WHAT: Make the site's **main page an ordinary `pages` document** that is read, proposed, edited, and versioned exactly like any article — not a hardcoded shell (reference: `demo.peri.wiki/wiki/Main_Page` and the Terraria Fandom main page, which are normal editable pages). (1) Backend: add `MainPageSlug string` to `internal/config.go` (`WIKI_MAIN_PAGE_SLUG`, default e.g. `glavnaya`) and expose it to the SPA via a tiny public endpoint `GET /api/v1/wiki/site` returning `{ "main_page_slug": "...", "site_title": "..." }` (register on `wikiRoutes.Public` before `RegisterSPA`, honor the error-handler gotcha). Add a seed migration `migrations/mongodb/2026*_seed_main_page.json` that creates the main page + its first published revision (welcome markdown with a few `[[wikilinks]]`) so a fresh install has an editable home; author it with the bootstrap/system id from ACK-051 (not a baked credential). (2) Frontend: in `frontend/src/app/AppShell.tsx`, fetch `/site` on load and set `homeSlug` from `main_page_slug` (fall back to `sortedPages[0]` when unset); make the `/` route resolve to that slug and render it through the normal `ReaderArticle` so the **Читать / Править / История** tabs (ACK-033) and the propose→review→publish flow all operate on the main page. Show the cover hero (the ACK-033 `showCover` gate) on the main page. Keep `/` and `/pages/{main_page_slug}` as equivalent URLs. Add `getSite()` to `frontend/src/api/client.ts`.
+- WHAT: Make the site's **main page an ordinary `pages` document** that is read, proposed, edited, and versioned exactly like any article — not a hardcoded shell (reference: `demo.peri.wiki/wiki/Main_Page` and the Terraria Fandom main page, which are normal editable pages). (1) Backend: add `MainPageSlug string` to `internal/config.go` (`WIKI_MAIN_PAGE_SLUG`, default e.g. `glavnaya`) and expose it to the SPA via a tiny public endpoint `GET /api/v1/wiki/site` returning `{ "main_page_slug": "...", "site_title": "..." }` (register on `wikiRoutes.Public` before `RegisterSPA`, honor the error-handler gotcha). Add a seed migration `migrations/mongodb/2026*_seed_main_page.json` that creates the main page + its first published revision (welcome markdown with a few `[[wikilinks]]`) so a fresh install has an editable home; author it with the inert **`system-author`** account id seeded by ACK-060 (not a baked credential; ACK-051 only neutered the old admins and did not create a system author). (2) Frontend: in `frontend/src/app/AppShell.tsx`, fetch `/site` on load and set `homeSlug` from `main_page_slug` (fall back to `sortedPages[0]` when unset); make the `/` route resolve to that slug and render it through the normal `ReaderArticle` so the **Читать / Править / История** tabs (ACK-033) and the propose→review→publish flow all operate on the main page. Show the cover hero (the ACK-033 `showCover` gate) on the main page. Keep `/` and `/pages/{main_page_slug}` as equivalent URLs. Add `getSite()` to `frontend/src/api/client.ts`.
 - WHERE:
   Layer `handler`: `fandom/internal/config.go` (`MainPageSlug`), `fandom/internal/handlers/site.go` (new, `GET /api/v1/wiki/site`) or `pages.go`, `fandom/internal/handlers/routes.go`.
   Layer `frontend`: `fandom/frontend/src/api/client.ts` (`getSite`), `fandom/frontend/src/app/AppShell.tsx` (home → `main_page_slug`, `homeSlug`), `fandom/frontend/src/features/reader/ReaderArticle.tsx` (cover on main).
@@ -213,7 +239,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Like MediaWiki/Fandom, the most-visited page must be ordinary editable content so contributors can propose changes to it; hardcoding the home blocks the editorial workflow on the main page.
 - References: `demo.peri.wiki/wiki/Main_Page` and the Terraria Fandom main page (UX reference), `internal/domain/page/service.go` (`GetBySlug`), `internal/handlers/pages.go`, `frontend/src/app/AppShell.tsx` (`homeSlug`, `sortedPages[0]`), `docs/aic.md` (H3).
 - Backward compatibility: Yes (additive; falls back to first page when `MainPageSlug` unset).
-- Status: TODO.
+- Status: DONE.
 
 ---
 
@@ -417,6 +443,87 @@ page in a translation group, and missing translations stay missing so contributo
 
 ---
 
+## Phase 14 — Architecture & integrity gaps (review 2026-06-27)
+
+> Findings from an MDCA/KISS architecture review of the live tree. The codebase is fundamentally sound — dependency
+> direction is clean (no domain package imports Fiber/Mongo/net/http/minio), ports are defined in the domain and
+> implemented by `internal/repository`, there are no `util/common/manager` layers, and the importer reuses the same
+> `page.Service.PublishRevision` write path as the website (so Phase 11's new derived fields flow to imported content
+> for free). These blocks close the few real gaps the review found. They are placed after the owner-priority reskin
+> and features, and are additive/behavior-preserving.
+
+### TODO ACK-061 (NEW): Enforce the dependency-direction rule with a linter (not convention only)
+
+- WHAT: Make the MDCA dependency rule machine-checked instead of convention-only. Today `.golangci.yml` enables `forbidigo`/`goimports` etc. but **nothing forbids the domain from importing infrastructure** — the clean import direction is maintained by hand. Add a `depguard` rule set to `.golangci.yml` (it is already a golangci-lint built-in, no new tool): (1) deny any import of `github.com/gofiber/*`, `go.mongodb.org/*`, `github.com/minio/*`, `net/http`, and `github.com/InsideGallery/fandom/internal/repository` **from files under** `internal/domain/...`; (2) deny `internal/handlers` from importing `internal/repository` directly (handlers go through domain services); (3) deny `pkg/...` (the framework-light copied packages + markdown/diff) from importing `internal/...`. Keep the rules as an allow/deny list keyed by path prefix. Run `golangci-lint run ./...` to prove the current tree passes, and confirm the CI workflow (`.github/workflows/ci.yml`, the `golangci-lint-action@v7` step) picks up the new config so a future violation fails the build. Do not change any production code — this is a guardrail only.
+- WHERE:
+  Layer `handler`: n/a (lint config only).
+  Layer `repository`: n/a.
+  Layer `domain`: n/a (the rule protects it; no code change).
+  Tests: `fandom/.golangci.yml` (depguard rules); `fandom/.github/workflows/ci.yml` (verify the lint step runs the rules); a deliberate throwaway import test is **not** required — the green run on the existing tree is the assertion.
+  Swagger/docs: a one-line note in `fandom/CLAUDE.md` §4 that the dependency direction is now linter-enforced.
+- WHY: MDCA explicitly says "enforce with package-import linters (`go-arch-lint`, `depguard`) where possible." The architecture's central invariant (imports flow inward, domain is infra-free) is currently protected only by reviewer discipline; one careless `import "go.mongodb.org/..."` in a domain file would pass CI today. Encoding it in `depguard` is the cheapest durable guarantee and matches the house standard.
+- References: `.golangci.yml`, `.github/workflows/ci.yml`, `internal/domain/`, `docs/aic.md` (Quality Goal 1), `frogoai:mdca.md` (The Dependency Rule, "Enforce with package-import linters").
+- Backward compatibility: Yes (lint-only guardrail; current tree already complies).
+- Status: TODO.
+
+### TODO ACK-062 (NEW): Stop sharing `pkg/markdown` types as both persistence fields and transport DTOs
+
+- WHAT: Close the one genuine DTO/model-separation violation the review found. The goldmark output types `markdown.Link` / `markdown.Heading` / `markdown.Infobox` (`pkg/markdown/{wikilink.go,render.go,infobox.go}`, **`json` tags only**) are embedded simultaneously into (a) the persistence model `PageRevision` (`internal/domain/page/revision.go:25-27`, with field-level `bson` tags) **and** (b) the transport DTOs `PageReadResponse`/`RevisionPublishResponse` (`internal/handlers/pages.go:42-44`, `proposals.go:61-63`). One `pkg` type is thus the DB document shape *and* the public API shape, coupling storage to transport through a helper package. Separately, `graph.PageLinks` (`internal/domain/graph/service.go:18-24`) is a **bson-tagged Mongo projection living inside the domain package**, decoded directly by `repository/pages.go` `decodePageLinks` — the domain owns a persistence layout. Fix, **preserving the current JSON and BSON wire/document shapes exactly** (additive, no data migration): (1) introduce explicit storage structs in `internal/domain/page` (or a small persistence type) for the stored derived fields with their own `bson` tags, and explicit response DTO structs in `internal/handlers` (or `internal/dto`) with `json` tags, and map `markdown.*` → storage at `PublishRevision` and storage → DTO at the handler boundary; (2) move the bson-tagged projection out of `domain/graph` into a `repository`-owned struct, leaving the graph port returning a clean tag-free domain value. Keep `markdown.Render`'s 4-value signature unchanged (CLAUDE.md §5.9). Verify byte-for-byte identical JSON via the existing handler tests and identical BSON via a round-trip repository test before/after.
+- WHERE:
+  Layer `domain`: `fandom/internal/domain/page/revision.go` (storage structs for `links`/`headings`/`infobox`), `fandom/internal/domain/page/service.go` (`PublishRevision` maps `markdown.*` → storage), `fandom/internal/domain/graph/service.go` (port returns tag-free `PageLinks`).
+  Layer `repository`: `fandom/internal/repository/pages.go` (`decodePageLinks` + its own bson projection struct), `fandom/internal/repository/revisions.go` (decode/encode of the new storage shape).
+  Layer `handler`: `fandom/internal/handlers/pages.go` (`PageReadResponse` DTO mapping), `fandom/internal/handlers/proposals.go` (`RevisionPublishResponse` DTO mapping).
+  Tests: `fandom/internal/handlers/pages_test.go`/`proposals_test.go` (JSON shape unchanged), `fandom/internal/repository/revisions_test.go`/`pages_test.go` (BSON round-trip unchanged), `fandom/internal/domain/graph/service_test.go`.
+  Swagger/docs: none (shapes unchanged); optional godoc on the new mapper.
+- WHY: MDCA's core rule is "DTOs and models are separate types, even when fields look identical" — reusing a single `json`-tagged `pkg` type as the stored field *and* the API payload means a change to `markdown.Link`'s JSON silently alters both the database documents and the public contract. Decoupling at the boundary (with shapes preserved) restores the separation and removes the domain's ownership of a Mongo projection layout. **KISS caveat for the executor:** keep the mapping thin — do not introduce a parallel type hierarchy or a mapping framework; if a field genuinely never diverges, a direct struct copy is enough. The goal is removing the *shared* type, not adding ceremony.
+- References: `internal/domain/page/revision.go:25-27`, `internal/handlers/pages.go:42-44`, `internal/handlers/proposals.go:61-63`, `pkg/markdown/{wikilink.go,render.go,infobox.go}`, `internal/domain/graph/service.go:18-24`, `internal/repository/pages.go` (`decodePageLinks`), `docs/aic.md` (Quality Goal 1), `frogoai:mdca.md` (DTO vs model; "Repository returns DTOs" / "Handler reads model" anti-patterns), CLAUDE.md §5.9.
+- Backward compatibility: Yes (wire/document shapes preserved byte-for-byte; pure internal type refactor).
+- Status: TODO.
+
+### TODO ACK-063 (NEW): Resolve `published_by` to an author display name in revision/page responses
+
+- WHAT: Surface a human author instead of a raw id wherever `published_by` is shown. `PageRevision.PublishedBy` and the response DTOs carry only the raw account id string (`internal/handlers/proposals.go:64,234`); the revision-history list/read (ACK-042), the article tools/breadcrumbs (ACK-033), and any future contributions view render that id verbatim. Add author resolution: (1) in the revision-history handlers (ACK-042's `RevisionSummaryResponse`/`RevisionReadResponse`) and `PageReadResponse`, include an `author` object `{ id, name, email? }` resolved from the account repository — **batch-resolve** the distinct `published_by` ids for a revision list in one `accounts.find({_id:{$in:[...]}})` call (no N+1), reusing the `system-author`/`Name` field from ACK-060. (2) When an id does not resolve (legacy/deleted), fall back to a neutral label (e.g. the id or "—") rather than failing. (3) Frontend (`frontend/src/features/history/RevisionHistory.tsx` from ACK-043 and `ReaderArticle.tsx` tools) render `author.name` with the email as a title/tooltip. Add a small `account.Service`/repo method `NamesByIDs(ctx, ids []string) (map[string]AuthorRef, error)` (domain port + repo impl) so the resolution stays in the account bounded context and is reused by both handlers. Honor the error-handler gotcha.
+- WHERE:
+  Layer `domain`: `fandom/internal/domain/account/{port.go,service.go}` (`NamesByIDs` / `AuthorRef`).
+  Layer `repository`: `fandom/internal/repository/accounts.go` (`$in` batch lookup).
+  Layer `handler`: `fandom/internal/handlers/revisions.go` (ACK-042) + `fandom/internal/handlers/pages.go` (author in `PageReadResponse`); inject the account service where revisions/pages are wired (`internal/app/runtime.go`).
+  Layer `frontend`: `fandom/frontend/src/features/history/RevisionHistory.tsx`, `fandom/frontend/src/features/reader/ReaderArticle.tsx`, `fandom/frontend/src/api/client.ts` (author field on revision/page types).
+  Tests: `fandom/internal/repository/accounts_test.go` (`NamesByIDs` batch), `fandom/internal/handlers/revisions_test.go` (author resolved, unresolved fallback), `frontend` history/reader tests render the name.
+  Swagger/docs: godoc on the new endpoints; note the author shape.
+- WHY: A wiki's change log is worthless if it shows opaque ids; "who changed this" is the point of revision history (Editorial integrity, Quality Goal 2). Resolving names in a single batched lookup keeps the read path fast (Quality Goal 3) and the logic inside the account context (MDCA bounded context). Depends on ACK-042/043 (history endpoints + UI) and ACK-060 (a resolvable system author).
+- References: `internal/handlers/proposals.go:64,234`, `internal/domain/page/revision.go:28`, `internal/domain/account/entity.go`, ACK-042, ACK-043, ACK-060, `docs/aic.md` (Quality Goals 2 & 3).
+- Backward compatibility: Yes (additive `author` field alongside the existing `published_by`).
+- Status: TODO.
+
+### TODO ACK-064 (NEW): Finish-or-remove the half-disabled email-confirmation path
+
+- WHAT: Resolve the dead-ish email-confirmation wiring. `internal/app/runtime.go` constructs an email confirmation sender (`internal/email/confirmation.go`) and `internal/handlers/routes.go` (~line 154-155) wires it, but the confirm route is **commented out**, leaving a half-enabled feature and unreferenced wiring. Decide and implement one of two KISS outcomes (the AIC defers SMTP/email verification under H5 "until needed", so removal is the default): **(A, default) Remove** — delete the commented route, the sender construction in `runtime.go`, and `internal/email/confirmation.go` if a `grep` proves nothing else references it; keep `accounts`' confirmation fields if they are used by registration, otherwise drop them too. **(B) Gate behind config** — only if the maintainer wants confirmation now: add `WIKI_EMAIL_CONFIRMATION_ENABLED` (+ SMTP env) to `internal/config.go`, enable the route only when set, and finish the flow with a test. Pick (A) unless the owner asks for email; document the choice. Run `go build ./... && go test ./... && golangci-lint run` after.
+- WHERE:
+  Layer `handler`: `fandom/internal/handlers/routes.go` (remove the commented route or gate it), `fandom/internal/app/runtime.go` (sender wiring).
+  Layer `domain`: `fandom/internal/email/confirmation.go` (delete if unused), `fandom/internal/domain/account/` (confirmation fields, only if proven unused).
+  Layer `repository`: n/a.
+  Tests: remove tests covering deleted code, or add a confirmation flow test if option (B); existing suite stays green.
+  Swagger/docs: `fandom/.env.example` (only if option B adds env); note the decision in `fandom/docs/aic.md` H5.
+- WHY: Commented-out routes and constructed-but-unused senders are exactly the "no dead code" Clean Code smell the house standard rejects; a half-wired security-adjacent feature is worse than none. Resolving it (almost certainly by removal, per H5's YAGNI) shrinks the surface and removes reviewer confusion (KISS).
+- References: `internal/app/runtime.go`, `internal/handlers/routes.go` (~154-155), `internal/email/confirmation.go`, `docs/aic.md` (H5), CLAUDE.md §4 (no dead code), `frogoai:KISS.md` (What KISS Rejects).
+- Backward compatibility: Yes (removes unreachable wiring, or adds opt-in env-gated behavior).
+- Status: TODO.
+
+### TODO ACK-065 (NEW): SPA session validation + 401 auto-recovery (stop trusting stale localStorage tokens)
+
+- WHAT: Make the SPA's logged-in state reflect a **valid** token, not just a present one, and recover gracefully when the server rejects it. Today `loadStoredAuth()` (`frontend/src/features/auth/AuthContext.tsx:101-115`) reads the token from `localStorage` and trusts it with no validation, so the UI shows the user as authenticated (email + "Предложить правку") even after the token has **expired** (8 h `EmailTokenDuration`) or was signed with a **different `WIKI_JWT_SECRET`** by an earlier server run. The failure only surfaces as `invalid or expired token` (HTTP 401) on the first protected write (e.g. `POST /api/v1/wiki/proposals`), which is confusing. Fix two things: (1) **Validate on load** — in `AuthProvider` (`AuthContext.tsx:25`), when a stored token exists, call `authClient.me(token)` once on mount; on success refresh the stored `account` from the `MeResponse`, on failure (any error / 401) call `clearStoredAuth()` + reset to logged-out so the UI immediately shows the login affordance instead of a dead session. Expose a transient `status: 'loading' | 'authenticated' | 'anonymous'` (or `isValidating` boolean) so the chrome can avoid flashing a logged-in state before validation resolves. (2) **401 auto-recovery** — centralize handling so that any API 401 clears the session and surfaces a "session expired, please log in again" message rather than a raw error. Both `WikiApiError` (`api/client.ts:118-124`) and `AuthApiError` (`features/auth/api.ts:50-55`) already carry `.status`; add a small shared hook/util (e.g. in `AuthContext` expose an `onUnauthorized()` that runs `logout()`) and have the propose/moderation/admin call sites (`features/propose/api.ts`, `features/moderation/api.ts`) route a caught `status === 401` through it. Keep it KISS — no token-refresh flow (H5 has no refresh token); expired = re-login. Do NOT change any backend behavior; this is frontend-only.
+- WHERE:
+  Layer `frontend`: `frontend/src/features/auth/AuthContext.tsx` (validate stored token via `me()` on mount, `status`/`isValidating`, `onUnauthorized`/`logout` on 401), `frontend/src/app/AppShell.tsx` (consume validating state; route caught 401s from propose/moderation through `onUnauthorized`), `frontend/src/features/propose/api.ts` / `frontend/src/features/moderation/api.ts` call sites (surface 401 as session-expired), optionally `frontend/src/api/client.ts` (shared 401 detection helper).
+  Layer `handler`/`domain`/`repository`: n/a (frontend-only; reuses existing `GET /api/v1/auth/me`).
+  Tests: `frontend/src/features/auth/AuthContext.test.tsx` (new or extended: invalid stored token is cleared on mount via a mocked failing `me()`; valid token refreshes account), a propose/moderation test asserting a 401 response clears auth and shows the login/“session expired” state.
+  Swagger/docs: none.
+- WHY: A logged-in UI backed by an unvalidated token makes a normal, expected condition (8 h expiry, or a dev restart with a changed `WIKI_JWT_SECRET`) look like a broken propose flow — exactly the `invalid or expired token` confusion observed locally. Validating on load and treating 401 as “session expired → re-login” aligns the client with the server's snapshot-at-login, no-revocation model (H5/R5) and is a small, self-contained frontend fix.
+- References: `frontend/src/features/auth/AuthContext.tsx:101-115,25,70-72`, `frontend/src/features/auth/api.ts:63,87` (`me`), `frontend/src/api/client.ts:118-124`, `frontend/src/features/propose/api.ts:95,105-111`, `pkg/middlewares/email_jwt.go:76-89` (the 401 source), `pkg/middlewares/claims.go:37` (8 h TTL), `docs/aic.md` (H5, R5).
+- Backward compatibility: Yes (frontend-only; a valid session behaves exactly as today, an invalid one now self-clears instead of dead-ending).
+- Status: TODO.
+
+---
+
 ## Deferred backlog (documented, not queued)
 
 Lower-value periwiki features, recorded for later. They are **not** `### TODO` blocks (so `agent.sh` skips them);
@@ -434,3 +541,28 @@ promote one to a numbered TODO when a concrete need appears.
   maps to `revisions.find({published_by: id}).sort({published_at:-1})`.
 - **Category hierarchy (sub-categories)** — periwiki:docs/plans/2026-02-02-taxonomy-system-design.md. ACK-040 ships flat
   categories; hierarchy via Mongo `$graphLookup` over a small `{child,parent}` collection can follow if depth is wanted.
+
+### Borderline review findings (2026-06-27) — not yet worth a TODO
+
+These are KISS/clarity smells the architecture review noted that do **not** currently cause bugs; promote to a numbered
+TODO only if they start to bite.
+
+- **Hand-rolled SPA router approaching its limit.** `frontend/src/app/AppShell.tsx` is ~729 lines with 11 route kinds and
+  two hand-maintained parallel maps (`readRouteFromLocation` ↔ `routePath`) that must be kept in sync by hand. Phase 11/12
+  add more (history+revisionID, categories, `category/:name`, language prefixes), raising drift risk. If it grows further,
+  extract a single ordered route table (pattern → kind parser → path builder) — **without** adding a router library (YAGNI,
+  H7 keeps routing dependency-free).
+- **Variadic-as-optional-injection inconsistency.** `handlers.New(..., pageService ...*Service)` and
+  `proposal.NewService(..., pagePublisher ...PagePublisher)` use a variadic to fake an optional dependency, then guard
+  every method with `if s.x == nil`. The `account` service already uses a clean `...Option` pattern. Standardize on the
+  Option pattern (or make the dependency required) to remove scattered runtime nil-guards. Behavior-preserving cleanup.
+- **Media repo capability hidden behind runtime type assertions.** `page/service.go` does
+  `s.pages.(MediaPageRepository)` / `s.revisions.(MediaRevisionRepository)` inside the media methods instead of declaring
+  those deps in the constructor, so a required capability surfaces only as a runtime `ErrInvalidInput`. Make the media
+  dependency explicit at construction if these methods stay.
+- **GraphPanel renders backlinks twice** when the "Связи" widget is open (its own "Обратные ссылки" block + the inline
+  article backlinks from ACK-035). ACK-047 already plans to consolidate to a single ranked "Relevant links" table — fold
+  the redundancy fix into that task; no separate work needed.
+- **`sortPagesByUpdatedDesc` (AppShell.tsx) wastes its title pre-sort** — it sorts by title then re-sorts by `updated_at`
+  with a `return 0` tie-breaker that discards the title order, so the first sort is dead work. Trivial cleanup; can ride
+  along with ACK-055 (frontend config) or any "Свежие правки" touch.

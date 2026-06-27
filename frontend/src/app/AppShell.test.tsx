@@ -1,0 +1,289 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type {
+  ApiEnvelope,
+  PageGraph,
+  PageList,
+  PageRead,
+  PageSummary,
+  SiteInfo,
+} from '@/api/client';
+import { AuthProvider } from '@/features/auth/AuthContext';
+
+import AppShell from './AppShell';
+
+describe('AppShell', () => {
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+    vi.stubGlobal('fetch', vi.fn(mockWikiFetch));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('renders the API-backed reader shell and searches pages', async () => {
+    render(
+      <AuthProvider>
+        <AppShell />
+      </AuthProvider>,
+    );
+
+    expect(screen.getByTestId('site-shell')).not.toHaveClass('has-meta');
+    expect(screen.getByRole('navigation', { name: 'Навигация' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Список страниц' })).toBeInTheDocument();
+    expect(screen.getByTestId('reader-panel')).toBeInTheDocument();
+    expect(screen.queryByTestId('network-panel')).not.toBeInTheDocument();
+
+    const globalBar = screen.getByRole('banner');
+    expect(within(globalBar).getByRole('link', { name: 'BLACK HORIZON 1908' })).toBeInTheDocument();
+    expect(within(globalBar).getByRole('searchbox', { name: 'Поиск' })).toBeInTheDocument();
+
+    expect(await screen.findAllByRole('heading', { name: 'Аккардион', level: 1 })).toHaveLength(2);
+    expect(screen.getByTestId('fact-grid')).toHaveTextContent('Столица');
+    expect(screen.getByRole('navigation', { name: 'Содержание' })).toBeInTheDocument();
+
+    fireEvent.change(within(globalBar).getByRole('searchbox', { name: 'Поиск' }), {
+      target: { value: 'вир' },
+    });
+
+    await waitFor(() => {
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/wiki/search?'),
+        expect.any(Object),
+      );
+    });
+
+    const nav = screen.getByRole('navigation', { name: 'Список страниц' });
+    expect(within(nav).queryByRole('searchbox')).not.toBeInTheDocument();
+    fireEvent.click(await within(nav).findByRole('link', { name: /Виренор/ }));
+
+    expect(await screen.findAllByRole('heading', { name: 'Виренор', level: 1 })).toHaveLength(1);
+
+    const rail = screen.getByRole('navigation', { name: 'Навигация' });
+    const graphToggle = within(rail).getByRole('button', { name: /Связи/ });
+    await waitFor(() => expect(graphToggle).toHaveTextContent('Связи 1/1'));
+    expect(graphToggle).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(graphToggle);
+
+    expect(graphToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('site-shell')).toHaveClass('has-meta');
+    expect(await screen.findByTestId('network-panel')).toBeInTheDocument();
+  });
+
+  it('uses main_page_slug from /site as homeSlug on initial load at /', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: Parameters<typeof fetch>[0]) => {
+        const url = requestURL(input);
+
+        if (url === '/api/v1/wiki/site') {
+          return jsonResponse<SiteInfo>({ main_page_slug: 'Виренор', site_title: 'Test Wiki' });
+        }
+
+        return mockWikiFetch(input);
+      }),
+    );
+
+    render(
+      <AuthProvider>
+        <AppShell />
+      </AuthProvider>,
+    );
+
+    expect(await screen.findAllByRole('heading', { name: 'Виренор', level: 1 })).toHaveLength(2);
+  });
+
+  it('renders the all pages, categories, and recent changes routes', async () => {
+    window.history.replaceState(null, '', '/pages');
+
+    render(
+      <AuthProvider>
+        <AppShell />
+      </AuthProvider>,
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'Все страницы', level: 1 }),
+    ).toBeInTheDocument();
+
+    await waitFor(() => {
+      const allPageLinks = within(screen.getByTestId('reader-panel')).getAllByRole('link');
+      expect(linkTitles(allPageLinks)).toEqual(['Аккардион', 'Виренор']);
+    });
+
+    const rail = screen.getByRole('navigation', { name: 'Навигация' });
+    fireEvent.click(within(rail).getByRole('link', { name: 'Категории' }));
+
+    expect(screen.getByRole('heading', { name: 'Категории', level: 1 })).toBeInTheDocument();
+    expect(screen.getByText(/скоро/i)).toBeInTheDocument();
+
+    fireEvent.click(within(rail).getByRole('link', { name: 'Свежие правки' }));
+
+    expect(screen.getByRole('heading', { name: 'Свежие правки', level: 1 })).toBeInTheDocument();
+
+    await waitFor(() => {
+      const recentLinks = within(screen.getByTestId('reader-panel')).getAllByRole('link');
+      expect(linkTitles(recentLinks)).toEqual(['Виренор', 'Аккардион']);
+    });
+  });
+});
+
+function mockWikiFetch(input: Parameters<typeof fetch>[0]): Promise<Response> {
+  const url = requestURL(input);
+
+  if (url === '/api/v1/wiki/site') {
+    return jsonResponse<SiteInfo>({ main_page_slug: 'Аккардион', site_title: 'Test Wiki' });
+  }
+
+  if (url.startsWith('/api/v1/wiki/pages?')) {
+    return jsonResponse<PageList>({
+      pages: [
+        pageSummary('page-2', 'Виренор', '2026-06-21T11:00:00Z'),
+        pageSummary('page-1', 'Аккардион', '2026-06-20T11:00:00Z'),
+      ],
+    });
+  }
+
+  if (url.startsWith('/api/v1/wiki/search?')) {
+    return jsonResponse<PageList>({
+      pages: [pageSummary('page-2', 'Виренор')],
+    });
+  }
+
+  if (url.match(/^\/api\/v1\/wiki\/pages\/[^/]+\/graph$/)) {
+    const slug = decodeURIComponent(url.replace('/api/v1/wiki/pages/', '').replace('/graph', ''));
+
+    return jsonResponse<PageGraph>(pageGraph(slug));
+  }
+
+  if (url.startsWith('/api/v1/wiki/pages/')) {
+    const slug = decodeURIComponent(url.replace('/api/v1/wiki/pages/', ''));
+
+    return jsonResponse<PageRead>(pageRead(slug));
+  }
+
+  return Promise.resolve(
+    new Response(JSON.stringify({ ok: false, error: { message: 'not found', code: 404 } }), {
+      status: 404,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  );
+}
+
+function jsonResponse<T>(data: T): Promise<Response> {
+  const envelope: ApiEnvelope<T> = { ok: true, data };
+
+  return Promise.resolve(
+    new Response(JSON.stringify(envelope), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  );
+}
+
+function requestURL(input: Parameters<typeof fetch>[0]): string {
+  if (typeof input === 'string') {
+    return input;
+  }
+
+  if (input instanceof URL) {
+    return input.pathname + input.search;
+  }
+
+  return input.url;
+}
+
+function linkTitles(links: HTMLElement[]): string[] {
+  return links.map((link) => link.querySelector('strong')?.textContent ?? '');
+}
+
+function pageSummary(id: string, title: string, updatedAt = '2026-06-20T11:00:00Z'): PageSummary {
+  return {
+    id,
+    slug: title,
+    title,
+    media_urls: [],
+    is_stub: false,
+    created_at: '2026-06-20T10:00:00Z',
+    updated_at: updatedAt,
+  };
+}
+
+function pageRead(slug: string): PageRead {
+  return {
+    ...pageSummary(slug, slug),
+    current_revision: `revision-${slug}`,
+    html: `<p>${slug} body with <a class="wiki-link" href="#/%D0%92%D0%B8%D1%80%D0%B5%D0%BD%D0%BE%D1%80">Виренор</a>.</p>`,
+    markdown: `# ${slug}`,
+    infobox: {
+      items: [{ key: 'Столица', value: '[[Виренор]]' }],
+      cover: { title: slug, kicker: 'BLACK HORIZON 1908' },
+    },
+    links: [
+      {
+        target: 'Виренор',
+        label: 'Виренор',
+        slug: 'Виренор',
+        title: 'Виренор',
+        resolved: true,
+      },
+    ],
+    headings: [
+      { level: 2, id: `${slug}-world`, text: 'Мир' },
+      { level: 3, id: `${slug}-history`, text: 'История' },
+      { level: 2, id: `${slug}-people`, text: 'Народы' },
+    ],
+    published_at: '2026-06-20T12:00:00Z',
+  };
+}
+
+function pageGraph(slug: string): PageGraph {
+  const relatedSlug = slug === 'Виренор' ? 'Аккардион' : 'Виренор';
+
+  return {
+    center: graphNode(slug, {
+      outbound_count: 1,
+      inbound_count: 1,
+    }),
+    graph: {
+      nodes: [
+        graphNode(slug, {
+          outbound_count: 1,
+          inbound_count: 1,
+        }),
+        graphNode(relatedSlug, {
+          inbound_count: 1,
+        }),
+      ],
+      edges: [{ from: slug, to: relatedSlug }],
+      adjacency: {
+        [slug]: [relatedSlug],
+        [relatedSlug]: [],
+      },
+      backlinks: {
+        [slug]: [relatedSlug],
+        [relatedSlug]: [slug],
+      },
+    },
+    backlinks: [graphNode(relatedSlug)],
+  };
+}
+
+function graphNode(
+  title: string,
+  overrides: Partial<PageGraph['center']> = {},
+): PageGraph['center'] {
+  return {
+    id: title,
+    page_id: `page-${title}`,
+    slug: title,
+    title,
+    missing: false,
+    stub: false,
+    outbound_count: overrides.outbound_count ?? 0,
+    inbound_count: overrides.inbound_count ?? 0,
+  };
+}
