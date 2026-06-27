@@ -287,7 +287,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Append-only revision history is non-negotiable for a wiki (vandalism/mistake recovery); the storage is done, so this is a small, high-value handler task that unblocks the История tab (ACK-043).
 - References: `internal/domain/page/service.go` (`ListRevisions` ~254, `GetRevision` ~280, `GetBySlug` ~173), `internal/repository/revisions.go` (`ListByPage` ~69, indexes), `internal/handlers/proposals.go` (`revisionPublishResponse`), `internal/handlers/pages.go` (`parsePageCursor`, `pageError`), periwiki:docs/plans/2026-02-02-old-revision-restore-design.md, `docs/aic.md`.
 - Backward compatibility: Yes (additive/parity-preserving change).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-043 (NEW): Revision-history UI (История tab → list, view, diff)
 

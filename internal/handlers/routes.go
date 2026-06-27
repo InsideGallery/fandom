@@ -145,7 +145,9 @@ func (h *Handler) InitRoutes() error {
 
 	if h.pageService != nil {
 		wikiRoutes.Public.Get("/pages", h.ListPages)
+		wikiRoutes.Public.Get("/pages/:slug/revisions", h.ListRevisions)
 		wikiRoutes.Public.Get("/pages/:slug", h.GetPage)
+		wikiRoutes.Public.Get("/revisions/:id", h.GetRevision)
 		wikiRoutes.Public.Get("/search", h.SearchPages)
 		wikiRoutes.Public.Get("/categories", h.ListCategories)
 		wikiRoutes.Public.Get("/categories/:name", h.ListPagesByCategory)
