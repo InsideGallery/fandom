@@ -79,6 +79,12 @@ func GetConfigFromEnv(prefix string) (*Config, error) {
 	return cfg, nil
 }
 
+// SMTPEnabled reports whether SMTP is configured (WIKI_SMTP_HOST is set).
+// Used to gate email sending without requiring SMTP for the service to boot.
+func (c *Config) SMTPEnabled() bool {
+	return strings.TrimSpace(c.SMTPHost) != ""
+}
+
 func ValidateJWTSecret(secret string) error {
 	value := strings.TrimSpace(secret)
 	if value == "" {

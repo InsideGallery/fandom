@@ -8,72 +8,80 @@ import (
 	"strings"
 )
 
-type ConfirmationSender interface {
-	SendEmailConfirmation(ctx context.Context, to, confirmationURL string) error
+// Sender is the general-purpose email port. Implementations are config-gated:
+// when SMTP is not configured, NewSender returns a no-op that logs and returns nil.
+type Sender interface {
+	Send(ctx context.Context, to, subject, body string) error
 }
 
-type SMTPConfirmationSender struct {
-	Host      string
-	Port      int
-	Username  string
-	Password  string
-	FromEmail string
+// noOpSender is returned by NewSender when SMTP is not configured.
+type noOpSender struct{}
+
+func (noOpSender) Send(_ context.Context, to, subject, _ string) error {
+	slog.Warn("email send skipped: SMTP not configured", "to", to, "subject", subject)
+	return nil
 }
 
-func NewSMTPConfirmationSender(host string, port int, username, password, fromEmail string) *SMTPConfirmationSender {
-	return &SMTPConfirmationSender{
-		Host:      strings.TrimSpace(host),
-		Port:      port,
-		Username:  strings.TrimSpace(username),
-		Password:  password,
-		FromEmail: strings.TrimSpace(fromEmail),
+// SMTPSender sends email via SMTP.
+type SMTPSender struct {
+	host      string
+	port      int
+	username  string
+	password  string
+	fromEmail string
+}
+
+// NewSender returns a config-gated Sender. When host is empty it returns a no-op
+// that logs a warning and returns nil; otherwise it returns a live SMTP sender.
+func NewSender(host string, port int, username, password, fromEmail string) Sender {
+	if strings.TrimSpace(host) == "" {
+		return noOpSender{}
+	}
+
+	return &SMTPSender{
+		host:      strings.TrimSpace(host),
+		port:      port,
+		username:  strings.TrimSpace(username),
+		password:  password,
+		fromEmail: strings.TrimSpace(fromEmail),
 	}
 }
 
-func (s *SMTPConfirmationSender) SendEmailConfirmation(_ context.Context, to, confirmationURL string) error {
+func (s *SMTPSender) Send(_ context.Context, to, subject, body string) error {
 	to = strings.TrimSpace(to)
-	confirmationURL = strings.TrimSpace(confirmationURL)
-	if to == "" || confirmationURL == "" {
-		return fmt.Errorf("confirmation email recipient and URL are required")
+	if to == "" {
+		return fmt.Errorf("email recipient is required")
 	}
 
-	if s == nil || strings.TrimSpace(s.Host) == "" {
-		slog.Warn("email confirmation link; SMTP is not configured", "email", to, "url", confirmationURL)
-
-		return nil
-	}
-
-	from := strings.TrimSpace(s.FromEmail)
+	from := s.fromEmail
 	if from == "" {
 		return fmt.Errorf("smtp from email is required")
 	}
 
-	port := s.Port
+	port := s.port
 	if port == 0 {
 		port = 587
 	}
 
-	addr := fmt.Sprintf("%s:%d", s.Host, port)
+	addr := fmt.Sprintf("%s:%d", s.host, port)
+
 	var auth smtp.Auth
-	if s.Username != "" || s.Password != "" {
-		auth = smtp.PlainAuth("", s.Username, s.Password, s.Host)
+	if s.username != "" || s.password != "" {
+		auth = smtp.PlainAuth("", s.username, s.password, s.host)
 	}
 
 	message := []byte(strings.Join([]string{
 		fmt.Sprintf("From: %s", from),
 		fmt.Sprintf("To: %s", to),
-		"Subject: Подтвердите почту Ackordion Wiki",
+		fmt.Sprintf("Subject: %s", subject),
 		"MIME-Version: 1.0",
 		"Content-Type: text/plain; charset=UTF-8",
 		"",
-		"Откройте ссылку, чтобы подтвердить почту и включить вход в Ackordion Wiki:",
-		confirmationURL,
-		"",
-		"Если вы не регистрировались, просто проигнорируйте это письмо.",
+		body,
 	}, "\r\n"))
 
 	if err := smtp.SendMail(addr, auth, from, []string{to}, message); err != nil {
-		return fmt.Errorf("send confirmation email: %w", err)
+		return fmt.Errorf("send email: %w", err)
 	}
 
 	return nil

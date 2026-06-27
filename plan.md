@@ -507,7 +507,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: The sender is no longer dead code — it is the **shared, optional email channel** that ACK-111 notifications send through (best-effort, inline, no job queue). Removing it would force ACK-111 to re-create it; keeping it config-gated (disabled by default) satisfies both "no dead code / no required SMTP to boot" (KISS, H5) and the notification requirement. Deleting just the unreachable commented route removes the actual smell.
 - References: `internal/app/runtime.go`, `internal/handlers/routes.go` (~154-155), `internal/email/confirmation.go`, `docs/aic.md` (H5), `docs/adr/0005-in-app-notifications-synchronous-email-no-job-queue.md`, ACK-111 (consumer), CLAUDE.md §4 (no dead code).
 - Backward compatibility: Yes (sender disabled by default; additive SMTP config; only unreachable dead route removed).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-065 (NEW): SPA session validation + 401 auto-recovery (stop trusting stale localStorage tokens)
 

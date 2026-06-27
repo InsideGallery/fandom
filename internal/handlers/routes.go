@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"time"
@@ -11,6 +10,7 @@ import (
 	domaingraph "github.com/InsideGallery/fandom/internal/domain/graph"
 	domainpage "github.com/InsideGallery/fandom/internal/domain/page"
 	domainproposal "github.com/InsideGallery/fandom/internal/domain/proposal"
+	"github.com/InsideGallery/fandom/internal/email"
 	"github.com/InsideGallery/fandom/pkg/middlewares"
 	"github.com/gofiber/fiber/v3"
 )
@@ -22,7 +22,7 @@ type Handler struct {
 	graphService       *domaingraph.Service
 	proposalService    *domainproposal.Service
 	objectStore        mediaObjectStore
-	confirmationSender emailConfirmationSender
+	emailSender        email.Sender
 	jwtSecret          string
 	jwtIssuer          string
 	jwtAudience        string
@@ -37,10 +37,6 @@ type Handler struct {
 	rateAuthWindow     time.Duration
 	rateProposalMax    int
 	rateProposalWindow time.Duration
-}
-
-type emailConfirmationSender interface {
-	SendEmailConfirmation(ctx context.Context, to, confirmationURL string) error
 }
 
 func New(
@@ -86,12 +82,12 @@ func (h *Handler) SetObjectStore(objectStore mediaObjectStore) {
 	h.objectStore = objectStore
 }
 
-func (h *Handler) SetEmailConfirmationSender(sender emailConfirmationSender) {
+func (h *Handler) SetEmailSender(sender email.Sender) {
 	if h == nil {
 		return
 	}
 
-	h.confirmationSender = sender
+	h.emailSender = sender
 }
 
 func (h *Handler) SetPublicBaseURL(baseURL string) {
@@ -272,8 +268,6 @@ func (h *Handler) InitRoutes() error {
 
 	authGroup.Post("/register", authRateLimit, h.Register)
 	authGroup.Post("/login", authRateLimit, h.Login)
-	// Email confirmation is deferred for local testing. Re-enable with h.ConfirmEmail later.
-	// authGroup.Get("/confirm", h.ConfirmEmail)
 	authGroup.Get("/me", middlewares.NewEmailAuthMiddleware(h.jwtSecret, h.jwtIssuer, h.jwtAudience), h.Me)
 	authGroup.Patch("/password", middlewares.NewEmailAuthMiddleware(h.jwtSecret, h.jwtIssuer, h.jwtAudience), h.ChangePassword)
 

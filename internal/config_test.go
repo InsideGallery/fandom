@@ -249,6 +249,49 @@ func TestValidateJWTSecret(t *testing.T) {
 	}
 }
 
+func TestGetConfigFromEnv_SMTPDisabledByDefault(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := GetConfigFromEnv("TEST_WIKI_SMTP_DEFAULT")
+	if err != nil {
+		t.Fatalf("GetConfigFromEnv() error = %v", err)
+	}
+
+	if cfg.SMTPEnabled() {
+		t.Error("SMTPEnabled() = true, want false when WIKI_SMTP_HOST is not set")
+	}
+}
+
+func TestGetConfigFromEnv_SMTPEnabled(t *testing.T) {
+	const prefix = "TEST_WIKI_SMTP_SET"
+
+	t.Setenv("TEST_WIKI_SMTP_SET_SMTP_HOST", "smtp.example.com")
+	t.Setenv("TEST_WIKI_SMTP_SET_SMTP_PORT", "465")
+	t.Setenv("TEST_WIKI_SMTP_SET_SMTP_USERNAME", "user@example.com")
+	t.Setenv("TEST_WIKI_SMTP_SET_SMTP_FROM_EMAIL", "wiki@example.com")
+
+	cfg, err := GetConfigFromEnv(prefix)
+	if err != nil {
+		t.Fatalf("GetConfigFromEnv() error = %v", err)
+	}
+
+	if !cfg.SMTPEnabled() {
+		t.Error("SMTPEnabled() = false, want true when WIKI_SMTP_HOST is set")
+	}
+
+	if cfg.SMTPHost != "smtp.example.com" {
+		t.Errorf("SMTPHost = %q, want %q", cfg.SMTPHost, "smtp.example.com")
+	}
+
+	if cfg.SMTPPort != 465 {
+		t.Errorf("SMTPPort = %d, want 465", cfg.SMTPPort)
+	}
+
+	if cfg.SMTPUsername != "user@example.com" {
+		t.Errorf("SMTPUsername = %q, want %q", cfg.SMTPUsername, "user@example.com")
+	}
+}
+
 func TestGetHTTPConfigFromEnv(t *testing.T) {
 	t.Setenv("TEST_APP_ADDR", ":9090")
 	t.Setenv("TEST_APP_HOST", "wiki.local")

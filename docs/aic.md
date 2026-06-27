@@ -204,7 +204,10 @@ the rest are the architect's recommendation, open to revision before implementat
   SMTP dependency for the core flow.
 - **Trade-offs.** The app owns password security (bcrypt cost, reset flow, rate-limiting login). Scopes are
   snapshotted into the JWT at login (8 h TTL) with **no revocation list** — role changes take effect on
-  re-login; mitigate with a short TTL + refresh if needed.
+  re-login; mitigate with a short TTL + refresh if needed. Email features (verification, password reset,
+  notifications) reuse the shared SMTP `email.Sender` (ACK-064, `internal/email`) which is **config-gated**
+  (`WIKI_SMTP_HOST` unset = no-op, service boots without SMTP). See [ADR-0005](adr/0005-in-app-notifications-synchronous-email-no-job-queue.md)
+  for why email is sent synchronously inline rather than via a job queue.
 
 ### H6 — Markdown pipeline: `goldmark` + wikilink extension + `bluemonday`; store raw markdown, serve sanitized HTML
 - **Context.** Content is Obsidian markdown using `[[wikilinks]]`, headings, `obsidian://` links, and a

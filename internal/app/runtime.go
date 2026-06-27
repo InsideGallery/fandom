@@ -122,7 +122,7 @@ func RunInstance(fiberApp *fiber.App, cfg *Config) error {
 		cfg.RateProposalMax,
 		cfg.RateProposalWindow,
 	)
-	authHandler.SetEmailConfirmationSender(email.NewSMTPConfirmationSender(
+	authHandler.SetEmailSender(email.NewSender(
 		cfg.SMTPHost,
 		cfg.SMTPPort,
 		cfg.SMTPUsername,
