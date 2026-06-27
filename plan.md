@@ -300,7 +300,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: The История tab gives readers/moderators the auditable change log and old-version viewing that defines a wiki; reusing the proven unified-diff view avoids duplicate diff code.
 - References: `frontend/src/features/moderation/ModerationDashboard.tsx` (`UnifiedDiffView`), `frontend/src/api/client.ts`, `frontend/src/app/AppShell.tsx`, periwiki:docs/plans/2026-02-02-old-revision-restore-design.md, `docs/aic.md`.
 - Backward compatibility: Yes (additive/parity-preserving change).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-044 (NEW): Redirects / aliases — model, resolution, one-hop + loop guard
 
@@ -495,18 +495,18 @@ page in a translation group, and missing translations stay missing so contributo
 - Backward compatibility: Yes (additive `author` field alongside the existing `published_by`).
 - Status: TODO.
 
-### TODO ACK-064 (NEW): Finish-or-remove the half-disabled email-confirmation path
+### TODO ACK-064 (NEW): Keep + config-gate the email sender as a shared, optional SMTP dependency
 
-- WHAT: Resolve the dead-ish email-confirmation wiring. `internal/app/runtime.go` constructs an email confirmation sender (`internal/email/confirmation.go`) and `internal/handlers/routes.go` (~line 154-155) wires it, but the confirm route is **commented out**, leaving a half-enabled feature and unreferenced wiring. Decide and implement one of two KISS outcomes (the AIC defers SMTP/email verification under H5 "until needed", so removal is the default): **(A, default) Remove** — delete the commented route, the sender construction in `runtime.go`, and `internal/email/confirmation.go` if a `grep` proves nothing else references it; keep `accounts`' confirmation fields if they are used by registration, otherwise drop them too. **(B) Gate behind config** — only if the maintainer wants confirmation now: add `WIKI_EMAIL_CONFIRMATION_ENABLED` (+ SMTP env) to `internal/config.go`, enable the route only when set, and finish the flow with a test. Pick (A) unless the owner asks for email; document the choice. Run `go build ./... && go test ./... && golangci-lint run` after.
+- WHAT: Resolve the half-disabled email wiring by **keeping and generalizing the sender** (not removing it), because notifications (ACK-111, ADR-0005) reuse it for optional inline email. Today `internal/app/runtime.go` constructs an email confirmation sender (`internal/email/confirmation.go`) and `internal/handlers/routes.go` (~line 154-155) wires it, but the confirm route is **commented out** — dead code that must go, while the sender stays. Do this: (1) **Generalize** `internal/email/confirmation.go` into a small reusable `email.Sender` (a `Send(ctx, to, subject, body) error`-style port) that is **config-gated and no-op/disabled when SMTP env is unset**, so the service still boots with zero email config (H5 "until needed" is honored — email is opt-in, never required). Add `WIKI_SMTP_*` (host/port/user/pass/from) + a derived "email enabled" flag to `internal/config.go`. (2) **Remove only the dead commented confirmation route** in `routes.go` (the registration-confirmation *feature* stays deferred under H5) — but **keep** the sender construction in `runtime.go` and expose the sender so ACK-111 can inject it. If `accounts`' confirmation fields are unused, leave them (additive, harmless) or drop them only if a `grep` proves nothing references them. (3) Add a unit test: sender is a no-op (returns nil, sends nothing) when disabled; attempts a send when configured (mock/skip actual SMTP). Run `go build ./... && go test ./... && golangci-lint run` after.
 - WHERE:
-  Layer `handler`: `fandom/internal/handlers/routes.go` (remove the commented route or gate it), `fandom/internal/app/runtime.go` (sender wiring).
-  Layer `domain`: `fandom/internal/email/confirmation.go` (delete if unused), `fandom/internal/domain/account/` (confirmation fields, only if proven unused).
-  Layer `repository`: n/a.
-  Tests: remove tests covering deleted code, or add a confirmation flow test if option (B); existing suite stays green.
-  Swagger/docs: `fandom/.env.example` (only if option B adds env); note the decision in `fandom/docs/aic.md` H5.
-- WHY: Commented-out routes and constructed-but-unused senders are exactly the "no dead code" Clean Code smell the house standard rejects; a half-wired security-adjacent feature is worse than none. Resolving it (almost certainly by removal, per H5's YAGNI) shrinks the surface and removes reviewer confusion (KISS).
-- References: `internal/app/runtime.go`, `internal/handlers/routes.go` (~154-155), `internal/email/confirmation.go`, `docs/aic.md` (H5), CLAUDE.md §4 (no dead code), `frogoai:KISS.md` (What KISS Rejects).
-- Backward compatibility: Yes (removes unreachable wiring, or adds opt-in env-gated behavior).
+  Layer `handler`: `fandom/internal/handlers/routes.go` (remove the dead commented confirm route only), `fandom/internal/app/runtime.go` (keep + expose the sender for injection).
+  Layer `domain`: `fandom/internal/email/confirmation.go` → generalize to a reusable `email.Sender` (config-gated, no-op when disabled).
+  Layer `config`: `fandom/internal/config.go` (`WIKI_SMTP_*` + enabled flag), `fandom/internal/config_test.go` (parse + disabled-by-default).
+  Tests: `fandom/internal/email/*_test.go` (no-op when disabled; send path when configured, mocked); existing suite stays green.
+  Swagger/docs: `fandom/.env.example` (+ `WIKI_SMTP_*`, documented as optional); note in `fandom/docs/aic.md` H5 and reference `docs/adr/0005-in-app-notifications-synchronous-email-no-job-queue.md`.
+- WHY: The sender is no longer dead code — it is the **shared, optional email channel** that ACK-111 notifications send through (best-effort, inline, no job queue). Removing it would force ACK-111 to re-create it; keeping it config-gated (disabled by default) satisfies both "no dead code / no required SMTP to boot" (KISS, H5) and the notification requirement. Deleting just the unreachable commented route removes the actual smell.
+- References: `internal/app/runtime.go`, `internal/handlers/routes.go` (~154-155), `internal/email/confirmation.go`, `docs/aic.md` (H5), `docs/adr/0005-in-app-notifications-synchronous-email-no-job-queue.md`, ACK-111 (consumer), CLAUDE.md §4 (no dead code).
+- Backward compatibility: Yes (sender disabled by default; additive SMTP config; only unreachable dead route removed).
 - Status: TODO.
 
 ### TODO ACK-065 (NEW): SPA session validation + 401 auto-recovery (stop trusting stale localStorage tokens)
@@ -684,6 +684,189 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: The owner's requirement #3 ("invite more people to add; moderators apply changes") is already implemented but mis-documented, which will mislead future contributors and agents. Making it explicit + an end-to-end test guards the invite path; correcting the AIC removes a doc/code conflict that CLAUDE.md §9 says must be resolved, not left to "guess".
 - References: `internal/domain/account/roles.go` (`DefaultRegisteredRoleID`), `internal/handlers/auth.go` (`Register`), `internal/handlers/middleware.go` (proposals require auth), `docs/aic.md` (Business Case, Functional Overview), `CONTEXT.md` (Editorial workflow), CLAUDE.md §9.
 - Backward compatibility: Yes (docs + test; code unchanged unless a gap is found).
+- Status: TODO.
+
+---
+
+## Phase 18 — MediaWiki-parity features (from `docs/mediawiki-gap.md`)
+
+> Adopts the eight high-value MediaWiki features identified in [`docs/mediawiki-gap.md`](docs/mediawiki-gap.md), reshaped
+> for our KISS / single-binary / fully-moderated model. Two architectural decisions govern this phase:
+> [ADR-0004](docs/adr/0004-infoboxes-and-templates-via-trusted-go-templates.md) (infoboxes + reusable layout via
+> **repo-embedded, trusted Go `text/template`** — contributor page bodies are NEVER executed as templates; this replaces
+> MediaWiki transclusion) and [ADR-0005](docs/adr/0005-in-app-notifications-synchronous-email-no-job-queue.md)
+> (notifications written **synchronously**, optional inline SMTP, **no job queue**). Honor all backend conventions in
+> AGENTS.md §5 (error-handler gotcha, derived-fields-through-publish §5.9, indexes in two places, service wiring,
+> response envelope, Russian collation) and run the full test+lint gates after each block. Coverage target ≥80%.
+
+### TODO ACK-100 (NEW): Trusted Go text/template render stage (sandboxed) + embedded registry
+
+- WHAT: Add a **trusted templating pre-pass** to the markdown pipeline so infobox/notice layout can be produced from a page's frontmatter, per ADR-0004. (1) In `pkg/markdown`, add `ExpandTemplates(source string, registry Registry) (string, error)`: parse the page's YAML frontmatter to a **plain `map[string]any`** (reuse the existing meta extraction; do NOT pass any domain struct), and, when frontmatter names a template (`infobox: <name>` and/or `notices: [<name>...]`), execute the corresponding **repo-embedded** Go `text/template` with that map as data and **prepend** the produced markdown to the body (infobox first, then notices). Pages with no template keys are returned unchanged. (2) **Sandbox** exactly as ADR-0004 requires: data is the plain map only; a small vetted `template.FuncMap` (e.g. `label`, `default`, `join` — **no** generators like `seq`/`until`, no file/network/time funcs); execute through a **size-capped writer** that returns an error past a configured byte cap (named const, not magic) so a runaway template halts; set `Option("missingkey=zero")`. (3) Provide the `Registry` as an `embed.FS` of `*.tmpl` files (`pkg/markdown/templates/` or `internal/templates/`), parsed once at startup. (4) Wire it into the publish path: in `internal/domain/page/service.go` `PublishRevision`, call `ExpandTemplates` on the raw source **before** `markdown.Render`, so links/headings/infobox are derived from the expanded markdown and the rendered HTML stored on the immutable revision already contains the template output (§5.9; do NOT change `Render`'s 4-value signature). Add table-driven tests: a template renders from frontmatter; an oversized output is rejected by the cap; a body with no template keys is untouched; method-bearing data is never passed (compile-time: signature takes `map[string]any`).
+- WHERE:
+  Layer `domain`: `internal/domain/page/service.go` (`PublishRevision` calls `ExpandTemplates` before `Render`), `internal/domain/page/service_test.go`.
+  Layer `repository`: n/a (output flows through existing revision storage).
+  Layer `handler`: n/a.
+  Tests: `pkg/markdown/template_test.go` (new; render, size-cap halt, no-op passthrough), `internal/domain/page/service_test.go` (publish path expands).
+  Swagger/docs: `docs/adr/0004-infoboxes-and-templates-via-trusted-go-templates.md` (reference), `pkg/markdown/templates/` (the embedded dir).
+- WHY: This is the engine for gap #1 (infoboxes) and the safe replacement for gap #2 (transclusion). Doing the sandboxed engine first, with infobox/notice templates layered on top (ACK-101/102), keeps each step small and the security boundary in one reviewable place.
+- References: `docs/adr/0004-infoboxes-and-templates-via-trusted-go-templates.md`, `docs/adr/0001-categories-infobox-not-typed-entities.md`, `pkg/markdown/render.go` (`Render`, meta extraction), `pkg/markdown/infobox.go`, `internal/domain/page/service.go` (`PublishRevision`), AGENTS.md §5.9, `CONTEXT.md` (Template).
+- Backward compatibility: Yes (additive; pages without template frontmatter render exactly as before).
+- Status: TODO.
+
+### TODO ACK-101 (NEW): Category-keyed infobox layout templates (Страны / Персонажи / Города)
+
+- WHAT: Author the first **repo-embedded infobox templates** and select them by category. (1) Add `*.tmpl` files to the ACK-100 registry: `infobox_character.tmpl`, `infobox_country.tmpl`, `infobox_city.tmpl`, and a generic `infobox_default.tmpl` fallback — each emitting a markdown infobox block (the existing `> [!infobox]` / fact-grid form the reader already styles) from frontmatter fields, showing only present fields (ADR-0004: presentation, not validation; missing fields just don't render; unknown fields fall through to the generic key/value list). (2) Selection: if frontmatter sets `infobox: <name>` use it; else derive a default from the page's **primary category** (Страны→country, Персонажи→character, Города→city) so existing categorized pages get a sensible box without editing; else `infobox_default`. Keep the mapping in one named place (a small map in `pkg/markdown`, not scattered). (3) Frontend: confirm `ReaderArticle`/infobox component renders the produced block (it already renders the extracted infobox — verify no change needed; adjust styling only if required, via tokens). Table-driven tests for each template (present/absent/extra fields) and the category→template selection.
+- WHERE:
+  Layer `domain`: `pkg/markdown/templates/infobox_{character,country,city,default}.tmpl` (new), `pkg/markdown` (category→template selection map + test).
+  Layer `frontend`: `frontend/src/features/reader/*` (verify infobox rendering; token-only styling tweaks if needed).
+  Tests: `pkg/markdown/template_infobox_test.go` (new; per-template + selection), a reader test if the component changes.
+  Swagger/docs: `README.md` (document the `infobox:` frontmatter key + the category defaults).
+- WHY: Standardized fact-boxes are the backbone of a worldbuilding wiki (ruler, capital, allegiance, status). Category-derived defaults mean contributors get structure for free without per-type validation — the ADR-0001/0004 reconciliation in practice.
+- References: `docs/adr/0004-infoboxes-and-templates-via-trusted-go-templates.md`, ACK-100 (engine), `pkg/markdown/infobox.go` (existing extraction/shape), `frontend/src/features/reader/`, ACK-040 (categories), `CONTEXT.md` (Infobox).
+- Backward compatibility: Yes (additive templates; pages without frontmatter/categories use the generic fallback).
+- Status: TODO.
+
+### TODO ACK-102 (NEW): Notice / banner templates (stub, needs-citation, spoiler)
+
+- WHAT: Add a small set of repo-embedded **notice templates** opt-in via frontmatter `notices: [stub, needs-citation, spoiler]` (and/or a per-notice key), rendered by the ACK-100 engine and prepended above the article (after the infobox). Author `notice_stub.tmpl` ("Эта статья — заготовка…"), `notice_needs_citation.tmpl`, `notice_spoiler.tmpl` as markdown callouts the reader already styles. Keep the allowed-notice set in one named list; unknown notice names are ignored (not an error). User-facing notice text must be i18n-ready (use the locale dictionaries from ACK-080/081 on the frontend side if the notice renders client-side; if rendered into markdown server-side, keep the strings in the template files and note they are a future i18n surface). Table-driven tests: each notice renders; unknown names ignored; multiple notices stack in order.
+- WHERE:
+  Layer `domain`: `pkg/markdown/templates/notice_{stub,needs_citation,spoiler}.tmpl` (new), `pkg/markdown` (allowed-notices list + test).
+  Layer `frontend`: `frontend/src/styles/global.css` / reader (callout styling via tokens only, if not already present).
+  Tests: `pkg/markdown/template_notice_test.go` (new).
+  Swagger/docs: `README.md` (document the `notices:` frontmatter key + allowed values).
+- WHY: Stub/needs-citation/spoiler banners are standard wiki maintenance affordances and a cheap payoff of the ACK-100 engine; keeping the set small and allow-listed preserves the trusted-template boundary (ADR-0004).
+- References: `docs/adr/0004-infoboxes-and-templates-via-trusted-go-templates.md`, ACK-100, `frontend/src/styles/tokens.css`, ACK-081 (i18n).
+- Backward compatibility: Yes (additive; no notices unless frontmatter opts in).
+- Status: TODO.
+
+### TODO ACK-103 (NEW): Recent changes — read API + "Свежие правки" UI
+
+- WHAT: Add a **recent-changes** stream of published revisions (gap #3). (1) Backend: a read endpoint `GET /api/v1/wiki/recent-changes?limit=&before=` on `wikiRoutes.Public` returning published `page_revisions` reverse-chronologically (`published_at` desc), each item `{page_id, slug, title, language, revision_id, published_at, published_by, author_name, summary}` (resolve `author_name` via the same author-resolution as ACK-063). Add the `{published_at:-1}` index to the revisions repo `EnsureIndexes` **and** a migration JSON. Cursor pagination by `before=<published_at>` (KISS; no offset). Honor the error-handler gotcha and the response envelope. (2) Frontend: a `/{lang}/recent-changes` route (route table, ACK-070) + a "Свежие правки" view listing changes with page link, author, summary, relative time; add a nav entry. Tests: repository test (order + cursor), handler test (envelope + limit cap), frontend list test.
+- WHERE:
+  Layer `domain`: `internal/domain/page/service.go` (a `RecentRevisions` query method) or a small `revisions` read method; `internal/domain/page/service_test.go`.
+  Layer `repository`: `internal/repository/revisions.go` (reverse-chron query + index), `internal/repository/revisions_test.go`, `migrations/mongodb/2026*_index_revisions_published_at.json` (new).
+  Layer `handler`: `internal/handlers/pages.go` or a new `internal/handlers/activity.go` (`GET /recent-changes`), `internal/handlers/routes.go` (register on Public before `RegisterSPA`).
+  Layer `frontend`: `frontend/src/app/routes.ts` (`recent-changes` kind), `frontend/src/features/activity/RecentChanges.tsx` (new), `frontend/src/api/client.ts` (`getRecentChanges`).
+  Tests: as above + `frontend/src/features/activity/RecentChanges.test.tsx`.
+  Swagger/docs: godoc on the handler; `README.md` feature list.
+- WHY: A maintainer pulse over approved changes; you already store immutable revisions, so this is one indexed query + a list. Foundation for the Atom feed (ACK-104) and notifications (ACK-111).
+- References: `docs/mediawiki-gap.md` (RecentChanges), `internal/repository/revisions.go`, ACK-063 (author resolution), AGENTS.md §5 (indexes, envelope, root routes), `CONTEXT.md` (Recent changes).
+- Backward compatibility: Yes (additive read endpoint + route).
+- Status: TODO.
+
+### TODO ACK-104 (NEW): Atom feed of recent changes
+
+- WHAT: Expose the ACK-103 recent-changes stream as an **Atom feed** at a root route `GET /feed.atom` (gap #3). Build valid Atom XML (entries = recent published revisions: title, link to the page, updated=`published_at`, author=resolved name, summary). Register the route **before** `RegisterSPA` (or except it in `spa.go` `isAPIPath`) so the SPA catch-all does not swallow it (§5.6). Set `Content-Type: application/atom+xml`. Keep entry count bounded (named const). Optionally per-language via `?lang=`. Handler writes its own body and returns nil (error-handler gotcha). Tests: handler test asserting well-formed Atom (parse it back), correct content-type, and that the route is reachable (not SPA-swallowed).
+- WHERE:
+  Layer `handler`: `internal/handlers/activity.go` (or `feed.go`, `GET /feed.atom`), `internal/handlers/routes.go` (register at root before `RegisterSPA`), possibly `internal/handlers/spa.go` (`isAPIPath` exception if needed).
+  Layer `domain`: reuse the ACK-103 recent-revisions query.
+  Tests: `internal/handlers/feed_test.go` (new; parse Atom, content-type, reachability).
+  Swagger/docs: `README.md` (feed URL).
+- WHY: A standard, low-cost off-site way to follow the wiki; pairs with RecentChanges. Cheap once ACK-103 exists.
+- References: `docs/mediawiki-gap.md` (RSS/Atom), ACK-103, AGENTS.md §5.6 (root routes vs SPA), `internal/handlers/spa.go`.
+- Backward compatibility: Yes (additive root route).
+- Status: TODO.
+
+### TODO ACK-105 (NEW): Wanted / orphan / dead-end page reports
+
+- WHAT: Add three **link-graph reports** (gap #5) computed from the existing graph data. **Wanted** = link targets that resolve to no published page (the `missing` nodes already in the graph). **Orphan** = published pages with zero inbound links (no backlinks). **Dead-end** = published pages with zero outbound links. (1) Backend: add methods on `internal/domain/graph/service.go` (`Wanted`, `Orphans`, `DeadEnds`) computed from the already-built graph (`build`) — reuse adjacency/backlinks; no new storage. Expose `GET /api/v1/wiki/reports/{wanted|orphans|dead-ends}` on Public (or one endpoint with a `kind` param), title-sorted with `pageRussianCollation` semantics where applicable. (2) Frontend: a `/{lang}/reports` view (route table) listing the three reports with counts and page links; nav entry. Tests: graph service tests for each report against a small fixture graph; handler test; frontend list test.
+- WHERE:
+  Layer `domain`: `internal/domain/graph/service.go` (`Wanted`/`Orphans`/`DeadEnds`), `internal/domain/graph/service_test.go`.
+  Layer `handler`: `internal/handlers/graph.go` or `internal/handlers/reports.go` (new), `internal/handlers/routes.go` (Public, before SPA).
+  Layer `frontend`: `frontend/src/app/routes.ts` (`reports` kind), `frontend/src/features/reports/Reports.tsx` (new), `frontend/src/api/client.ts` (`getReport`).
+  Tests: as above + `frontend/src/features/reports/Reports.test.tsx`.
+  Swagger/docs: handler godoc; `README.md`.
+- WHY: Directly surfaces worldbuilding gaps — redlinked countries with no page, characters nobody links to, dead-end stubs. Pure aggregations over the graph you already build; very high value-to-effort for a growing lore corpus.
+- References: `docs/mediawiki-gap.md` (Wanted/Lonely/Deadend), `internal/domain/graph/service.go` (`build`, adjacency, backlinks), AGENTS.md §5, `CONTEXT.md` (Report).
+- Backward compatibility: Yes (additive read endpoints + route).
+- Status: TODO.
+
+### TODO ACK-106 (NEW): AllPages / prefix index browse + random page
+
+- WHAT: Add **discovery/navigation** views (gap #8). (1) **AllPages / prefix index**: `GET /api/v1/wiki/pages?prefix=&lang=` already lists pages — extend listing to support an alphabetical, Russian-collated prefix browse (reuse `pageRussianCollation`); a `/{lang}/all` view groups published pages by first letter with optional `?prefix=`. (2) **Random**: `GET /api/v1/wiki/random?lang=` (and optional `?category=`) returns one random published page via Mongo `$sample`; a "Случайная страница" nav action navigates to it. Both on Public. Tests: repository test for prefix/collation and `$sample` returning a published page; handler tests; a frontend test for the AllPages grouping and the random action.
+- WHERE:
+  Layer `domain`/`repository`: `internal/domain/page/service.go` + `internal/repository/pages.go` (prefix-filtered collated list; `$sample` random; language + optional category filter), `internal/repository/pages_test.go`.
+  Layer `handler`: `internal/handlers/pages.go` (extend list; add `GET /random`), `internal/handlers/routes.go`.
+  Layer `frontend`: `frontend/src/app/routes.ts` (`all` kind), `frontend/src/features/browse/AllPages.tsx` (new), random nav action in the wiki-nav/global bar, `frontend/src/api/client.ts`.
+  Tests: as above + `frontend/src/features/browse/AllPages.test.tsx`.
+  Swagger/docs: handler godoc; `README.md`.
+- WHY: An alphabetical roster of named entities and a "surprise me" button are strong discovery for a lore wiki; Mongo prefix queries + `$sample` make them near-zero cost.
+- References: `docs/mediawiki-gap.md` (AllPages/PrefixIndex/Random), `internal/repository/pages.go` (`pageRussianCollation`, listing), AGENTS.md §5.7.
+- Backward compatibility: Yes (additive endpoints + route; existing list behavior preserved).
+- Status: TODO.
+
+### TODO ACK-107 (NEW): Page-info panel
+
+- WHAT: Add a **page-info** read view (gap #7): `GET /api/v1/wiki/pages/{slug}/info` returning derived metadata — revision count, distinct contributors (resolved author names), inbound/outbound link counts (from the graph), categories, created/updated timestamps, current revision id, available translations (from the translation group). Compose from existing services (revisions, graph, page) — no new storage. Frontend: an "Информация о странице" view reachable from the article tools/footer (route table or a panel). Honor the envelope + error-handler gotcha. Tests: handler test composing a fixture page's info; frontend render test.
+- WHERE:
+  Layer `domain`: small read composition in `internal/domain/page/service.go` (or a thin handler-level aggregation) using revisions + graph; `*_test.go`.
+  Layer `handler`: `internal/handlers/pages.go` (`GET /pages/:slug/info`), `internal/handlers/routes.go`.
+  Layer `frontend`: `frontend/src/features/reader/PageInfo.tsx` (new) + a tools link, `frontend/src/api/client.ts` (`getPageInfo`).
+  Tests: `internal/handlers/pages_test.go`, `frontend/src/features/reader/PageInfo.test.tsx`.
+  Swagger/docs: handler godoc; `README.md`.
+- WHY: Per-page metadata aids navigation and editorial awareness as the corpus grows; pure read composition, high value-to-effort.
+- References: `docs/mediawiki-gap.md` (SpecialPageInfo), `internal/domain/graph/service.go` (counts), `internal/repository/revisions.go`, ACK-063 (authors), ACK-027 (translations), `CONTEXT.md` (Page info).
+- Backward compatibility: Yes (additive read endpoint + view).
+- Status: TODO.
+
+### TODO ACK-108 (NEW): Site statistics dashboard
+
+- WHAT: Add a small **site-statistics** read endpoint `GET /api/v1/wiki/stats` (gap #7): counts of published pages, stub/missing pages, total revisions, images, accounts by role, categories — computed via Mongo aggregations/counts. A "Статистика" view renders them. Public (or moderation-only if the owner prefers; default Public — it's non-sensitive counts). Cache-friendly. Tests: handler test asserting the count shape against a fixture; frontend render test.
+- WHERE:
+  Layer `domain`/`repository`: count/aggregation helpers in the relevant repos (`pages.go`, `revisions.go`, `accounts.go`), or a small `stats` aggregation; `*_test.go`.
+  Layer `handler`: `internal/handlers/site.go` (`GET /stats`) or `internal/handlers/activity.go`, `internal/handlers/routes.go`.
+  Layer `frontend`: `frontend/src/features/activity/Stats.tsx` (new) + route/nav, `frontend/src/api/client.ts` (`getStats`).
+  Tests: handler + `frontend/src/features/activity/Stats.test.tsx`.
+  Swagger/docs: handler godoc; `README.md`.
+- WHY: A cheap, motivating overview of the wiki's growth; pure read counts.
+- References: `docs/mediawiki-gap.md` (SpecialStatistics), `internal/repository/*`, AGENTS.md §5.10.
+- Backward compatibility: Yes (additive read endpoint + view).
+- Status: TODO.
+
+### TODO ACK-109 (NEW): Moderation audit log (append-only) + admin view
+
+- WHAT: Add an **append-only audit log** of moderator/admin actions (gap #6). (1) Backend: a new `domain/audit` module + `audit_log` collection with entries `{_id, at, actor_id, actor_name, action, target_type, target_id, summary}` for actions: proposal approve/reject, page delete/rename (if/when added), role/scope change. Write an entry **synchronously** inside the existing actions: in `internal/handlers/moderation.go` (approve/reject) and `internal/handlers/admin_users.go` (role/scope change), call an injected `auditService.Record(...)` after the action succeeds. Wire the service via a `SetAuditService` setter + `audit.NewService(...)` in `runtime.go`; add the `{at:-1}` index in `EnsureIndexes` + a migration. (2) Read: `GET /api/v1/wiki/moderation/audit?limit=&before=` on `wikiRoutes.Moderation` (moderators/admins only), reverse-chron, cursor-paginated. (3) Frontend: an "Журнал действий" view in the moderation/admin area. Tests: audit repo test (append + order), a moderation test asserting an approve writes an audit entry, handler auth test (non-moderator denied), frontend list test.
+- WHERE:
+  Layer `domain`: `internal/domain/audit/{entity.go,port.go,service.go,errors.go}` (new), `*_test.go`.
+  Layer `repository`: `internal/repository/audit.go` (new, `EnsureIndexes`), `internal/repository/audit_test.go`, `migrations/mongodb/2026*_index_audit_log.json` (new).
+  Layer `handler`: `internal/handlers/moderation.go` + `internal/handlers/admin_users.go` (emit entries), `internal/handlers/audit.go` (new, `GET /moderation/audit`), `internal/handlers/routes.go`, `internal/app/runtime.go` (`SetAuditService` wiring).
+  Layer `frontend`: `frontend/src/features/moderation/AuditLog.tsx` (new) + route/nav, `frontend/src/api/client.ts`.
+  Tests: as above + `frontend/src/features/moderation/AuditLog.test.tsx`.
+  Swagger/docs: handler godoc; `README.md`.
+- WHY: An append-only accountability trail fits the immutable, fully-moderated model perfectly and matters for a multi-contributor family wiki; distinct from per-page content revision history.
+- References: `docs/mediawiki-gap.md` (includes/logging), `internal/handlers/{moderation.go,admin_users.go}`, AGENTS.md §5 (service wiring, indexes, scopes), `CONTEXT.md` (Audit log).
+- Backward compatibility: Yes (additive collection + endpoint; existing actions unchanged except an extra synchronous write).
+- Status: TODO.
+
+### TODO ACK-110 (NEW): Watchlists — follow/unfollow + "Watched pages" view
+
+- WHAT: Add **watchlists** (gap #4, the data half). A new `domain/watch` module + `watches` collection `{_id, account_id, page_id, created_at}` with a unique `{account_id, page_id}` index (in `EnsureIndexes` + migration). Endpoints on an authenticated group (reuse the proposals auth chain): `POST /api/v1/wiki/watches` (body `{page_id}`), `DELETE /api/v1/wiki/watches/{page_id}`, `GET /api/v1/wiki/watches` (the caller's watched pages, with page title/slug). Frontend: a "Следить"/"Не следить" toggle on the article (for logged-in users) and a "Отслеживаемое" view listing watched pages. Wire the service (`SetWatchService` + `runtime.go`). Tests: watch repo test (idempotent follow via unique index, unfollow), handler auth tests (anonymous denied), frontend toggle test.
+- WHERE:
+  Layer `domain`: `internal/domain/watch/{entity.go,port.go,service.go,errors.go}` (new), `*_test.go`.
+  Layer `repository`: `internal/repository/watches.go` (new, `EnsureIndexes` unique compound), `internal/repository/watches_test.go`, `migrations/mongodb/2026*_index_watches.json` (new).
+  Layer `handler`: `internal/handlers/watches.go` (new), `internal/handlers/routes.go` (authenticated group), `internal/app/runtime.go` (`SetWatchService`).
+  Layer `frontend`: `frontend/src/features/watch/WatchToggle.tsx` + `WatchedPages.tsx` (new) + route/nav, `frontend/src/api/client.ts`.
+  Tests: as above + `frontend/src/features/watch/WatchToggle.test.tsx`.
+  Swagger/docs: handler godoc; `README.md`.
+- WHY: "Follow a page" is the prerequisite data for notifications (ACK-111) and useful on its own; a unique compound index makes follow idempotent with no read-modify-write.
+- References: `docs/mediawiki-gap.md` (watchlists), AGENTS.md §5 (service wiring, indexes, scopes), `CONTEXT.md` (Watchlist).
+- Backward compatibility: Yes (additive module + endpoints).
+- Status: TODO.
+
+### TODO ACK-111 (NEW): Notifications — in-app inbox + optional synchronous email
+
+- WHAT: Add **notifications** (gap #4, the delivery half) per ADR-0005. (1) A `domain/notification` module + `notifications` collection `{_id, account_id, kind, target_type, target_id, summary, read, created_at}` (index `{account_id, read, created_at:-1}` + migration). (2) **Emit synchronously**: when a moderator approves/rejects a proposal (`internal/handlers/moderation.go`), notify the proposal's author; when a page publishes, notify its watchers (query ACK-110 `watches` for that page, write one notification each) — all inside the request, no job queue. (3) **Optional email**: if SMTP is configured, also send each notification by email **inline, best-effort** (log+continue on failure; never fail the moderation action) — reuse/finish the email sender (`internal/email/confirmation.go` / ACK-064; this resolves ACK-064 toward keeping the sender, config-gated). (4) Read/mark: `GET /api/v1/wiki/notifications` (caller's, unread first), `POST /api/v1/wiki/notifications/{id}/read` (and a mark-all). Frontend: a bell with unread count + a dropdown/inbox. Wire `SetNotificationService`. Tests: approve writes an author notification; publishing a watched page notifies watchers; email send failure does not fail approval (mock sender erroring); handler auth tests; frontend bell test.
+- WHERE:
+  Layer `domain`: `internal/domain/notification/{entity.go,port.go,service.go,errors.go}` (new), `*_test.go`; depends on `domain/watch` (ACK-110) for the watcher fan-out (inject a watcher-lister port).
+  Layer `repository`: `internal/repository/notifications.go` (new, `EnsureIndexes`), `*_test.go`, `migrations/mongodb/2026*_index_notifications.json` (new).
+  Layer `handler`: `internal/handlers/moderation.go` (emit on approve/reject + publish), `internal/handlers/notifications.go` (new, list/read), `internal/handlers/routes.go`, `internal/app/runtime.go` (`SetNotificationService`; pass the SMTP sender when configured).
+  Layer `email`: `internal/email/confirmation.go` (reuse/generalize the sender; config-gated), cf. ACK-064.
+  Layer `frontend`: `frontend/src/features/notifications/NotificationsBell.tsx` (new) in the global bar, `frontend/src/api/client.ts`.
+  Tests: as above + `frontend/src/features/notifications/NotificationsBell.test.tsx`.
+  Swagger/docs: handler godoc; `README.md`; note ADR-0005 + the ACK-064 resolution.
+- WHY: Closes the loop for contributors ("your proposal was approved/rejected") and watchers, which is what makes inviting more people work; synchronous + optional-inline-email keeps it within the no-job-queue, no-required-SMTP constraints (ADR-0005).
+- References: `docs/adr/0005-in-app-notifications-synchronous-email-no-job-queue.md`, ACK-110 (watches), ACK-103 (publish events), ACK-064 (email sender), `internal/handlers/moderation.go`, AGENTS.md §5, `CONTEXT.md` (Notification).
+- Backward compatibility: Yes (additive; email only when SMTP configured, best-effort).
 - Status: TODO.
 
 ---

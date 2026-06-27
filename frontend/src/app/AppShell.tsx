@@ -10,6 +10,7 @@ import { CategoryView } from '@/features/categories/CategoryView';
 import { SiteNav } from '@/features/chrome/SiteNav';
 import { TopBar } from '@/features/chrome/TopBar';
 import { GraphPanel } from '@/features/graph/GraphPanel';
+import { RevisionHistory } from '@/features/history/RevisionHistory';
 import { ModerationDashboard } from '@/features/moderation/ModerationDashboard';
 import { hasModeratorScope } from '@/features/moderation/permissions';
 import { ProposeEditor } from '@/features/propose/ProposeEditor';
@@ -36,7 +37,7 @@ type AppRoute =
   | { kind: 'changePassword' }
   | { kind: 'newProposal'; slug?: string; title?: string }
   | { kind: 'editProposal'; slug: string }
-  | { kind: 'history'; slug: string }
+  | { kind: 'history'; slug: string; revisionID?: string }
   | { kind: 'moderation'; proposalID: string | null };
 
 function AppShell() {
@@ -476,7 +477,7 @@ function AppShell() {
             />
           ) : null}
 
-          {route.kind === 'reader' || route.kind === 'history' ? (
+          {route.kind === 'reader' ? (
             <ReaderArticle
               backlinks={pageGraph?.backlinks ?? []}
               error={readerError}
@@ -489,6 +490,18 @@ function AppShell() {
               onNavigate={navigateTo}
               onNavigateCategory={(name) => navigateToRoute({ kind: 'category', name })}
               onProposeMissing={(defaults) => navigateToRoute({ kind: 'newProposal', ...defaults })}
+            />
+          ) : null}
+
+          {route.kind === 'history' ? (
+            <RevisionHistory
+              slug={route.slug}
+              revisionID={route.revisionID}
+              currentMarkdown={activePage?.markdown}
+              onBack={() => navigateToRoute({ kind: 'reader', slug: route.slug })}
+              onSelectRevision={(revisionID) =>
+                navigateToRoute({ kind: 'history', slug: route.slug, revisionID })
+              }
             />
           ) : null}
         </main>
@@ -618,6 +631,15 @@ function readRouteFromLocation(): AppRoute {
     return { kind: 'editProposal', slug: decodeSlug(editMatch[1]) };
   }
 
+  const historyRevisionMatch = pathname.match(/^\/pages\/([^/]+)\/history\/([^/]+)$/);
+  if (historyRevisionMatch?.[1] && historyRevisionMatch?.[2]) {
+    return {
+      kind: 'history',
+      slug: decodeSlug(historyRevisionMatch[1]),
+      revisionID: decodeSlug(historyRevisionMatch[2]),
+    };
+  }
+
   const historyMatch = pathname.match(/^\/pages\/([^/]+)\/history$/);
   if (historyMatch?.[1]) {
     return { kind: 'history', slug: decodeSlug(historyMatch[1]) };
@@ -708,6 +730,10 @@ function routePath(route: AppRoute, homeSlug?: string): string {
     case 'editProposal':
       return `/pages/${encodeURIComponent(route.slug)}/edit`;
     case 'history':
+      if (route.revisionID) {
+        return `/pages/${encodeURIComponent(route.slug)}/history/${encodeURIComponent(route.revisionID)}`;
+      }
+
       return `/pages/${encodeURIComponent(route.slug)}/history`;
     case 'moderation':
       if (!route.proposalID) {

@@ -122,6 +122,26 @@ export type SiteInfo = {
   site_title: string;
 };
 
+export type RevisionSummary = {
+  id: string;
+  page_id: string;
+  slug: string;
+  title: string;
+  summary?: string;
+  published_by: string;
+  published_at: string;
+};
+
+export type RevisionRead = RevisionSummary & {
+  markdown?: string;
+  rendered_html?: string;
+};
+
+export type RevisionListResponse = {
+  revisions: RevisionSummary[];
+  next_cursor?: string;
+};
+
 export type PageQuery = {
   limit?: number;
   cursor?: string;
@@ -152,6 +172,8 @@ export type WikiApiClient = {
   getSite(): Promise<SiteInfo>;
   listCategories(): Promise<CategorySummary[]>;
   getCategory(name: string, query?: PageQuery): Promise<CategoryPage>;
+  listRevisions(slug: string, query?: PageQuery): Promise<RevisionListResponse>;
+  getRevision(id: string): Promise<RevisionRead>;
 };
 
 const defaultBaseURL = '/api/v1/wiki';
@@ -189,6 +211,14 @@ export function createWikiApiClient(baseURL = defaultBaseURL): WikiApiClient {
         `${normalizedBaseURL}/categories/${encodeURIComponent(name)}${queryString(query)}`,
       );
       return { name, ...list };
+    },
+    listRevisions(slug, query) {
+      return request<RevisionListResponse>(
+        `${normalizedBaseURL}/pages/${encodeURIComponent(slug)}/revisions${queryString(query)}`,
+      );
+    },
+    getRevision(id) {
+      return request<RevisionRead>(`${normalizedBaseURL}/revisions/${encodeURIComponent(id)}`);
     },
   };
 }
