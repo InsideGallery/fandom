@@ -9,7 +9,6 @@ import (
 	"time"
 
 	domainpage "github.com/InsideGallery/fandom/internal/domain/page"
-	"github.com/InsideGallery/fandom/pkg/markdown"
 	"github.com/gofiber/fiber/v3"
 
 	webserver "github.com/InsideGallery/core/server/webserver"
@@ -54,9 +53,9 @@ type PageReadResponse struct {
 	Markdown         string                    `json:"markdown,omitempty"`
 	MediaURLs        []string                  `json:"media_urls"`
 	Categories       []string                  `json:"categories"`
-	Infobox          markdown.Infobox          `json:"infobox"`
-	Links            []markdown.Link           `json:"links"`
-	Headings         []markdown.Heading        `json:"headings"`
+	Infobox          InfoboxDTO                `json:"infobox"`
+	Links            []LinkDTO                 `json:"links"`
+	Headings         []HeadingDTO              `json:"headings"`
 	RedirectedFrom   string                    `json:"redirected_from,omitempty"`
 	RedirectLoop     bool                      `json:"redirect_loop,omitempty"`
 	PublishedAt      *time.Time                `json:"published_at,omitempty"`
@@ -291,9 +290,9 @@ func pageReadResponse(result *domainpage.PageRead) PageReadResponse {
 	response.Categories = categoriesResponse(result.Page.Categories)
 	response.RedirectedFrom = result.RedirectedFrom
 	response.RedirectLoop = result.RedirectLoop
-	response.Links = []markdown.Link{}
-	response.Headings = []markdown.Heading{}
-	response.Infobox = markdown.Infobox{Items: []markdown.InfoboxItem{}}
+	response.Links = []LinkDTO{}
+	response.Headings = []HeadingDTO{}
+	response.Infobox = InfoboxDTO{Items: []InfoboxItemDTO{}}
 	response.Translations = translationLinksResponse(result.Translations)
 
 	if result.Revision == nil {
@@ -332,30 +331,6 @@ func translationLinksResponse(links []domainpage.TranslationLink) []TranslationL
 	}
 
 	return result
-}
-
-func infoboxResponse(infobox markdown.Infobox) markdown.Infobox {
-	if infobox.Items == nil {
-		infobox.Items = []markdown.InfoboxItem{}
-	}
-
-	return infobox
-}
-
-func linksResponse(links []markdown.Link) []markdown.Link {
-	if links == nil {
-		return []markdown.Link{}
-	}
-
-	return links
-}
-
-func headingsResponse(headings []markdown.Heading) []markdown.Heading {
-	if headings == nil {
-		return []markdown.Heading{}
-	}
-
-	return headings
 }
 
 func mediaURLsResponse(mediaURLs []string) []string {

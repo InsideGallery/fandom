@@ -478,7 +478,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: MDCA's core rule is "DTOs and models are separate types, even when fields look identical" — reusing a single `json`-tagged `pkg` type as the stored field *and* the API payload means a change to `markdown.Link`'s JSON silently alters both the database documents and the public contract. Decoupling at the boundary (with shapes preserved) restores the separation and removes the domain's ownership of a Mongo projection layout. **KISS caveat for the executor:** keep the mapping thin — do not introduce a parallel type hierarchy or a mapping framework; if a field genuinely never diverges, a direct struct copy is enough. The goal is removing the *shared* type, not adding ceremony.
 - References: `internal/domain/page/revision.go:25-27`, `internal/handlers/pages.go:42-44`, `internal/handlers/proposals.go:61-63`, `pkg/markdown/{wikilink.go,render.go,infobox.go}`, `internal/domain/graph/service.go:18-24`, `internal/repository/pages.go` (`decodePageLinks`), `docs/aic.md` (Quality Goal 1), `frogoai:mdca.md` (DTO vs model; "Repository returns DTOs" / "Handler reads model" anti-patterns), CLAUDE.md §5.9.
 - Backward compatibility: Yes (wire/document shapes preserved byte-for-byte; pure internal type refactor).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-063 (NEW): Resolve `published_by` to an author display name in revision/page responses
 

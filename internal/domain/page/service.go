@@ -651,9 +651,9 @@ func (s *Service) PublishRevision(ctx context.Context, input PublishRevisionInpu
 		Categories:     markdown.ExtractCategories(infobox.Metadata),
 		RedirectTarget: redirect,
 		Aliases:        aliases,
-		Links:          links,
-		Headings:       headings,
-		Infobox:        infobox,
+		Links:          toRevisionLinks(links),
+		Headings:       toRevisionHeadings(headings),
+		Infobox:        toRevisionInfobox(infobox),
 		PublishedBy:    publishedBy,
 		PublishedAt:    time.Now().UTC(),
 	}
@@ -817,4 +817,47 @@ func generateID() (string, error) {
 	}
 
 	return hex.EncodeToString(buffer), nil
+}
+
+func toRevisionLinks(links []markdown.Link) []RevisionLink {
+	result := make([]RevisionLink, 0, len(links))
+	for _, l := range links {
+		result = append(result, RevisionLink{
+			Target:   l.Target,
+			Label:    l.Label,
+			Slug:     l.Slug,
+			Title:    l.Title,
+			Href:     l.Href,
+			Heading:  l.Heading,
+			Resolved: l.Resolved,
+		})
+	}
+
+	return result
+}
+
+func toRevisionHeadings(headings []markdown.Heading) []RevisionHeading {
+	result := make([]RevisionHeading, 0, len(headings))
+	for _, h := range headings {
+		result = append(result, RevisionHeading{
+			Level: h.Level,
+			Text:  h.Text,
+			ID:    h.ID,
+		})
+	}
+
+	return result
+}
+
+func toRevisionInfobox(ib markdown.Infobox) RevisionInfobox {
+	items := make([]RevisionInfoboxItem, 0, len(ib.Items))
+	for _, item := range ib.Items {
+		items = append(items, RevisionInfoboxItem{Key: item.Key, Value: item.Value})
+	}
+
+	return RevisionInfobox{
+		Items:    items,
+		Cover:    RevisionCoverHero{Title: ib.Cover.Title, Kicker: ib.Cover.Kicker, Image: ib.Cover.Image},
+		Metadata: ib.Metadata,
+	}
 }

@@ -18,11 +18,11 @@ type PageLinkRepository interface {
 }
 
 type PageLinks struct {
-	ID              string          `bson:"_id"`
-	Slug            string          `bson:"slug"`
-	Title           string          `bson:"title"`
-	CurrentRevision string          `bson:"current_revision,omitempty"`
-	Links           []markdown.Link `bson:"links"`
+	ID              string
+	Slug            string
+	Title           string
+	CurrentRevision string
+	Links           []markdown.Link
 }
 
 type Service struct {

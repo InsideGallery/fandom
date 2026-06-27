@@ -7,6 +7,7 @@ import (
 
 	domaingraph "github.com/InsideGallery/fandom/internal/domain/graph"
 	domainpage "github.com/InsideGallery/fandom/internal/domain/page"
+	"github.com/InsideGallery/fandom/pkg/markdown"
 	"github.com/InsideGallery/fandom/pkg/validate"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -298,6 +299,27 @@ func (s *Pages) Search(ctx context.Context, query string, cursor domainpage.Curs
 	return decodePages(results), nil
 }
 
+// pageLinksProjection is the bson-tagged repository-local struct for decoding the outbound links aggregation.
+type pageLinksProjection struct {
+	ID              string           `bson:"_id"`
+	Slug            string           `bson:"slug"`
+	Title           string           `bson:"title"`
+	CurrentRevision string           `bson:"current_revision,omitempty"`
+	Links           []pageLinkRecord `bson:"links"`
+}
+
+// pageLinkRecord is the bson-tagged shape of a single link sub-document in a page revision.
+// Field names match what mongo-driver v1 stored from pkg/markdown.Link (lowercase field names, no omitempty).
+type pageLinkRecord struct {
+	Target   string `bson:"target"`
+	Label    string `bson:"label"`
+	Slug     string `bson:"slug"`
+	Title    string `bson:"title"`
+	Href     string `bson:"href"`
+	Heading  string `bson:"heading"`
+	Resolved bool   `bson:"resolved"`
+}
+
 // ListOutboundLinks returns outbound link data for all pages.
 // lang filters to a single content language; an empty string returns all languages.
 func (s *Pages) ListOutboundLinks(ctx context.Context, lang string) ([]domaingraph.PageLinks, error) {
@@ -309,7 +331,7 @@ func (s *Pages) ListOutboundLinks(ctx context.Context, lang string) ([]domaingra
 	results, err := db.Aggregate(
 		ctx,
 		collectionPages,
-		new(domaingraph.PageLinks),
+		new(pageLinksProjection),
 		pageOutboundLinksPipeline(lang),
 		options.Aggregate().SetCollation(pageRussianCollation()),
 	)
@@ -640,12 +662,31 @@ func decodePages(results []interface{}) []*domainpage.Page {
 func decodePageLinks(results []interface{}) []domaingraph.PageLinks {
 	pageLinks := make([]domaingraph.PageLinks, 0, len(results))
 	for _, item := range results {
-		projection, ok := item.(domaingraph.PageLinks)
+		proj, ok := item.(pageLinksProjection)
 		if !ok {
 			continue
 		}
 
-		pageLinks = append(pageLinks, projection)
+		links := make([]markdown.Link, 0, len(proj.Links))
+		for _, l := range proj.Links {
+			links = append(links, markdown.Link{
+				Target:   l.Target,
+				Label:    l.Label,
+				Slug:     l.Slug,
+				Title:    l.Title,
+				Href:     l.Href,
+				Heading:  l.Heading,
+				Resolved: l.Resolved,
+			})
+		}
+
+		pageLinks = append(pageLinks, domaingraph.PageLinks{
+			ID:              proj.ID,
+			Slug:            proj.Slug,
+			Title:           proj.Title,
+			CurrentRevision: proj.CurrentRevision,
+			Links:           links,
+		})
 	}
 
 	return pageLinks

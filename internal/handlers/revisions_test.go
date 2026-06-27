@@ -8,7 +8,6 @@ import (
 
 	"github.com/InsideGallery/fandom/internal/domain/account"
 	domainpage "github.com/InsideGallery/fandom/internal/domain/page"
-	"github.com/InsideGallery/fandom/pkg/markdown"
 	"github.com/gofiber/fiber/v3"
 
 	webserver "github.com/InsideGallery/core/server/webserver"
@@ -75,9 +74,9 @@ func seedRevisionFixture(fixture *revisionHandlerFixture) (page *domainpage.Page
 		Title:        "Аккардион",
 		Markdown:     "# Аккардион",
 		RenderedHTML: "<h1>Аккардион</h1>",
-		Links:        []markdown.Link{{Target: "Виренор", Slug: "virenor", Title: "Виренор", Resolved: true}},
-		Headings:     []markdown.Heading{{Level: 1, Text: "Аккардион", ID: "Аккардион"}},
-		Infobox:      markdown.Infobox{Items: []markdown.InfoboxItem{{Key: "Столица", Value: "Виренор"}}},
+		Links:        []domainpage.RevisionLink{{Target: "Виренор", Slug: "virenor", Title: "Виренор", Resolved: true}},
+		Headings:     []domainpage.RevisionHeading{{Level: 1, Text: "Аккардион", ID: "Аккардион"}},
+		Infobox:      domainpage.RevisionInfobox{Items: []domainpage.RevisionInfoboxItem{{Key: "Столица", Value: "Виренор"}}},
 		PublishedBy:  "mod-1",
 		PublishedAt:  publishedAt,
 	}

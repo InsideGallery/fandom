@@ -10,7 +10,6 @@ import (
 
 	domainpage "github.com/InsideGallery/fandom/internal/domain/page"
 	domainproposal "github.com/InsideGallery/fandom/internal/domain/proposal"
-	"github.com/InsideGallery/fandom/pkg/markdown"
 	"github.com/InsideGallery/fandom/pkg/middlewares"
 	"github.com/gofiber/fiber/v3"
 
@@ -54,19 +53,19 @@ type ProposalListResponse struct {
 }
 
 type RevisionPublishResponse struct {
-	ID           string             `json:"id"`
-	PageID       string             `json:"page_id"`
-	BaseRevision string             `json:"base_revision,omitempty"`
-	Slug         string             `json:"slug"`
-	Title        string             `json:"title"`
-	Markdown     string             `json:"markdown"`
-	RenderedHTML string             `json:"rendered_html"`
-	MediaURLs    []string           `json:"media_urls"`
-	Links        []markdown.Link    `json:"links"`
-	Headings     []markdown.Heading `json:"headings"`
-	Infobox      markdown.Infobox   `json:"infobox"`
-	PublishedBy  string             `json:"published_by"`
-	PublishedAt  time.Time          `json:"published_at"`
+	ID           string       `json:"id"`
+	PageID       string       `json:"page_id"`
+	BaseRevision string       `json:"base_revision,omitempty"`
+	Slug         string       `json:"slug"`
+	Title        string       `json:"title"`
+	Markdown     string       `json:"markdown"`
+	RenderedHTML string       `json:"rendered_html"`
+	MediaURLs    []string     `json:"media_urls"`
+	Links        []LinkDTO    `json:"links"`
+	Headings     []HeadingDTO `json:"headings"`
+	Infobox      InfoboxDTO   `json:"infobox"`
+	PublishedBy  string       `json:"published_by"`
+	PublishedAt  time.Time    `json:"published_at"`
 }
 
 type ProposalApprovalResponse struct {
@@ -221,9 +220,9 @@ func revisionPublishResponse(revision *domainpage.PageRevision) RevisionPublishR
 	if revision == nil {
 		return RevisionPublishResponse{
 			MediaURLs: []string{},
-			Links:     []markdown.Link{},
-			Headings:  []markdown.Heading{},
-			Infobox:   markdown.Infobox{Items: []markdown.InfoboxItem{}},
+			Links:     []LinkDTO{},
+			Headings:  []HeadingDTO{},
+			Infobox:   InfoboxDTO{Items: []InfoboxItemDTO{}},
 		}
 	}
 

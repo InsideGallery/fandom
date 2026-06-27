@@ -10,7 +10,6 @@ import (
 
 	"github.com/InsideGallery/fandom/internal/domain/account"
 	domainpage "github.com/InsideGallery/fandom/internal/domain/page"
-	"github.com/InsideGallery/fandom/pkg/markdown"
 	"github.com/gofiber/fiber/v3"
 
 	webserver "github.com/InsideGallery/core/server/webserver"
@@ -246,12 +245,12 @@ func TestGetPagePublicEndpointReturnsPublishedContent(t *testing.T) {
 		Title:        "Аккардион",
 		Markdown:     "# Аккардион\n\n[[Виренор]]",
 		RenderedHTML: "<h1>Аккардион</h1><p>stored</p>",
-		Links: []markdown.Link{
+		Links: []domainpage.RevisionLink{
 			{Target: "Виренор", Slug: "virenor", Title: "Виренор", Resolved: true},
 		},
-		Headings: []markdown.Heading{{Level: 1, Text: "Аккардион", ID: "Аккардион"}},
-		Infobox: markdown.Infobox{
-			Items: []markdown.InfoboxItem{{Key: "Столица", Value: "Виренор"}},
+		Headings: []domainpage.RevisionHeading{{Level: 1, Text: "Аккардион", ID: "Аккардион"}},
+		Infobox: domainpage.RevisionInfobox{
+			Items: []domainpage.RevisionInfoboxItem{{Key: "Столица", Value: "Виренор"}},
 		},
 		PublishedBy: "moderator-1",
 		PublishedAt: publishedAt,
