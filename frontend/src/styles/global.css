@@ -779,33 +779,69 @@ a {
   border-top: 1px solid var(--line);
 }
 
-.backlinks-inline {
-  flex: 1 1 260px;
-  min-width: 0;
+.rel-links-section {
+  margin-top: 28px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
 
-.backlinks-inline h2 {
-  margin: 0;
+.rel-links-section h2 {
+  margin: 0 0 10px;
   color: var(--green);
-  font-size: 0.9rem;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  font-size: 0.95rem;
+  font-weight: 700;
 }
 
-.backlinks-inline p {
-  margin: 6px 0 0;
+.rel-links {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1px solid var(--line);
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  font-size: 0.88rem;
 }
 
-.backlinks-inline ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 0;
-  margin: 6px 0 0;
-  list-style: none;
+.rel-links thead tr {
+  background: var(--panel);
 }
 
-.backlinks-inline a {
+.rel-links th {
+  padding: 7px 10px;
+  color: var(--green);
+  font-weight: 700;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+.rel-links td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.rel-links tr:last-child td {
+  border-bottom: none;
+}
+
+.rel-links td:last-child {
+  width: 2rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.rel-links a {
   color: var(--crimson);
   font-weight: 700;
+  text-decoration: none;
+}
+
+.rel-links a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.14em;
 }
 
 .empty-note {

@@ -499,7 +499,9 @@ function AppShell() {
               fallbackCoverImage={storyCover}
               homeSlug={homeSlug}
               isLoading={isLoadingPages || isLoadingPage}
+              outboundIds={pageGraph?.graph.adjacency[pageGraph.center.id] ?? []}
               page={activePage}
+              relevant={pageGraph?.relevant ?? []}
               onEdit={(page) => navigateToRoute({ kind: 'editProposal', slug: page.slug })}
               onHistory={(page) => navigateToRoute({ kind: 'history', slug: page.slug })}
               onNavigate={navigateTo}

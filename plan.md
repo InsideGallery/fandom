@@ -354,7 +354,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: The owner wants a table of relevant links **auto-generated from backlinks**, not hand-maintained. Computing it from the existing link graph keeps it always-current with zero author effort, and folding it into the neighborhood response the reader already loads avoids endpoint sprawl and extra round-trips (KISS). Keeping it read-time (not in stored HTML) is required because backlinks change as other pages are published.
 - References: `internal/domain/graph/service.go` (`buildGraph` ~130, `Neighborhood` ~78, `Backlinks`/`Adjacency`, `nodeIDFromPage`), `internal/handlers/graph.go` (`GetPageGraph`, `PageGraphResponse`), `frontend/src/api/client.ts` (`PageGraph`, `GraphNode`), `frontend/src/features/reader/ReaderArticle.tsx`, ACK-014 (link-graph API), ACK-035 (inline backlinks it upgrades), `docs/aic.md` (H7, Functional Overview — backlinks).
 - Backward compatibility: Yes (additive `relevant` field + UI table; pages with no backlinks hide the table).
-- Status: TODO.
+- Status: DONE.
 
 ---
 

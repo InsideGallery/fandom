@@ -111,40 +111,71 @@ describe('ReaderArticle', () => {
     expect(container.querySelector('.cover')).not.toBeInTheDocument();
   });
 
-  it('renders inline backlinks and navigates through them', () => {
+  it('renders relevant links table with relation markers and navigates', () => {
     const onNavigate = vi.fn();
+    const башня = graphNode('Башня');
+    const архив = graphNode('Архив');
 
     render(
       <ReaderArticle
-        backlinks={[graphNode('Башня'), graphNode('Архив')]}
+        backlinks={[башня]}
         fallbackCoverImage="/fallback-cover.png"
         homeSlug="Аккардион"
+        outboundIds={['Башня', 'Архив']}
         page={pageRead()}
+        relevant={[башня, архив]}
         onNavigate={onNavigate}
       />,
     );
 
-    const backlinks = screen.getByRole('region', { name: 'Что ссылается сюда' });
-    expect(backlinks).toHaveTextContent('Что ссылается сюда');
-    expect(backlinks).toHaveTextContent('Башня');
-    expect(backlinks).toHaveTextContent('Архив');
+    const section = screen.getByRole('region', { name: 'Связанные страницы' });
+    expect(section).toBeInTheDocument();
+    expect(section).toHaveTextContent('Башня');
+    expect(section).toHaveTextContent('Архив');
+
+    // Башня is in backlinks AND outboundIds → mutual ↔
+    const rows = section.querySelectorAll('tbody tr');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('↔');
+    // Архив is outbound-only (not in backlinks) → →
+    expect(rows[1]).toHaveTextContent('→');
 
     fireEvent.click(screen.getByRole('link', { name: 'Башня' }));
-
     expect(onNavigate).toHaveBeenCalledWith('Башня');
   });
 
-  it('renders the inline backlinks empty state', () => {
+  it('hides the relevant links table when relevant list is empty', () => {
     render(
       <ReaderArticle
         fallbackCoverImage="/fallback-cover.png"
         homeSlug="Аккардион"
         page={pageRead()}
+        relevant={[]}
       />,
     );
 
-    const backlinks = screen.getByRole('region', { name: 'Что ссылается сюда' });
-    expect(backlinks).toHaveTextContent('Нет обратных ссылок');
+    expect(screen.queryByRole('region', { name: 'Связанные страницы' })).not.toBeInTheDocument();
+  });
+
+  it('shows inbound-only marker for backlink not in outbound', () => {
+    const архив = graphNode('Архив');
+
+    render(
+      <ReaderArticle
+        backlinks={[архив]}
+        fallbackCoverImage="/fallback-cover.png"
+        homeSlug="Аккардион"
+        outboundIds={[]}
+        page={pageRead()}
+        relevant={[архив]}
+        onNavigate={vi.fn()}
+      />,
+    );
+
+    const rows = screen
+      .getByRole('region', { name: 'Связанные страницы' })
+      .querySelectorAll('tbody tr');
+    expect(rows[0]).toHaveTextContent('←');
   });
 
   it('renders redirect banner when page has redirected_from and calls onNavigateNoRedirect', () => {

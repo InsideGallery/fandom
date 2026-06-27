@@ -1,0 +1,152 @@
+# Ackordion Wiki — BLACK HORIZON 1908
+
+A small, self-hostable, **moderated collaborative encyclopedia** for the fantasy world *Ackordion* (Аккардион),
+published under the vault brand **BLACK HORIZON 1908**. It works like a Fandom / SCP wiki: anyone can **register and
+propose** a new page or an edit, and a **moderator reviews the change as a git-style diff** and publishes it. Lore is
+authored in **Obsidian** (markdown with `[[wikilinks]]`), imported once, and then edited through the site.
+
+It is a single Go API binary (Fiber v3) that embeds a React SPA, backed by MongoDB (content, revisions, proposals,
+accounts) and MinIO/S3 (media). It reuses the family's house infrastructure — `InsideGallery/core` (imported) and a few
+copy-pasted `InsideGallery/backend-ig` packages — to keep build-and-run cost near zero for a single maintainer.
+
+> **Design direction (in progress).** The backend and SPA are built; the UI is being reskinned from the original
+> Obsidian-style 3-column shell to a **classic Fandom / MediaWiki layout** (top nav bar, left wiki navigation, a
+> width-filling article with a right-rail infobox, page tabs, table of contents, categories), while preserving the
+> `Костя/` visual identity (green/crimson/gold tokens, Georgia serif). Alongside it we are porting proven wiki
+> algorithms from [periwiki](https://github.com/danielledeleo/periwiki) — table of contents, categories, redirects,
+> revision history, and HTTP caching — and adding two things periwiki/MediaWiki do not have out of the box: a
+> **whole-site, force-directed graph map** ("Карта мира", Obsidian-style) and **Wikipedia-style multi-language** content
+> (English-base UI, switchable to Ukrainian/Russian; each translation is its own page in a translation group, with no
+> silent fallback). The full, ordered work queue is in [`plan.md`](plan.md); the domain glossary is in
+> [`CONTEXT.md`](CONTEXT.md) and the load-bearing decisions are recorded as ADRs in [`docs/adr/`](docs/adr/).
+
+## Features
+
+**Public (no login required)**
+
+- Page reading with sanitized, rendered markdown; `[[wikilinks]]` resolve to pages (`.wiki-link`) or to "missing" stubs.
+- Widgets: an **infobox / fact-grid** and a cover hero; a **"Связанные страницы" relevant-links table** (ranked by mutual → inbound → outbound, capped at 24, computed at read time from the graph — never baked into the immutable revision); and an in-page **table of contents**.
+- An **Obsidian-style relationship graph** (nodes = pages, edges = links) with a backlinks / "what links here" panel;
+  *(in progress)* a **whole-site graph map** ("Карта мира") — a force-directed, pan/zoom view of every page, colour-coded
+  by category, reached from the main page.
+- Full-text / title search, Russian-collated page lists.
+- *(in progress)* **Categories** (the way countries / characters / cities / history are organized — no rigid page types),
+  **redirects/aliases**, a **main page that is itself a normal editable wiki page**, and **multi-language** content
+  (English-base UI switchable to Ukrainian/Russian; `/{lang}/pages/{slug}` URLs; missing translations invite a proposal,
+  never a silent fallback).
+
+**Contributor & moderator (same site, RBAC by scopes)**
+
+- Register / log in (email + password, JWT). Open registration creates a **contributor**.
+- **Propose** a new page or an edit (markdown + live preview); **upload images** (MinIO).
+- **Moderator** reviews a proposal as a **unified diff**, then approves (publishes an immutable revision) or rejects.
+- **Admin** manages users and roles. Roles: `reader` · `contributor` · `moderator` · `admin` · `superadmin`.
+- Append-only **revision history** per page; *(in progress)* a History tab to browse and compare revisions.
+
+**Authoring / migration**
+
+- One-time, repeatable **Obsidian vault import** seeds the wiki from markdown (`cmd/import`), preserving the link graph,
+  infobox, and cover image.
+
+## Tech stack
+
+- **Go 1.26.x**, **Fiber v3** — one API binary, bootstrapped by `core` `app.WebMain`.
+- **MongoDB** via `core/db/mongodb` (mongo-driver v1) — pages, append-only revisions, proposals, accounts.
+- **MinIO / S3** via the copied `objectstore` package — media (public, CDN-cacheable URLs).
+- **React 19 + TypeScript + Vite** SPA (Biome, Vitest, Playwright), embedded into the Go binary via `go:embed`.
+- **Markdown:** `goldmark` (+ wikilink, tables, frontmatter) → **`bluemonday` sanitization** (all proposed content is untrusted).
+- **Podman / Docker** for local dev, **Helm / Kubernetes** for production.
+- **Reuse:** import `github.com/InsideGallery/core`; copy-paste the framework-light `backend-ig` packages (recorded in
+  [`pkg/PROVENANCE.md`](pkg/PROVENANCE.md)) — RBAC scopes, JWT middleware, MinIO, migrations, validation.
+
+## Architecture
+
+One binary, one concern. `cmd/wiki/main.go` is a thin shell calling `app.WebMain`; all wiring is in
+`internal/app/runtime.go`. The API serves under `/api/v1/*`; the built SPA (`frontend/dist`) is embedded and served for
+all other routes with SPA fallback. Content flows **propose → moderator review → approve**, the only write path to
+published pages; revisions are append-only and store sanitized HTML produced at publish time. The relationship graph and
+backlinks are computed server-side from each page's stored outbound links.
+
+The architectural baseline (goals, quality goals, the H1–H12 hypotheses and R1–R13 risks) is the Architecture Inception
+Canvas in [`docs/aic.md`](docs/aic.md). The conventions every change must honor are in [`AGENTS.md`](AGENTS.md).
+
+```
+Browser ── HTTPS ──► Ackordion Wiki (Go API + embedded React SPA)
+                         │
+                         ├─► MongoDB   (pages, page_revisions, proposals, accounts)
+                         ├─► MinIO/S3  (images / media)
+                         └─► SMTP      (optional; auth/notification email)
+```
+
+## Quick start
+
+From `fandom/`, bring up the local Podman/Docker Compose stack (MongoDB + MinIO + migrations + the wiki):
+
+```bash
+cp .env.example .env      # then set the secrets — do not ship the defaults
+make podman-up
+```
+
+`make podman-up` builds the wiki image, starts MongoDB and MinIO, applies Mongo migrations, then waits until
+`http://localhost:8011/healthz` is green. Open the wiki at `http://localhost:8080`. Use `make podman-logs` to follow
+first-run logs and `make podman-down` to stop the stack.
+
+Before first boot, replace the `WIKI_JWT_SECRET` placeholder with a strong random value and set
+`WIKI_BOOTSTRAP_ADMIN_EMAIL` / `WIKI_BOOTSTRAP_ADMIN_PASSWORD` to provision the initial superadmin. The service rejects
+empty or `change-me*` JWT secrets at startup; the bootstrap account is only created or updated when both bootstrap env
+values are set.
+
+Swagger/OpenAPI generation is intentionally deferred while the React SPA is the only API consumer — add it only when a
+third-party API consumer becomes a real requirement.
+
+## Configuration
+
+All configuration is via environment variables (see [`.env.example`](.env.example)); `internal/config.go` reads the
+`WIKI_` prefix, plus `APP_` (core web server), `MONGO_`, and `S3_`. Key variables:
+
+| Variable | Purpose |
+|----------|---------|
+| `WIKI_JWT_SECRET` | JWT signing secret — keep it secret; empty and `change-me*` placeholders are rejected at startup. |
+| `WIKI_SITE_TITLE` | Site identity / brand. |
+| `WIKI_PUBLIC_BASE_URL` | Canonical public origin (for media links). |
+| `MONGO_*`, `S3_*` | MongoDB connection; MinIO endpoint, bucket (`wiki-media`), credentials. |
+| `WIKI_BOOTSTRAP_ADMIN_EMAIL` / `_PASSWORD` | First-boot superadmin provisioning when both values are set. |
+| `WIKI_MAIN_PAGE_SLUG` † | Slug of the editable main page. |
+| `WIKI_CORS_ORIGINS`, `WIKI_JWT_ISSUER`, `WIKI_JWT_TTL` † | Per-deployment CORS allowlist and JWT identity/lifetime. |
+
+† Introduced by in-progress config tasks in [`plan.md`](plan.md) (Phase 13). The goal is that no secrets are committed
+and no usable secret defaults ship; `.env` is gitignored.
+
+## Repository layout
+
+| Path | What |
+|------|------|
+| `cmd/wiki/` · `cmd/migrate/` · `cmd/import/` | Service entry point; migration runner; Obsidian vault importer. |
+| `internal/app/runtime.go` | Mongo connect, index ensure, service + handler wiring, probes, JSON error handler. |
+| `internal/handlers/` | Fiber handlers, route groups, middleware, DTOs, embedded SPA. |
+| `internal/domain/{account,page,proposal,graph}/` | Storage-agnostic domain logic + ports. |
+| `internal/repository/` | Mongo implementations. |
+| `pkg/markdown/` · `pkg/diff/` | Render+sanitize pipeline; moderator diff. |
+| `pkg/{scope,middlewares,objectstore,mongomigrate,validate,storage/models}/` | Copied `backend-ig` packages ([`PROVENANCE.md`](pkg/PROVENANCE.md)). |
+| `migrations/mongodb/` | Forward-only JSON migrations (indexes + seed). |
+| `frontend/` | React 19 + Vite SPA. |
+| `deploy/helm/` · `compose.yaml` | Kubernetes chart; local Compose. |
+
+## Development
+
+Backend (from `fandom/`): `go build ./...`, `go test ./...`, `go test -race -count=1 ./...`, `golangci-lint run ./...`.
+Frontend (from `fandom/frontend/`): `npm run build`, `npm run lint`, `npm run test`, `npx playwright test`.
+
+This project is built task-by-task by AI agents: `agent.sh` executes the first eligible `### TODO` block in
+[`plan.md`](plan.md) (format defined in [`plan-format.md`](plan-format.md)). One task is completed end-to-end at a time,
+following the conventions in [`AGENTS.md`](AGENTS.md).
+
+## Documentation map
+
+- Product overview: this `README.md`.
+- Domain glossary (ubiquitous language): [`CONTEXT.md`](CONTEXT.md).
+- Architecture baseline: [`docs/aic.md`](docs/aic.md); architecture decision records: [`docs/adr/`](docs/adr/).
+- Agent conventions & engineering rules: [`AGENTS.md`](AGENTS.md), plus house standards
+  [`../core/AGENTS.md`](../core/AGENTS.md) and [`../backend-ig/AGENTS.md`](../backend-ig/AGENTS.md).
+- Executable task queue: [`plan.md`](plan.md); task format: [`plan-format.md`](plan-format.md).
+- Operations: [`docs/runbook-backup-restore.md`](docs/runbook-backup-restore.md), [`docs/runbook-secrets.md`](docs/runbook-secrets.md).

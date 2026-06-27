@@ -10,7 +10,9 @@ export type ReaderArticleProps = {
   fallbackCoverImage: string;
   homeSlug?: string;
   isLoading?: boolean;
+  outboundIds?: string[];
   page?: PageRead | null;
+  relevant?: GraphNode[];
   showCover?: boolean;
   siteTitle?: string;
   onEdit?: (page: PageRead) => void;
@@ -35,7 +37,9 @@ export function ReaderArticle({
   fallbackCoverImage,
   homeSlug,
   isLoading = false,
+  outboundIds = [],
   page,
+  relevant = [],
   showCover,
   siteTitle = 'BLACK HORIZON 1908',
   onEdit,
@@ -200,8 +204,14 @@ export function ReaderArticle({
               </footer>
             ) : null}
 
+            <RelevantLinksTable
+              backlinks={backlinks}
+              outboundIds={outboundIds}
+              relevant={relevant}
+              onNavigate={onNavigate}
+            />
+
             <div className="article-tools">
-              <BacklinksInline backlinks={backlinks} onNavigate={onNavigate} />
               {publishedAt ? <span>Опубликовано {publishedAt}</span> : null}
             </div>
           </>
@@ -211,45 +221,67 @@ export function ReaderArticle({
   );
 }
 
-type BacklinksInlineProps = {
+type RelevantLinksTableProps = {
   backlinks: GraphNode[];
+  outboundIds: string[];
+  relevant: GraphNode[];
   onNavigate?: (slug: string) => void;
 };
 
-function BacklinksInline({ backlinks, onNavigate }: BacklinksInlineProps) {
-  return (
-    <section className="backlinks-inline" aria-label="Что ссылается сюда">
-      <h2>Что ссылается сюда</h2>
-      {backlinks.length === 0 ? <p>Нет обратных ссылок</p> : null}
-      {backlinks.length > 0 ? (
-        <ul>
-          {backlinks.map((node) => {
-            if (!node.slug) {
-              return (
-                <li key={node.id}>
-                  <span>{node.title}</span>
-                </li>
-              );
-            }
+function RelevantLinksTable({
+  backlinks,
+  outboundIds,
+  relevant,
+  onNavigate,
+}: RelevantLinksTableProps) {
+  if (relevant.length === 0) {
+    return null;
+  }
 
+  const inboundSet = new Set(backlinks.map((n) => n.id));
+  const outboundSet = new Set(outboundIds);
+
+  return (
+    <section className="rel-links-section" aria-label="Связанные страницы">
+      <h2>Связанные страницы</h2>
+      <table className="rel-links">
+        <thead>
+          <tr>
+            <th>Страница</th>
+            <th>Связь</th>
+          </tr>
+        </thead>
+        <tbody>
+          {relevant.map((node) => {
+            const isMutual = inboundSet.has(node.id) && outboundSet.has(node.id);
+            const isInbound = inboundSet.has(node.id);
+            const marker = isMutual ? '↔' : isInbound ? '←' : '→';
+            const markerLabel = isMutual ? 'взаимная' : isInbound ? 'ссылается сюда' : 'ссылка';
             const slug = node.slug;
 
             return (
-              <li key={node.id}>
-                <a
-                  href={`/pages/${encodeURIComponent(slug)}`}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    onNavigate?.(slug);
-                  }}
-                >
-                  {node.title}
-                </a>
-              </li>
+              <tr key={node.id}>
+                <td>
+                  {slug ? (
+                    <a
+                      href={`/pages/${encodeURIComponent(slug)}`}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        onNavigate?.(slug);
+                      }}
+                    >
+                      {node.title}
+                    </a>
+                  ) : (
+                    <span>{node.title}</span>
+                  )}
+                </td>
+                <td aria-label={markerLabel}>{marker}</td>
+              </tr>
             );
           })}
-        </ul>
-      ) : null}
+        </tbody>
+      </table>
     </section>
   );
 }

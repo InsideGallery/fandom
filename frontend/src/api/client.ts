@@ -117,6 +117,7 @@ export type PageGraph = {
   center: GraphNode;
   graph: WikiGraph;
   backlinks: GraphNode[];
+  relevant?: GraphNode[];
 };
 
 export type SiteInfo = {
