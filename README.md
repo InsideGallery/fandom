@@ -145,6 +145,26 @@ This project is built task-by-task by AI agents: `agent.sh` executes the first e
 [`plan.md`](plan.md) (format defined in [`plan-format.md`](plan-format.md)). One task is completed end-to-end at a time,
 following the conventions in [`AGENTS.md`](AGENTS.md).
 
+## Contributing
+
+Anyone can contribute content. The editorial workflow:
+
+1. **Register** at `/register` (email + password) — open registration grants a **contributor** account immediately.
+2. **Propose** a new page or an edit to an existing page via the site's proposal editor.
+3. A **moderator** reviews the proposal as a git-style unified diff, then **approves** (publishing an immutable revision) or **rejects** it.
+
+Role ladder:
+
+| Role | Access |
+|------|--------|
+| `reader` | Browse, search, graph — fully public, no login required. |
+| `contributor` | Submit proposals, upload images. Granted automatically on open registration. |
+| `moderator` | Review proposals (unified diff), approve (publish), reject. |
+| `admin` | Manage users and roles. |
+| `superadmin` | Full access. Provisioned via `WIKI_BOOTSTRAP_ADMIN_*` env at first boot. |
+
+Moderators and admins are promoted by an existing admin (no self-service promotion).
+
 ## Documentation map
 
 - Product overview: this `README.md`.

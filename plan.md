@@ -684,7 +684,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: The owner's requirement #3 ("invite more people to add; moderators apply changes") is already implemented but mis-documented, which will mislead future contributors and agents. Making it explicit + an end-to-end test guards the invite path; correcting the AIC removes a doc/code conflict that CLAUDE.md §9 says must be resolved, not left to "guess".
 - References: `internal/domain/account/roles.go` (`DefaultRegisteredRoleID`), `internal/handlers/auth.go` (`Register`), `internal/handlers/middleware.go` (proposals require auth), `docs/aic.md` (Business Case, Functional Overview), `CONTEXT.md` (Editorial workflow), CLAUDE.md §9.
 - Backward compatibility: Yes (docs + test; code unchanged unless a gap is found).
-- Status: TODO.
+- Status: DONE.
 
 ---
 

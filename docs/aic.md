@@ -14,7 +14,7 @@
 
 A father and son are building a **public, collaborative encyclopedia for the fantasy world _Ackordion_
 (Аккардион)**, published under the vault brand **BLACK HORIZON 1908**. It works like a fandom / SCP wiki:
-any visitor can **propose** a new page or an edit, and a **moderator reviews and publishes** it. The son
+any visitor can **register** and **propose** a new page or an edit; a **moderator reviews and publishes** it. The son
 authors lore in **Obsidian** (markdown) and that ergonomic must be preserved. The existing static site in
 `fandom/Костя/` (a hand-written client-side renderer over a pre-baked data blob) proves the concept and
 fixes the visual identity, but cannot support accounts, moderation, uploads, or a live editorial workflow.
@@ -33,6 +33,7 @@ without forcing the son off Obsidian, reusing the family's existing Go infrastru
 
 **Admin & contributor mode (same site):**
 - **Roles based on scopes** (RBAC) — reader, contributor, moderator, admin, superadmin.
+- **Register** (email + password) to become a **contributor** immediately — open self-registration; proposing and editing require a logged-in contributor account.
 - **Propose** a new page or a modification to an existing page (markdown, with preview).
 - **Upload images** (stored in MinIO) and reference them from pages.
 - **Moderator review** of a proposal rendered as a **git-style unified diff**, then approve (publish a new
