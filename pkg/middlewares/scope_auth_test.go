@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/InsideGallery/fandom/pkg/scope"
-	"github.com/InsideGallery/fandom/pkg/storage/models"
 	"github.com/gofiber/fiber/v3"
 )
 
@@ -139,7 +138,7 @@ func TestNewScopeAuthMiddleware_PlatformAdminRoleIDNoScopesDenied(t *testing.T) 
 		"admin-2",
 		"admin2@example.com",
 		"owner",
-		models.RoleIDPlatformAdmin,
+		"platform-admin",
 		nil,
 		nil,
 	)
@@ -315,19 +314,7 @@ func TestNewScopeAuthMiddleware_AccountIDStored(t *testing.T) {
 func TestNewScopeAuthMiddleware_SuperadminWildcard(t *testing.T) {
 	app := setupScopeTestApp(t)
 
-	roles := models.PredefinedRoles()
-
-	var superadmin models.Role
-
-	for _, r := range roles {
-		if r.ID == models.RoleIDSuperadmin {
-			superadmin = r
-
-			break
-		}
-	}
-
-	token := issueScopeToken(t, "sa-1", "super@example.com", "superadmin", superadmin.Scopes, nil)
+	token := issueScopeToken(t, "sa-1", "super@example.com", "superadmin", []string{"*"}, nil)
 
 	paths := []struct {
 		method string
@@ -352,19 +339,13 @@ func TestNewScopeAuthMiddleware_SuperadminWildcard(t *testing.T) {
 func TestNewScopeAuthMiddleware_PlatformAdminAllPaths(t *testing.T) {
 	app := setupScopeTestApp(t)
 
-	roles := models.PredefinedRoles()
-
-	var platformAdmin models.Role
-
-	for _, r := range roles {
-		if r.ID == models.RoleIDPlatformAdmin {
-			platformAdmin = r
-
-			break
-		}
+	platformAdminScopes := []string{
+		"*:admin:/v1/art/admin/*",
+		"*:admin:/v1/art/dashboard/*",
+		"*:admin:/v1/art/marketplace/*",
 	}
 
-	token := issueScopeToken(t, "pa-1", "padmin@example.com", "platform-admin", platformAdmin.Scopes, nil)
+	token := issueScopeToken(t, "pa-1", "padmin@example.com", "platform-admin", platformAdminScopes, nil)
 
 	allowed := []struct {
 		method string
@@ -388,19 +369,12 @@ func TestNewScopeAuthMiddleware_PlatformAdminAllPaths(t *testing.T) {
 func TestNewScopeAuthMiddleware_PassportManagerLimited(t *testing.T) {
 	app := setupScopeTestApp(t)
 
-	roles := models.PredefinedRoles()
-
-	var pm models.Role
-
-	for _, r := range roles {
-		if r.ID == models.RoleIDPassportManager {
-			pm = r
-
-			break
-		}
+	pmScopes := []string{
+		"*:admin:/v1/art/admin/passport-requests/*",
+		"*:admin:/v1/art/admin/cards/*",
 	}
 
-	token := issueScopeToken(t, "pm-1", "pm@example.com", "passport-manager", pm.Scopes, nil)
+	token := issueScopeToken(t, "pm-1", "pm@example.com", "passport-manager", pmScopes, nil)
 
 	// Passport manager can manage passport requests.
 	resp := scopeDoRequest(t, app, http.MethodGet, "/v1/art/admin/passport-requests/abc", token)
@@ -448,7 +422,7 @@ func TestNewScopeAuthMiddleware_NoScopesDoNotSetAdminOwnership(t *testing.T) {
 		"admin-1",
 		"admin@example.com",
 		"admin",
-		models.RoleIDPlatformAdmin,
+		"platform-admin",
 		nil,
 		nil,
 	)
@@ -587,7 +561,7 @@ func TestNewScopeAuthMiddleware_NoScopesDoNotStoreCapabilities(t *testing.T) {
 		"admin-1",
 		"admin@example.com",
 		"admin",
-		models.RoleIDPlatformAdmin,
+		"platform-admin",
 		nil,
 		capabilities,
 	)

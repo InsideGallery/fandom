@@ -21,3 +21,4 @@ Post-copy trims (ACK-054):
 - `pkg/middlewares/rate_limit.go`: removed `ScanIPMax`, `ScanIPWindow`, `ChallengePollingMax`, `ChallengePollingWindow` (NFC/challenge endpoints absent in the wiki).
 - `pkg/middlewares/claims.go`: removed `NFCTokenDuration`, `ArtTokenDuration` (NFC/art token lifetimes unused in the wiki).
 - `pkg/storage/models/role.go`: removed `owner`, `artist`, `gallery`, `art-expert` roles and their `PredefinedRoles()` entries (gallery platform roles; wiki uses its own role set in `internal/domain/account/roles.go`).
+- `pkg/storage/models/role.go`, `pkg/storage/models/role_test.go`, `pkg/middlewares/scope_auth_test.go` (ACK-151): removed remaining `PredefinedRoles()` func and `RoleIDPassportManager`/`RoleIDArtModerator`/`RoleIDPlatformAdmin` consts — dead gallery authz surface never referenced outside tests.

@@ -1096,7 +1096,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Dead inherited authz surface (KISS / attack surface).
 - References: ACK-054, `pkg/storage/models/role.go:35-86`, `internal/domain/account/roles.go`.
 - Backward compatibility: Yes (removing unreachable code).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-152 (REVIEW, MED): Mirror the `redirect_target_1` partial index as a migration (+ runner support)
 
