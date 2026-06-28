@@ -456,7 +456,7 @@ func (s *Accounts) NamesByIDs(ctx context.Context, ids []string) (map[string]acc
 
 	cursor, err := db.Collection(collectionAccounts).Find(
 		ctx,
-		bson.D{{Key: "_id", Value: bson.D{{Key: "$in", Value: unique}}}},
+		namesByIDsFilter(unique),
 		options.Find().SetProjection(bson.D{
 			{Key: "_id", Value: 1},
 			{Key: "email", Value: 1},
@@ -493,6 +493,10 @@ func (s *Accounts) NamesByIDs(ctx context.Context, ids []string) (map[string]acc
 	}
 
 	return result, nil
+}
+
+func namesByIDsFilter(ids []string) bson.D {
+	return bson.D{{Key: "_id", Value: bson.D{{Key: "$in", Value: ids}}}}
 }
 
 func deduplicateIDs(ids []string) []string {

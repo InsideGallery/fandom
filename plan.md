@@ -1132,7 +1132,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: These behaviors (idempotent follow, best-effort email not failing moderation, batch author resolution) are the load-bearing guarantees and are currently shape/in-memory-only.
 - References: ACK-103, ACK-110, ACK-111, ACK-063.
 - Backward compatibility: Yes (tests only).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-156 (REVIEW, LOW): Replace hardcoded hex in the map with token-derived colours; fix `.env.example` JWT placeholder
 
@@ -1156,6 +1156,24 @@ page in a translation group, and missing translations stay missing so contributo
 - ACK-130/131/132/133 (deploy): netrc mounted only on `go mod download` (ACK-130); `update_version.sh ... wiki` may need a trailing path arg + a no-op-diff guard before commit (ACK-131); `charts/service` `envFrom` gated on `configmap` only (ACK-132); runbook verify curls `/healthz` not `/livez` (ACK-133). Confirm against the `InsideGallery/k8s` repo (not present here).
 - ACK-142: ranking tests don't pin title > search_text or title-match > body-match (fake `Search` doesn't model textScore).
 - `sortPagesByUpdatedDesc` dead title pre-sort (Borderline finding) — still present.
+
+---
+
+## Phase 23 — Admin user-management UI (superadmin)
+
+### TODO ACK-170 (NEW): Superadmin user list + role filter + promote/demote moderator button
+
+- WHAT: Add a simple **user-management screen for superadmins**: a paginated list of every account, a single role filter (Moderators / All users), and a per-row button to promote a user to `moderator` or remove that role (demote back to `contributor`). Most of the backend exists — `GET /api/v1/wiki/admin/users` already paginates (page/limit → `dto.AccountListResponse` with `Pagination`) and `PATCH /api/v1/wiki/admin/users/:id/role` (`dto.UpdateRoleRequest{role_id}`) already changes a role and writes an audit entry (ACK-109). Two small backend additions plus the frontend view: (1) **Role filter** — add an optional `Role` to `account.ListAccountsInput` + `repository/accounts.go` `ListAccounts` (a `{role_id: <role>}` match when set) and read `?role=` in `AdminListUsers`; keep page/limit. (2) **Superadmin-only gate** — the user-management endpoints must be **superadmin-only**, not just admin-scoped: guard `GET /admin/users`, `PATCH /admin/users/:id/role`, `PATCH /admin/users/:id/scopes` so only an account whose `role_id == superadmin` passes; return 403 otherwise (honor the error-handler gotcha — write status + `return nil`). (3) **Frontend** — a new `/admin/users` route (route table, ACK-070) rendering a `UserAdmin` view: a table (email, name, role, created) with page prev/next using the existing pagination, a single segmented filter **Moderators / All** (drives `?role=moderator` vs none), and a per-row action — show «Сделать модератором» for a `contributor`, «Снять модератора» (→ `contributor`) for a `moderator`; don't render the toggle for `admin`/`superadmin` rows. Wire `listUsers(page,limit,role?)` and `setUserRole(id, role)` in a small `frontend/src/features/admin/api.ts`; show the nav entry + route **only when the logged-in account is `superadmin`** (extend `features/moderation/permissions.ts` with `hasSuperadminRole`). All user-facing strings via i18n keys (ACK-081); role ids from `config.ts` `ROLES` (no scattered literals).
+- WHERE:
+  Layer `domain`: `internal/domain/account/service.go` (`ListAccountsInput.Role`), `internal/repository/accounts.go` (`ListAccounts` role match).
+  Layer `handler`: `internal/handlers/admin_users.go` (`AdminListUsers` reads `?role=`; superadmin-only guard on the three `/admin/users*` routes), `internal/handlers/routes.go` (guard wiring), `internal/handlers/middleware.go` (a `requireSuperadmin` helper if cleaner than inline).
+  Layer `frontend`: `frontend/src/app/routes.ts` (`adminUsers` kind), `frontend/src/app/AppShell.tsx` (render `UserAdmin`, superadmin-gated nav entry), `frontend/src/features/admin/UserAdmin.tsx` + `api.ts` (new), `frontend/src/features/moderation/permissions.ts` (`hasSuperadminRole`), `frontend/src/i18n/{en,uk,ru}.ts` (labels), `frontend/src/config.ts` (`ROLES`).
+  Tests: `internal/repository/accounts_test.go` (role-filtered list query shape), `internal/handlers/admin_users_test.go` (role filter; non-superadmin admin → 403; superadmin promotes/demotes), `frontend/src/features/admin/UserAdmin.test.tsx` (list renders, filter toggles, promote/demote calls `setUserRole`, view hidden for non-superadmin).
+  Swagger/docs: update `AdminListUsers`/`AdminUpdateUserRole` godoc (role filter + superadmin-only); a line in `README.md` (managing moderators in the UI); cross-ref the env-bootstrap superadmin (ACK-050).
+- WHY: Promoting a moderator currently requires hand-crafted `curl` against the admin API (there is no admin screen). A superadmin-only users view with a Moderators/All filter and a promote/demote button makes the owner's "invite people, appoint moderators" workflow usable without the CLI, and superadmin-only gating keeps role assignment off the regular admin surface.
+- References: `internal/handlers/admin_users.go` (`AdminListUsers`, `AdminUpdateUserRole`, routes `routes.go:324-326`), `internal/domain/account/roles.go` (`RoleIDModerator`/`RoleIDSuperadmin`), `internal/domain/account/service.go` (`ListAccounts`, `UpdateRole`), `internal/dto` (`AccountListResponse`, `UpdateRoleRequest`), ACK-024 (admin API), ACK-109 (audit), ACK-050 (bootstrap superadmin), `docs/aic.md` (Editorial roles).
+- Backward compatibility: Yes (additive role filter + UI; the superadmin-only guard tightens the admin-user routes — acceptable, role management is a superadmin concern).
+- Status: TODO.
 
 ---
 

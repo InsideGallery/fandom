@@ -178,6 +178,72 @@ func TestRevisionPageUpdateStoresCurrentRevisionOnlyOnPage(t *testing.T) {
 	}
 }
 
+func TestListRecentFilterNoCursorIsEmpty(t *testing.T) {
+	t.Parallel()
+
+	filter := listRecentFilter(domainpage.RecentCursor{Limit: 10})
+
+	if len(filter) != 0 {
+		t.Fatalf("filter = %v, want empty when no language and zero Before", filter)
+	}
+}
+
+func TestListRecentFilterWithBeforeUsesLt(t *testing.T) {
+	t.Parallel()
+
+	before := time.Date(2026, 6, 20, 12, 0, 0, 0, time.UTC)
+	filter := listRecentFilter(domainpage.RecentCursor{Limit: 10, Before: before})
+
+	var found bool
+
+	for _, e := range filter {
+		if e.Key != "published_at" {
+			continue
+		}
+
+		found = true
+
+		cond, ok := e.Value.(bson.D)
+		if !ok || len(cond) != 1 || cond[0].Key != "$lt" {
+			t.Fatalf("published_at filter value = %v, want bson.D with $lt", e.Value)
+		}
+
+		if cond[0].Value != before {
+			t.Fatalf("$lt value = %v, want %v", cond[0].Value, before)
+		}
+	}
+
+	if !found {
+		t.Fatal("published_at filter not found when Before is set")
+	}
+}
+
+func TestListRecentFilterWithLanguage(t *testing.T) {
+	t.Parallel()
+
+	filter := listRecentFilter(domainpage.RecentCursor{Limit: 10, Language: "ru"})
+
+	if len(filter) != 1 || filter[0].Key != "language" || filter[0].Value != "ru" {
+		t.Fatalf("filter = %v, want [{language: ru}]", filter)
+	}
+}
+
+func TestRevisionGlobalIndexDescendingPublishedAt(t *testing.T) {
+	t.Parallel()
+
+	models := revisionIndexModels()
+	globalIndex := models[2]
+
+	keys, ok := globalIndex.Keys.(bson.D)
+	if !ok || len(keys) != 1 {
+		t.Fatalf("global index keys = %v, want single field", globalIndex.Keys)
+	}
+
+	if keys[0].Key != "published_at" || keys[0].Value != -1 {
+		t.Fatalf("global index = {%v: %v}, want {published_at: -1}", keys[0].Key, keys[0].Value)
+	}
+}
+
 func validRepositoryRevision() *domainpage.PageRevision {
 	return &domainpage.PageRevision{
 		ID:           "revision-1",

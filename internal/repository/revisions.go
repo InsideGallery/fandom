@@ -207,10 +207,7 @@ func (s *Revisions) ListRecent(ctx context.Context, cursor domainpage.RecentCurs
 		return nil, err
 	}
 
-	filter := bson.D{}
-	if !cursor.Before.IsZero() {
-		filter = bson.D{{Key: "published_at", Value: bson.D{{Key: "$lt", Value: cursor.Before}}}}
-	}
+	filter := listRecentFilter(cursor)
 
 	findOptions := options.Find().
 		SetLimit(int64(cursor.Limit)).
@@ -355,6 +352,21 @@ func revisionPageUpdate(revision *domainpage.PageRevision) bson.D {
 		{Key: "aliases", Value: revision.Aliases},
 		{Key: "search_text", Value: revision.SearchText},
 	}}}
+}
+
+// listRecentFilter builds the MongoDB filter for ListRecent from a cursor.
+// Exported for unit testing of cursor and language filter logic.
+func listRecentFilter(cursor domainpage.RecentCursor) bson.D {
+	filter := bson.D{}
+	if cursor.Language != "" {
+		filter = append(filter, bson.E{Key: "language", Value: cursor.Language})
+	}
+
+	if !cursor.Before.IsZero() {
+		filter = append(filter, bson.E{Key: "published_at", Value: bson.D{{Key: "$lt", Value: cursor.Before}}})
+	}
+
+	return filter
 }
 
 func (s *Revisions) requireDB() (*mongodb.MongoClient, error) {

@@ -22,9 +22,11 @@ import (
 
 type proposalHandlerFixture struct {
 	app       *fiber.App
+	handler   *Handler
 	pages     *handlerPageRepository
 	revisions *handlerRevisionRepository
 	proposals *handlerProposalRepository
+	accounts  *authTestAccountRepository
 }
 
 type handlerProposalRepository struct {
@@ -64,8 +66,9 @@ func newProposalHandlerFixture(t *testing.T) *proposalHandlerFixture {
 		pages: pages,
 	}
 	proposals := &handlerProposalRepository{}
+	accounts := newAuthTestAccountRepository()
 	accountService := account.NewAccountService(
-		newAuthTestAccountRepository(),
+		accounts,
 		account.WithRoleRepository(newAuthTestRoleRepository()),
 	)
 	pageService := domainpage.NewService(pages, revisions)
@@ -80,9 +83,11 @@ func newProposalHandlerFixture(t *testing.T) *proposalHandlerFixture {
 
 	return &proposalHandlerFixture{
 		app:       app,
+		handler:   handler,
 		pages:     pages,
 		revisions: revisions,
 		proposals: proposals,
+		accounts:  accounts,
 	}
 }
 
@@ -357,8 +362,8 @@ func TestCreateProposalEndpointUsesAuthenticatedAuthor(t *testing.T) {
 		t.Fatalf("status = %q, want pending", got.Data.Status)
 	}
 
-	if got.Data.Slug != "akkardion" {
-		t.Fatalf("slug = %q, want normalized slug", got.Data.Slug)
+	if got.Data.Slug != "Аккардион" {
+		t.Fatalf("slug = %q, want native-title slug", got.Data.Slug)
 	}
 
 	if fixture.proposals.created == nil || fixture.proposals.created.AuthorID != "author-1" {

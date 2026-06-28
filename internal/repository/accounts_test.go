@@ -8,6 +8,7 @@ import (
 
 	"github.com/InsideGallery/fandom/internal/domain/account"
 	"github.com/InsideGallery/fandom/pkg/validate"
+	"go.mongodb.org/mongo-driver/bson"
 )
 
 func TestAccountsNamesByIDsEmptyInputReturnsEmptyMap(t *testing.T) {
@@ -45,6 +46,66 @@ func TestAccountsEmailIndexModelIsUnique(t *testing.T) {
 
 	if model.Options.Unique == nil || !*model.Options.Unique {
 		t.Fatal("expected unique email index")
+	}
+}
+
+func TestDeduplicateIDsRemovesDuplicates(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name  string
+		input []string
+		wantN int
+	}{
+		{name: "no duplicates", input: []string{"a", "b", "c"}, wantN: 3},
+		{name: "all same", input: []string{"x", "x", "x"}, wantN: 1},
+		{name: "mixed", input: []string{"a", "b", "a", "c", "b"}, wantN: 3},
+		{name: "empty", input: []string{}, wantN: 0},
+	}
+
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := deduplicateIDs(tt.input)
+
+			if len(got) != tt.wantN {
+				t.Fatalf("deduplicateIDs(%v) len = %d, want %d", tt.input, len(got), tt.wantN)
+			}
+
+			seen := make(map[string]struct{})
+			for _, id := range got {
+				if _, dup := seen[id]; dup {
+					t.Fatalf("deduplicateIDs returned duplicate %q", id)
+				}
+				seen[id] = struct{}{}
+			}
+		})
+	}
+}
+
+func TestNamesByIDsFilterBatchesAllIDs(t *testing.T) {
+	t.Parallel()
+
+	ids := []string{"id-1", "id-2", "id-3"}
+	filter := namesByIDsFilter(ids)
+
+	if len(filter) != 1 || filter[0].Key != "_id" {
+		t.Fatalf("filter = %v, want {_id: {$in: [...]}}", filter)
+	}
+
+	cond, ok := filter[0].Value.(bson.D)
+	if !ok || len(cond) != 1 || cond[0].Key != "$in" {
+		t.Fatalf("filter._id = %v, want {$in: [...]}", filter[0].Value)
+	}
+
+	inList, ok := cond[0].Value.([]string)
+	if !ok {
+		t.Fatalf("$in value type = %T, want []string", cond[0].Value)
+	}
+
+	if len(inList) != len(ids) {
+		t.Fatalf("$in list len = %d, want %d", len(inList), len(ids))
 	}
 }
 
