@@ -1007,6 +1007,158 @@ page in a translation group, and missing translations stay missing so contributo
 
 ---
 
+## Phase 21 — CRITICAL: language / routing / slug redesign (owner-found 2026-06-28)
+
+> Owner manual testing surfaced blocking issues; root causes confirmed by code + migration inspection during the
+> 2026-06-28 examination. The owner approved a **Wikipedia-style** model: native-title routes, the page **title is the
+> single source of truth** (slug = its URL rendering, no transliteration), and a **typed, validated translation key**
+> (`translation_group`) links a page's translations across languages (the Wikidata-sitelink analog — translated titles
+> differ, so the link is an explicit shared key, not a slug match).
+>
+> **Applied this session** (verified: backend `go build`/`go test`/`golangci-lint` + frontend `build`/`lint`/`test` all green):
+> - `pkg/markdown.NativeSlug` (preserves native script, identity on ASCII); `internal/domain/page.NormalizeSlug` now
+>   derives the slug from the **title** (unified title/slug). `markdown.Slug` (transliteration) kept only as a wikilink
+>   match key. Typed translation key validated via `page.ValidateTranslationKey` / normalized in `NormalizeForCreate`.
+> - Migration `202606300001_native_title_slugs_language_backfill.json`: backfills `language:"ru"` on pre-language pages
+>   + revisions (**root cause of "no page opens in any language"**) and converts the 7 seeded articles to native-title
+>   slugs + ASCII translation keys.
+> - Frontend `defaultLang='en'` (unprefixed `/` → `/en/`); `GET /wiki/site` returns `main_pages` (per-language main
+>   slug from the main-page translation group, config `WIKI_MAIN_PAGE_TRANSLATION_KEY`); SPA resolves the home page per
+>   content language.
+> - Language switcher changes **UI + content** language and navigates to the current page's translation (existing → open;
+>   missing → create-translation proposal carrying the shared key; else that language's home); restyled from a bare
+>   `<select>` to a styled pill control.
+
+### TODO ACK-160 (REVIEW): Tests for per-language home + switcher language navigation
+
+- WHAT: Cover the Phase-21 behavior with tests. (1) `internal/handlers/site_test.go`: assert `GET /wiki/site` returns `main_pages` per language (inject a fake `pageService` whose `GetTranslations(mainPageTransKey)` returns ru+en main pages). (2) `frontend/src/features/chrome/TopBar.test.tsx`: assert selecting a locale calls `onSelectLanguage` (not just `setLocale`). (3) `frontend/src/app/AppShell.test.tsx`: switching language on a reader page with an existing translation navigates to that translation's slug; with no translation but a `translation_group` opens `newProposal` carrying `language`+`translationGroup`+`title`; otherwise lands on that language's home. (4) A Playwright `e2e/language-switch.spec.ts` opening `/` asserts the English main page renders and switching to RU navigates.
+- WHERE:
+  Layer `handler`: `internal/handlers/site_test.go`.
+  Layer `frontend`: `frontend/src/features/chrome/TopBar.test.tsx`, `frontend/src/app/AppShell.test.tsx`, `frontend/e2e/language-switch.spec.ts` (new).
+  Tests: as above.
+  Swagger/docs: none.
+- WHY: The switcher-navigation + per-language home are new owner-critical behavior shipped without dedicated tests; lock them so they cannot regress.
+- References: `internal/handlers/site.go` (`GetSiteInfo`, `main_pages`), `frontend/src/app/AppShell.tsx` (`selectLanguage`, `homeSlug`), `frontend/src/features/chrome/TopBar.tsx`, ADR-0003.
+- Backward compatibility: Yes (tests only).
+- Status: DONE.
+
+### TODO ACK-161 (REVIEW): Nativize seeded revision slugs + verify red-link target uses native title
+
+- WHAT: (1) The backfill migration `202606300001` nativized the **page** slugs but seeded `page_revisions` keep their old ASCII `slug` (only `language` was backfilled). Add a forward migration that `$set`s each seeded revision's `slug` to the native title (match by `page_id`), so the История/revision view and any revision-derived link is consistent with the page slug. (2) Verify the unresolved-wikilink (red-link) path: `pkg/markdown` resolves an unresolved target's `Slug` via `markdown.Slug` (transliteration), so a red link to `[[Браур]]` currently points at `braur`, not the native `Браур`; align the unresolved-link slug with `NativeSlug` so creating a missing page lands at its native title (the owner's `[[Браур]]` example). Add a markdown test.
+- WHERE:
+  Layer `deploy`: `migrations/mongodb/2026*_revision_native_slugs.json` (new).
+  Layer `domain` (markdown): `pkg/markdown/wikilink.go` (unresolved-link slug via `NativeSlug`), `pkg/markdown/*_test.go`.
+  Tests: markdown red-link slug test; a migrate smoke note.
+  Swagger/docs: none.
+- WHY: Consistency of the native-title model across revisions and red links; the owner specifically wants red links to invite creating the page at its native title.
+- References: `migrations/mongodb/202606300001_native_title_slugs_language_backfill.json`, `pkg/markdown/wikilink.go` (`resolver`, `Slug`), `internal/domain/page/entity.go` (`NormalizeSlug`/`NativeSlug`).
+- Backward compatibility: Yes (additive migration; slug field already exists).
+- Status: TODO.
+
+### TODO ACK-162 (REVIEW): Update ADR-0003 + CONTEXT.md for the native-title model
+
+- WHAT: ADR-0003 and CONTEXT.md describe transliterated slugs; the model is now **native-title routes + title-as-source-of-truth + typed translation key**. Revise ADR-0003 (and `CONTEXT.md` Slug/Translation-group entries, and CLAUDE.md §5.7/§5.13 where slugs are described) to record: URLs are `/{lang}/pages/{native-title}`; `markdown.Slug` (transliteration) is only a wikilink match key; `translation_group` is a typed, validated cross-language key (Wikidata-sitelink analog). Note `WIKI_MAIN_PAGE_TRANSLATION_KEY` and per-language home resolution.
+- WHERE:
+  Swagger/docs: `docs/adr/0003-language-url-scheme-and-english-base.md`, `CONTEXT.md`, `CLAUDE.md`/`AGENTS.md` §5.
+- WHY: Docs now contradict the code (CLAUDE.md §9: doc/code conflicts must be resolved). Future agents will otherwise re-introduce transliteration.
+- References: `docs/adr/0003-language-url-scheme-and-english-base.md`, `pkg/markdown/slug.go`, `internal/domain/page/entity.go`.
+- Backward compatibility: Yes (docs only).
+- Status: TODO.
+
+---
+
+## Phase 22 — Examination remediation (independent review of all DONE tasks, 2026-06-28)
+
+> An independent review re-verified every Phase 0–20 `DONE` block against its spec. **Gates were green** (backend
+> `go build`/`go test`/`golangci-lint`, frontend `build`/`lint`/`test` — 204 FE tests). **Caveat (STRUCT):** repository
+> tests here are query-shape unit tests + in-memory `MemRepo` fakes — **no integration test exercises a real MongoDB**
+> (collation, `$text`, `$sample`, `$unwind`, partial/multikey/unique indexes, unique-constraint idempotency). Many
+> Phase 11/18/20 behaviors are therefore validated only by query *shape*, not real DB behavior — consider a
+> testcontainers-based smoke suite. The actionable findings are below; LOW nits follow as notes.
+
+### TODO ACK-150 (REVIEW, HIGH): ACK-060 was not actually done — seed the inert system-author account + add `Name`
+
+- WHAT: ACK-060 is marked DONE but its deliverables are **absent**: there is **no** `2026*_seed_system_author_account.json` migration, and no `Name` field on `account.Account`. So `published_by:"system-author"` in `202606210001_seed_ackordion_articles.json`, `202606270001_seed_main_page.json`, and `202606280001_seed_main_page_en.json` are **dangling references**. Add the forward migration that upserts `_id:"system-author"`, `password:null` (login-disabled), `role_id:"reader"`, `name:"Система"`; add the additive `Name string` field (`bson:"name,omitempty"`) to `internal/domain/account/entity.go`; add a migrate smoke test asserting the account exists, is inert, and has `reader` role.
+- WHERE:
+  Layer `domain`: `internal/domain/account/entity.go` (`Name`).
+  Layer `deploy`: `migrations/mongodb/2026*_seed_system_author_account.json` (new).
+  Tests: `cmd/migrate/main_test.go` (account exists + inert + reader).
+  Swagger/docs: `docs/runbook-secrets.md` note.
+- WHY: The exact dangling-`published_by` bug Phase 9.6 was created to prevent; author resolution (ACK-063) and revision history show an unresolvable author.
+- References: ACK-060, `internal/domain/account/entity.go`, `internal/repository/accounts.go`, the three seed migrations.
+- Backward compatibility: Yes (additive seed + field).
+- Status: TODO.
+
+### TODO ACK-151 (REVIEW, MED): Delete the inherited gallery role set (ACK-054 clause 4 missed)
+
+- WHAT: ACK-054 required deleting the gallery role set in `pkg/storage/models/role.go`, but `PredefinedRoles()` (roles `passport-manager`/`art-moderator`/`platform-admin` with `/v1/art/...` scopes) plus consts `RoleIDPassportManager`/`RoleIDArtModerator`/`RoleIDPlatformAdmin` remain — dead, unreferenced (the wiki uses `internal/domain/account/roles.go`). `grep` to confirm unreferenced, then delete the func + the three consts (keep `RoleIDSuperadmin` + the `Role` struct). Run build+test+lint.
+- WHERE: `pkg/storage/models/role.go`; `pkg/PROVENANCE.md` note.
+- WHY: Dead inherited authz surface (KISS / attack surface).
+- References: ACK-054, `pkg/storage/models/role.go:35-86`, `internal/domain/account/roles.go`.
+- Backward compatibility: Yes (removing unreachable code).
+- Status: TODO.
+
+### TODO ACK-152 (REVIEW, MED): Mirror the `redirect_target_1` partial index as a migration (+ runner support)
+
+- WHAT: ACK-044 added the partial index `redirect_target_1` (`partialFilterExpression`) to `pages.EnsureIndexes` but **no migration mirrors it** (convention: indexes in both places), because `pkg/mongomigrate` `operationSpec`/`create_index` has no `partialFilterExpression` field. Extend the runner's `create_index` op (and its validation/drift compare) to support `partialFilterExpression`, then add the migration JSON. Add a runner test for the new field.
+- WHERE: `pkg/mongomigrate/runner.go` (+ `drift.go`, `*_test.go`); `migrations/mongodb/2026*_pages_redirect_target_index.json` (new).
+- WHY: Fresh installs build the partial index only via `EnsureIndexes`; the migration history is incomplete and the runner can't express partial indexes.
+- References: ACK-044, `internal/repository/pages.go` (`redirect_target_1`), `pkg/mongomigrate/runner.go`.
+- Backward compatibility: Yes (additive).
+- Status: TODO.
+
+### TODO ACK-153 (REVIEW, MED): Extract the remaining hardcoded UI strings into i18n (ACK-081 gaps)
+
+- WHAT: ACK-081 missed several user-facing chrome strings (still hardcoded Russian, breaking the English-default base): `features/diff/UnifiedDiffView.tsx` ("Нет отличий от базовой ревизии."); `features/auth/AuthContext.tsx` thrown `Error('Требуется вход.')` surfaced verbatim; `features/map/useWikiGraph.ts` ("Не удалось загрузить граф." — an `error_load_graph` key already exists); `features/propose/pendingProposals.ts` ("Новая страница"/"Правка страницы"); thrown `'Требуется вход(модератора).'` in `features/{watch,propose,moderation}/api.ts`. Route each through `useT()`/i18n keys (use error codes mapped to keys at the render site for thrown errors).
+- WHERE: the files above + `frontend/src/i18n/{en,uk,ru}.ts`.
+- WHY: English-base UI is impossible while these literals are hardcoded; they render to the user.
+- References: ACK-081, ADR-0003.
+- Backward compatibility: Yes (text relocated).
+- Status: TODO.
+
+### TODO ACK-154 (REVIEW, MED): Fix Playwright e2e locale assertions (English default)
+
+- WHAT: `frontend/e2e/map-loads.spec.ts` (and any e2e asserting Russian chrome) assert Russian strings ("Карта мира", "Ссылки на страницы карты мира") while the UI now defaults to **English** and `playwright.config.ts` sets no `locale`/storage — so these will fail at runtime. Either set `use: { locale: 'ru' }` / seed `localStorage[ackordion_ui_locale]='ru'`, or assert the English source strings (consistent with the Vitest suite). Audit all `e2e/*.spec.ts` for hardcoded-language assertions.
+- WHERE: `frontend/e2e/*.spec.ts`, `frontend/playwright.config.ts`.
+- WHY: The e2e suite was written against the old Russian default; it will fail under the English default the unit suite uses.
+- References: ACK-075, ADR-0003, `frontend/src/i18n/index.ts` (`detectLocale`).
+- Backward compatibility: Yes (tests only).
+- Status: TODO.
+
+### TODO ACK-155 (REVIEW, MED): Add the missing repository/handler tests flagged by the review
+
+- WHAT: Close specific test gaps: (1) ACK-103 — repository order+cursor test for `revisions.ListRecent` (currently only error-guards + a fake-repo handler test). (2) ACK-110 — assert `watchIndexModels()` contains the `{account_id,page_id}` unique model (the real idempotency mechanism is untested; only a hand-written mem-repo is). (3) ACK-111 — add `internal/repository/notifications_test.go` (index model + unread-first sort) and a **handler** test that an email-send failure (mock `SetEmailSender` erroring) does **not** fail proposal approval and still writes the author notification, plus a publish-watched-page → watcher-notified handler test. (4) ACK-063 — a real `$in` batch test for `accounts.NamesByIDs`.
+- WHERE: `internal/repository/{revisions,watches,notifications,accounts}_test.go`, `internal/handlers/{notifications,moderation}_test.go`.
+- WHY: These behaviors (idempotent follow, best-effort email not failing moderation, batch author resolution) are the load-bearing guarantees and are currently shape/in-memory-only.
+- References: ACK-103, ACK-110, ACK-111, ACK-063.
+- Backward compatibility: Yes (tests only).
+- Status: TODO.
+
+### TODO ACK-156 (REVIEW, LOW): Replace hardcoded hex in the map with token-derived colours; fix `.env.example` JWT placeholder
+
+- WHAT: (1) `frontend/src/features/map/SiteMapCanvas.tsx` + `MapPreview.tsx` hardcode hex fallbacks (`#17221f`/`#66736f`/`#9b2432`) and `config.ts` `MAP_PALETTE` is 10 literal hex — the spec wanted token-derived hues; move to a `config.ts` `MAP.fallbackColors` block or derive from token hue rotation. (2) `.env.example` ships `WIKI_JWT_SECRET=change-me-use-a-long-random-secret`, which the ACK-050 boot check **rejects**, so a copied `.env` fails to boot — change to a non-`change-me` placeholder or a generate-it comment.
+- WHERE: `frontend/src/features/map/{SiteMapCanvas,MapPreview}.tsx`, `frontend/src/config.ts`, `.env.example`.
+- WHY: No-hardcoded-hex rule; copied `.env` should boot.
+- References: ACK-072, ACK-074, ACK-050.
+- Backward compatibility: Yes.
+- Status: TODO.
+
+### Review notes (LOW / not yet TODO — promote if they bite)
+
+- **Uncommitted infra fixes must be committed:** `pkg/mongomigrate/runner.go` adds `drop_index` support **required** by committed migration `202606290002_index_pages_search_text.json` (ACK-142) — the committed tree's `migrate` would fail without it; and `frontend/src/App.tsx` wires `<LocaleProvider>` required by ACK-080/081. Both are in the working tree but not in any commit. Commit them.
+- **Audit migration filename** `2026062900001_index_audit_log.json` (ACK-109) uses a 13-digit prefix/id; convention is 12-digit `YYYYMMDDNNNN`. Ordering currently OK; rename for consistency.
+- ACK-037: `homeSlug` lacked a `sortedPages[0]` fallback — **resolved** by the Phase-21 per-language `main_pages` resolution.
+- ACK-107: `RevisionCount = len(result.Revisions)` is capped at `MaxListLimit` (100) — undercounts pages with >100 revisions; use a dedicated count query.
+- ACK-047 / ACK-105: title tie-break uses `strings.ToLower`, not `pageRussianCollation` (in-memory sort; minor ordering).
+- ACK-062: `graph.PageLinks.Links` still embeds `[]markdown.Link` (a pkg transport type) in the domain port; no bson round-trip test.
+- ACK-070: `routes.ts` `buildPath` special-cases `reader` before the table loop (partly defeats the single-table intent; cosmetic).
+- ACK-075: `MapPreview.tsx` hardcodes `href="/map"` instead of `buildPath({kind:'map'})`.
+- ACK-130/131/132/133 (deploy): netrc mounted only on `go mod download` (ACK-130); `update_version.sh ... wiki` may need a trailing path arg + a no-op-diff guard before commit (ACK-131); `charts/service` `envFrom` gated on `configmap` only (ACK-132); runbook verify curls `/healthz` not `/livez` (ACK-133). Confirm against the `InsideGallery/k8s` repo (not present here).
+- ACK-142: ranking tests don't pin title > search_text or title-match > body-match (fake `Search` doesn't model textScore).
+- `sortPagesByUpdatedDesc` dead title pre-sort (Borderline finding) — still present.
+
+---
+
 ## Deferred backlog (documented, not queued)
 
 Lower-value periwiki features, recorded for later. They are **not** `### TODO` blocks (so `agent.sh` skips them);

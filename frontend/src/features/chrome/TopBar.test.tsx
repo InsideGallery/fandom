@@ -120,4 +120,30 @@ describe('TopBar', () => {
 
     expect(document.documentElement.lang).toBe('uk');
   });
+
+  it('calls onSelectLanguage instead of setLocale when provided', () => {
+    localStorage.clear();
+    const onSelectLanguage = vi.fn();
+
+    render(
+      <LocaleProvider>
+        <TopBar
+          query=""
+          onNavigateHome={vi.fn()}
+          onQueryChange={vi.fn()}
+          onSelectLanguage={onSelectLanguage}
+          personalTools={null}
+        />
+      </LocaleProvider>,
+    );
+
+    const switcher = screen.getByRole('combobox', { name: 'UI language' }) as HTMLSelectElement;
+    fireEvent.change(switcher, { target: { value: 'ru' } });
+
+    // onSelectLanguage was called with the chosen locale code
+    expect(onSelectLanguage).toHaveBeenCalledTimes(1);
+    expect(onSelectLanguage).toHaveBeenCalledWith('ru');
+    // setLocale was NOT called — locale context remains 'en', select snaps back
+    expect(switcher.value).toBe('en');
+  });
 });

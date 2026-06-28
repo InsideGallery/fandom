@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"testing"
 	"time"
 
@@ -22,12 +21,13 @@ type pageHandlerFixture struct {
 }
 
 type pageHandlerPageRepository struct {
-	bySlug      map[string]*domainpage.Page
-	listPages   []*domainpage.Page
-	searchPages []*domainpage.Page
-	randomPage  *domainpage.Page
-	query       string
-	cursor      domainpage.Cursor
+	bySlug             map[string]*domainpage.Page
+	listPages          []*domainpage.Page
+	searchPages        []*domainpage.Page
+	randomPage         *domainpage.Page
+	byTranslationGroup map[string][]*domainpage.Page
+	query              string
+	cursor             domainpage.Cursor
 }
 
 func (r *pageHandlerPageRepository) GetBySlug(_ context.Context, slug string) (*domainpage.Page, error) {
@@ -97,7 +97,11 @@ func (r *pageHandlerPageRepository) GetByLangSlugOrAlias(_ context.Context, _, s
 	return nil, domainpage.ErrPageNotFound
 }
 
-func (r *pageHandlerPageRepository) ListByTranslationGroup(_ context.Context, _ string) ([]*domainpage.Page, error) {
+func (r *pageHandlerPageRepository) ListByTranslationGroup(_ context.Context, group string) ([]*domainpage.Page, error) {
+	if r.byTranslationGroup != nil {
+		return r.byTranslationGroup[group], nil
+	}
+
 	return nil, nil
 }
 
@@ -271,7 +275,7 @@ func TestGetPagePublicEndpointReturnsPublishedContent(t *testing.T) {
 		PublishedAt: publishedAt,
 	}
 
-	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/pages/"+url.PathEscape("Аккардион"))
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/pages/akkardion")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
 	}

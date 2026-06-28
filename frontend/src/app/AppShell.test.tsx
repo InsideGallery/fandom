@@ -9,6 +9,7 @@ import type {
   PageSummary,
   RecentChangesResponse,
   SiteInfo,
+  TranslationLink,
   WikiGraph,
 } from '@/api/client';
 import { STORAGE_KEYS } from '@/config';
@@ -55,7 +56,7 @@ describe('AppShell', () => {
 
     await waitFor(() => {
       expect(fetch).toHaveBeenCalledWith(
-        expect.stringContaining('/api/v1/wiki/ru/search?'),
+        expect.stringContaining('/api/v1/wiki/en/search?'),
         expect.any(Object),
       );
     });
@@ -329,6 +330,114 @@ describe('AppShell', () => {
       /^\/api\/v1\/wiki\/[a-z]{2}\/pages\?/.test(url),
     );
     expect(pageListCalls).toHaveLength(0);
+  });
+
+  it('switches to existing translation slug when language is changed on a reader page', async () => {
+    window.history.replaceState(null, '', '/en/pages/Аккардион');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: Parameters<typeof fetch>[0]) => {
+        const url = requestURL(input);
+
+        if (url.match(/^\/api\/v1\/wiki\/en\/pages\/[^/]+$/)) {
+          const translations: TranslationLink[] = [
+            { language: 'ru', page_id: 'p-ru', slug: 'Главная', title: 'Главная' },
+          ];
+          return jsonResponse<PageRead>({ ...pageRead('Аккардион'), translations });
+        }
+
+        return mockWikiFetch(input);
+      }),
+    );
+
+    render(
+      <AuthProvider>
+        <AppShell />
+      </AuthProvider>,
+    );
+
+    await screen.findAllByRole('heading', { name: 'Аккардион', level: 1 });
+
+    const switcher = screen.getByRole('combobox', { name: 'UI language' });
+    fireEvent.change(switcher, { target: { value: 'ru' } });
+
+    await waitFor(() => {
+      expect(decodeURIComponent(window.location.pathname)).toBe('/ru/pages/Главная');
+    });
+  });
+
+  it('opens newProposal with translation metadata when no ru translation exists but page has translation_group', async () => {
+    window.history.replaceState(null, '', '/en/pages/Аккардион');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: Parameters<typeof fetch>[0]) => {
+        const url = requestURL(input);
+
+        if (url.match(/^\/api\/v1\/wiki\/en\/pages\/[^/]+$/)) {
+          return jsonResponse<PageRead>({
+            ...pageRead('Аккардион'),
+            translation_group: 'main-group',
+            translations: [],
+          });
+        }
+
+        return mockWikiFetch(input);
+      }),
+    );
+
+    render(
+      <AuthProvider>
+        <AppShell />
+      </AuthProvider>,
+    );
+
+    await screen.findAllByRole('heading', { name: 'Аккардион', level: 1 });
+
+    const switcher = screen.getByRole('combobox', { name: 'UI language' });
+    fireEvent.change(switcher, { target: { value: 'ru' } });
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/propose');
+      expect(decodeURIComponent(window.location.search)).toContain('title=Аккардион');
+    });
+  });
+
+  it("navigates to that language's main page when no translation exists on the current page", async () => {
+    window.history.replaceState(null, '', '/en/pages/Аккардион');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: Parameters<typeof fetch>[0]) => {
+        const url = requestURL(input);
+
+        if (url === '/api/v1/wiki/site') {
+          return jsonResponse<SiteInfo>({
+            main_page_slug: 'Аккардион',
+            main_pages: { en: 'Аккардион', ru: 'Главная' },
+            site_title: 'Test Wiki',
+          });
+        }
+
+        return mockWikiFetch(input);
+      }),
+    );
+
+    render(
+      <AuthProvider>
+        <AppShell />
+      </AuthProvider>,
+    );
+
+    await screen.findAllByRole('heading', { name: 'Аккардион', level: 1 });
+
+    const switcher = screen.getByRole('combobox', { name: 'UI language' });
+    fireEvent.change(switcher, { target: { value: 'ru' } });
+
+    await waitFor(() => {
+      expect(decodeURIComponent(window.location.pathname)).toBe('/ru/pages/Главная');
+    });
   });
 
   it('renders the all pages, categories, and recent changes routes', async () => {
