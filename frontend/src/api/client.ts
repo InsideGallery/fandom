@@ -210,6 +210,7 @@ export type RecentChangesQuery = {
 export type PageQuery = {
   limit?: number;
   cursor?: string;
+  prefix?: string;
 };
 
 export type SearchQuery = PageQuery & {
@@ -241,6 +242,7 @@ export type WikiApiClient = {
   getRevision(id: string): Promise<RevisionRead>;
   getRecentChanges(query?: RecentChangesQuery): Promise<RecentChangesResponse>;
   getReport(kind: ReportKind, lang?: string): Promise<ReportResponse>;
+  randomPage(lang: string, query?: { category?: string }): Promise<PageSummary>;
 };
 
 export function createWikiApiClient(baseURL = API.wikiBase): WikiApiClient {
@@ -300,6 +302,10 @@ export function createWikiApiClient(baseURL = API.wikiBase): WikiApiClient {
       return request<ReportResponse>(
         `${normalizedBaseURL}/reports/${encodeURIComponent(kind)}${qs}`,
       );
+    },
+    randomPage(lang, query) {
+      const qs = query?.category ? `?category=${encodeURIComponent(query.category)}` : '';
+      return request<PageSummary>(`${normalizedBaseURL}/${lang}/random${qs}`);
     },
   };
 }

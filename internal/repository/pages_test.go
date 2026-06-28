@@ -329,6 +329,116 @@ func TestDecodePageLinksRoundTripsCategories(t *testing.T) {
 	}
 }
 
+func TestPageListQueryAppliesPrefixRegexFilter(t *testing.T) {
+	t.Parallel()
+
+	filter, findOptions, err := pageListQuery(domainpage.Cursor{
+		Prefix: "А",
+		Limit:  25,
+	})
+	if err != nil {
+		t.Fatalf("pageListQuery() error = %v", err)
+	}
+
+	titleFilter, ok := filter["title"].(bson.M)
+	if !ok {
+		t.Fatalf("filter = %#v, want title bson.M", filter)
+	}
+
+	regex, hasRegex := titleFilter["$regex"].(string)
+	if !hasRegex || regex == "" {
+		t.Fatalf("title filter = %#v, want $regex set", titleFilter)
+	}
+
+	if titleFilter["$options"] != "i" {
+		t.Fatalf("title filter = %#v, want $options=i for case-insensitive match", titleFilter)
+	}
+
+	if findOptions.Collation == nil || findOptions.Collation.Locale != russianLocale {
+		t.Fatalf("collation = %#v, want Russian collation", findOptions.Collation)
+	}
+}
+
+func TestPageListQueryWithoutPrefixHasNoTitleFilter(t *testing.T) {
+	t.Parallel()
+
+	filter, _, err := pageListQuery(domainpage.Cursor{Limit: 10})
+	if err != nil {
+		t.Fatalf("pageListQuery() error = %v", err)
+	}
+
+	if _, ok := filter["title"]; ok {
+		t.Fatalf("filter = %#v, want no title filter when prefix is empty", filter)
+	}
+}
+
+func TestPageRandomPipelineFiltersSamplesPublishedPages(t *testing.T) {
+	t.Parallel()
+
+	pipeline := pageRandomPipeline("ru", "")
+
+	if len(pipeline) < 2 {
+		t.Fatalf("pipeline stages = %d, want at least 2 (match + sample)", len(pipeline))
+	}
+
+	// First stage must match current_revision exists and not empty
+	firstMatch, ok := pipeline[0][0].Value.(bson.D)
+	if !ok || pipeline[0][0].Key != "$match" {
+		t.Fatalf("stage 0 = %#v, want $match", pipeline[0])
+	}
+
+	var hasCurrentRevision bool
+	for _, kv := range firstMatch {
+		if kv.Key == "current_revision" {
+			hasCurrentRevision = true
+		}
+	}
+
+	if !hasCurrentRevision {
+		t.Fatalf("first $match = %#v, want current_revision filter", firstMatch)
+	}
+
+	// Last stage must be $sample with size 1
+	last := pipeline[len(pipeline)-1]
+	if last[0].Key != "$sample" {
+		t.Fatalf("last stage = %#v, want $sample", last)
+	}
+
+	sampleDoc, ok := last[0].Value.(bson.D)
+	if !ok || len(sampleDoc) == 0 || sampleDoc[0].Key != "size" || sampleDoc[0].Value != 1 {
+		t.Fatalf("$sample = %#v, want {size: 1}", last[0].Value)
+	}
+}
+
+func TestPageRandomPipelineWithLangAndCategoryAddsMatchStages(t *testing.T) {
+	t.Parallel()
+
+	pipeline := pageRandomPipeline("ru", "Персонажи")
+
+	// stages: published filter + lang match + category match + $sample = 4
+	if len(pipeline) != 4 {
+		t.Fatalf("pipeline stages = %d, want 4 (published + lang + category + sample)", len(pipeline))
+	}
+
+	langMatch, ok := pipeline[1][0].Value.(bson.D)
+	if !ok || pipeline[1][0].Key != "$match" {
+		t.Fatalf("stage 1 = %#v, want $match for lang", pipeline[1])
+	}
+
+	if len(langMatch) != 1 || langMatch[0].Key != "language" || langMatch[0].Value != "ru" {
+		t.Fatalf("lang match = %#v, want language=ru", langMatch)
+	}
+
+	catMatch, ok := pipeline[2][0].Value.(bson.D)
+	if !ok || pipeline[2][0].Key != "$match" {
+		t.Fatalf("stage 2 = %#v, want $match for category", pipeline[2])
+	}
+
+	if len(catMatch) != 1 || catMatch[0].Key != "categories" || catMatch[0].Value != "Персонажи" {
+		t.Fatalf("category match = %#v, want categories=Персонажи", catMatch)
+	}
+}
+
 func TestPagesCategoriesAggregationPipelineUnwindsAndGroups(t *testing.T) {
 	t.Parallel()
 

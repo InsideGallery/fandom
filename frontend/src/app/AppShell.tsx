@@ -7,6 +7,7 @@ import { RecentChanges } from '@/features/activity/RecentChanges';
 import { useAuthContext } from '@/features/auth/AuthContext';
 import { ChangePasswordPage, LoginPage, RegisterPage } from '@/features/auth/AuthPages';
 import { AuthPanel } from '@/features/auth/AuthPanel';
+import { AllPages } from '@/features/browse/AllPages';
 import { CategoryIndex } from '@/features/categories/CategoryIndex';
 import { CategoryView } from '@/features/categories/CategoryView';
 import { SiteNav } from '@/features/chrome/SiteNav';
@@ -117,16 +118,16 @@ function AppShell() {
   }, [homeSlug, contentLang, navigateTo, navigateToRoute]);
 
   const navigateRandomPage = useCallback(() => {
-    if (sortedPages.length === 0) {
-      return;
-    }
-
-    const page = sortedPages[Math.floor(Math.random() * sortedPages.length)];
-
-    if (page) {
-      navigateTo(page.slug);
-    }
-  }, [navigateTo, sortedPages]);
+    wikiApiClient.randomPage(contentLang).then(
+      (page) => navigateTo(page.slug),
+      () => {
+        if (sortedPages.length > 0) {
+          const page = sortedPages[Math.floor(Math.random() * sortedPages.length)];
+          if (page) navigateTo(page.slug);
+        }
+      },
+    );
+  }, [navigateTo, contentLang, sortedPages]);
 
   const navigateLang = useCallback(
     (lang: string, slug: string) => {
@@ -406,7 +407,7 @@ function AppShell() {
           homeSlug={homeSlug}
           graphVisible={showGraph}
           tocSlot={activePage ? <TableOfContents headings={activePage.headings} /> : undefined}
-          onAllPages={() => navigateToRoute({ kind: 'allPages' })}
+          onAllPages={() => navigateToRoute({ kind: 'all', lang: contentLang })}
           onCategories={() => navigateToRoute({ kind: 'categories' })}
           onMap={() => navigateToRoute({ kind: 'map' })}
           onNavigateHome={navigateHome}
@@ -506,6 +507,18 @@ function AppShell() {
               pages={sortedPages}
               variant="default"
               onNavigate={navigateTo}
+            />
+          ) : null}
+
+          {route.kind === 'all' ? (
+            <AllPages
+              homeSlug={homeSlug}
+              lang={route.lang}
+              prefix={route.prefix}
+              onNavigate={navigateTo}
+              onSelectPrefix={(prefix) =>
+                navigateToRoute({ kind: 'all', lang: route.lang, prefix })
+              }
             />
           ) : null}
 
@@ -658,6 +671,11 @@ function readCurrentRoute(): Route {
       title: params.get('title')?.trim() || undefined,
     };
   }
+  if (route.kind === 'all') {
+    const params = new URLSearchParams(window.location.search);
+    const prefix = params.get('prefix')?.trim() || undefined;
+    return { ...route, prefix };
+  }
   return route;
 }
 
@@ -704,7 +722,12 @@ function routeSlug(route: Route): string | null {
 }
 
 function routeLang(route: Route): string {
-  if (route.kind === 'reader' || route.kind === 'editProposal' || route.kind === 'history') {
+  if (
+    route.kind === 'reader' ||
+    route.kind === 'editProposal' ||
+    route.kind === 'history' ||
+    route.kind === 'all'
+  ) {
     return route.lang;
   }
 

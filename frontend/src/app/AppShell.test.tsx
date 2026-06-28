@@ -267,8 +267,24 @@ function mockWikiFetch(input: Parameters<typeof fetch>[0]): Promise<Response> {
   if (url.match(/^\/api\/v1\/wiki\/recent-changes/)) {
     return jsonResponse<RecentChangesResponse>({
       changes: [
-        { revision_id: 'rev-2', page_id: 'page-2', slug: 'Виренор', title: 'Виренор', language: 'ru', published_at: '2026-06-21T11:00:00Z', published_by: 'mod' },
-        { revision_id: 'rev-1', page_id: 'page-1', slug: 'Аккардион', title: 'Аккардион', language: 'ru', published_at: '2026-06-20T11:00:00Z', published_by: 'mod' },
+        {
+          revision_id: 'rev-2',
+          page_id: 'page-2',
+          slug: 'Виренор',
+          title: 'Виренор',
+          language: 'ru',
+          published_at: '2026-06-21T11:00:00Z',
+          published_by: 'mod',
+        },
+        {
+          revision_id: 'rev-1',
+          page_id: 'page-1',
+          slug: 'Аккардион',
+          title: 'Аккардион',
+          language: 'ru',
+          published_at: '2026-06-20T11:00:00Z',
+          published_by: 'mod',
+        },
       ],
     });
   }

@@ -9,6 +9,7 @@ type Cursor struct {
 	LastID   string
 	Limit    int
 	Language string // optional; empty = all languages
+	Prefix   string // optional; filters titles whose prefix matches (case-insensitive)
 }
 
 type CategoryCount struct {
@@ -66,4 +67,10 @@ type RecentCursor struct {
 // revisions across pages in reverse-chronological order (recent-changes feed).
 type RecentRevisionRepository interface {
 	ListRecent(ctx context.Context, cursor RecentCursor) ([]*PageRevision, error)
+}
+
+// RandomPageRepository is the optional capability for returning one random
+// published page via MongoDB $sample. Implemented by the pages repository.
+type RandomPageRepository interface {
+	RandomPage(ctx context.Context, lang, category string) (*Page, error)
 }

@@ -793,7 +793,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: An alphabetical roster of named entities and a "surprise me" button are strong discovery for a lore wiki; Mongo prefix queries + `$sample` make them near-zero cost.
 - References: `docs/mediawiki-gap.md` (AllPages/PrefixIndex/Random), `internal/repository/pages.go` (`pageRussianCollation`, listing), AGENTS.md §5.7.
 - Backward compatibility: Yes (additive endpoints + route; existing list behavior preserved).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-107 (NEW): Page-info panel
 

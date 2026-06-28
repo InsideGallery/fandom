@@ -1,6 +1,7 @@
 export type Route =
   | { kind: 'reader'; slug: string | null; lang: string }
   | { kind: 'allPages' }
+  | { kind: 'all'; lang: string; prefix?: string }
   | { kind: 'categories' }
   | { kind: 'category'; name: string }
   | { kind: 'recentChanges' }
@@ -48,6 +49,18 @@ export const routeTable: RouteTableEntry[] = [
     kind: 'allPages',
     match: (p) => (p === '/pages' ? { kind: 'allPages' } : null),
     build: (r) => (r.kind === 'allPages' ? '/pages' : null),
+  },
+  {
+    kind: 'all',
+    match: (p) => {
+      const m = p.match(/^\/([a-z]{2})\/all$/);
+      return m?.[1] != null ? { kind: 'all', lang: m[1] } : null;
+    },
+    build: (r) => {
+      if (r.kind !== 'all') return null;
+      const base = `/${r.lang}/all`;
+      return r.prefix ? `${base}?prefix=${encodeURIComponent(r.prefix)}` : base;
+    },
   },
   {
     kind: 'categories',

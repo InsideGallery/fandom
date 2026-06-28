@@ -214,7 +214,33 @@ func parsePageCursor(c fiber.Ctx) (domainpage.Cursor, int, error) {
 	return domainpage.Cursor{
 		LastID: lastID,
 		Limit:  limit,
+		Prefix: strings.TrimSpace(c.Query("prefix")),
 	}, limit, nil
+}
+
+// RandomPage godoc
+//
+//	@Summary		Random published wiki page
+//	@Description	Returns one random published page for the given language via MongoDB $sample.
+//	@Tags			Wiki Public
+//	@Produce		json
+//	@Param			lang		path		string	true	"Content language (en, uk, ru)"
+//	@Param			category	query		string	false	"Optional category filter"
+//	@Success		200			{object}	webserver.Response{data=PageSummaryResponse}	"Random page"
+//	@Failure		400			{object}	webserver.Response								"Invalid language"
+//	@Failure		404			{object}	webserver.Response								"No published pages found"
+//	@Failure		500			{object}	webserver.Response								"Internal error"
+//	@Router			/api/v1/wiki/{lang}/random [get]
+func (h *Handler) RandomPage(c fiber.Ctx) error {
+	lang := c.Params("lang")
+	category := c.Query("category")
+
+	page, err := h.pageService.RandomPage(c.Context(), lang, category)
+	if err != nil {
+		return handlePageServiceError(c, err, "random page failed", "failed to get random page")
+	}
+
+	return c.JSON(webserver.GetSuccessResponse(pageSummaryResponse(page)))
 }
 
 func parsePageLimit(raw string) (int, error) {

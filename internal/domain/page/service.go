@@ -776,6 +776,28 @@ func (s *Service) RecentRevisions(ctx context.Context, cursor RecentCursor) (Rec
 	return RecentRevisionListResult{Revisions: revisions, NextBefore: nextBefore}, nil
 }
 
+// RandomPage returns one random published page for the given language via $sample.
+// category is optional; empty string means no category filter.
+func (s *Service) RandomPage(ctx context.Context, lang, category string) (*Page, error) {
+	if s == nil || s.pages == nil {
+		return nil, fmt.Errorf("%w: page repository is required", ErrInvalidInput)
+	}
+
+	randRepo, ok := s.pages.(RandomPageRepository)
+	if !ok {
+		return nil, fmt.Errorf("%w: random page repository is required", ErrInvalidInput)
+	}
+
+	normalizedLang := strings.TrimSpace(lang)
+	if normalizedLang != "" {
+		if err := ValidateLanguage(normalizedLang); err != nil {
+			return nil, err
+		}
+	}
+
+	return randRepo.RandomPage(ctx, normalizedLang, strings.TrimSpace(category))
+}
+
 func normalizeCursor(cursor Cursor) (Cursor, error) {
 	limit := cursor.Limit
 	if limit <= 0 {
@@ -797,6 +819,7 @@ func normalizeCursor(cursor Cursor) (Cursor, error) {
 		LastID:   lastID,
 		Limit:    limit,
 		Language: strings.TrimSpace(cursor.Language),
+		Prefix:   strings.TrimSpace(cursor.Prefix),
 	}, nil
 }
 

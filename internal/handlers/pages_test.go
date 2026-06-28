@@ -25,6 +25,7 @@ type pageHandlerPageRepository struct {
 	bySlug      map[string]*domainpage.Page
 	listPages   []*domainpage.Page
 	searchPages []*domainpage.Page
+	randomPage  *domainpage.Page
 	query       string
 	cursor      domainpage.Cursor
 }
@@ -98,6 +99,14 @@ func (r *pageHandlerPageRepository) GetByLangSlugOrAlias(_ context.Context, _, s
 
 func (r *pageHandlerPageRepository) ListByTranslationGroup(_ context.Context, _ string) ([]*domainpage.Page, error) {
 	return nil, nil
+}
+
+func (r *pageHandlerPageRepository) RandomPage(_ context.Context, _, _ string) (*domainpage.Page, error) {
+	if r.randomPage != nil {
+		return r.randomPage, nil
+	}
+
+	return nil, domainpage.ErrPageNotFound
 }
 
 type pageHandlerRevisionRepository struct {
@@ -526,6 +535,79 @@ func TestGetPageETagReturns304OnMatchingIfModifiedSince(t *testing.T) {
 	})
 	if resp.StatusCode != http.StatusNotModified {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusNotModified, body)
+	}
+}
+
+func TestListPagesWithPrefixPassesPrefixToCursor(t *testing.T) {
+	t.Parallel()
+
+	fixture := newPageHandlerFixture(t)
+	fixture.pages.listPages = []*domainpage.Page{
+		publicTestPage("page-1", "akkardion", "Аккардион"),
+	}
+
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/pages?prefix=%D0%90&limit=10")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
+	}
+
+	if fixture.pages.cursor.Prefix != "А" {
+		t.Fatalf("cursor.Prefix = %q, want А", fixture.pages.cursor.Prefix)
+	}
+}
+
+func TestRandomPageHandlerReturnsPublishedPage(t *testing.T) {
+	t.Parallel()
+
+	fixture := newPageHandlerFixture(t)
+	page := publicTestPage("page-1", "akkardion", "Аккардион")
+	page.CurrentRevision = "revision-1"
+	fixture.pages.randomPage = page
+
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/random")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
+	}
+
+	var got struct {
+		Data PageSummaryResponse `json:"data"`
+		Ok   bool                `json:"ok"`
+	}
+	decodeJSON(t, body, &got)
+
+	if !got.Ok {
+		t.Fatalf("ok = false")
+	}
+
+	if got.Data.Slug != "akkardion" {
+		t.Fatalf("slug = %q, want akkardion", got.Data.Slug)
+	}
+
+	if got.Data.CurrentRevision != "revision-1" {
+		t.Fatalf("current_revision = %q, want revision-1", got.Data.CurrentRevision)
+	}
+}
+
+func TestRandomPageHandlerReturns404WhenNoPublishedPages(t *testing.T) {
+	t.Parallel()
+
+	fixture := newPageHandlerFixture(t)
+	// no randomPage set
+
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/random")
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusNotFound, body)
+	}
+}
+
+func TestRandomPageHandlerRejectsBadLanguage(t *testing.T) {
+	t.Parallel()
+
+	fixture := newPageHandlerFixture(t)
+
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/xx/random")
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusBadRequest, body)
 	}
 }
 

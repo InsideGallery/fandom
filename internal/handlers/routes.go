@@ -240,6 +240,7 @@ func (h *Handler) InitRoutes() error {
 	if h.pageService != nil {
 		wikiRoutes.Public.Get("/recent-changes", h.GetRecentChanges)
 		wikiRoutes.Public.Get("/:lang/pages", h.ListPages)
+		wikiRoutes.Public.Get("/:lang/random", h.RandomPage)
 		wikiRoutes.Public.Get("/:lang/pages/:slug/revisions", h.ListRevisions)
 		wikiRoutes.Public.Get("/:lang/pages/:slug", h.GetPage)
 		wikiRoutes.Public.Get("/revisions/:id", h.GetRevision)

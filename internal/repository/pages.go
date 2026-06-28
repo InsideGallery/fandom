@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 
 	domaingraph "github.com/InsideGallery/fandom/internal/domain/graph"
@@ -465,6 +466,56 @@ func (s *Pages) ListCategories(ctx context.Context, lang string) ([]domainpage.C
 	return decodeCategoryCounts(results), nil
 }
 
+// RandomPage returns one random published page via MongoDB $sample.
+// lang filters by content language; category optionally filters by category name.
+// Returns ErrPageNotFound when no matching published page exists.
+func (s *Pages) RandomPage(ctx context.Context, lang, category string) (*domainpage.Page, error) {
+	db, err := s.requireDB()
+	if err != nil {
+		return nil, err
+	}
+
+	results, err := db.Aggregate(
+		ctx,
+		collectionPages,
+		new(domainpage.Page),
+		pageRandomPipeline(lang, category),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("random page: %w", err)
+	}
+
+	pages := decodePages(results)
+	if len(pages) == 0 {
+		return nil, domainpage.ErrPageNotFound
+	}
+
+	return pages[0], nil
+}
+
+func pageRandomPipeline(lang, category string) mongo.Pipeline {
+	pipeline := mongo.Pipeline{
+		{{Key: "$match", Value: bson.D{
+			{Key: "current_revision", Value: bson.D{
+				{Key: "$exists", Value: true},
+				{Key: "$ne", Value: ""},
+			}},
+		}}},
+	}
+
+	if lang != "" {
+		pipeline = append(pipeline, bson.D{{Key: "$match", Value: bson.D{{Key: "language", Value: lang}}}})
+	}
+
+	if category != "" {
+		pipeline = append(pipeline, bson.D{{Key: "$match", Value: bson.D{{Key: "categories", Value: category}}}})
+	}
+
+	pipeline = append(pipeline, bson.D{{Key: "$sample", Value: bson.D{{Key: "size", Value: 1}}}})
+
+	return pipeline
+}
+
 func pageListQuery(cursor domainpage.Cursor) (bson.M, *options.FindOptions, error) {
 	normalizedCursor, err := normalizeRepositoryCursor(cursor)
 	if err != nil {
@@ -478,6 +529,13 @@ func pageListQuery(cursor domainpage.Cursor) (bson.M, *options.FindOptions, erro
 
 	if normalizedCursor.Language != "" {
 		filter["language"] = normalizedCursor.Language
+	}
+
+	if normalizedCursor.Prefix != "" {
+		filter["title"] = bson.M{
+			"$regex":   "^" + regexp.QuoteMeta(normalizedCursor.Prefix),
+			"$options": "i",
+		}
 	}
 
 	return filter, pageFindOptions(normalizedCursor), nil
@@ -800,5 +858,6 @@ func normalizeRepositoryCursor(cursor domainpage.Cursor) (domainpage.Cursor, err
 		LastID:   lastID,
 		Limit:    limit,
 		Language: cursor.Language,
+		Prefix:   strings.TrimSpace(cursor.Prefix),
 	}, nil
 }
