@@ -20,6 +20,7 @@ describe('SiteNav', () => {
         tocSlot={<div>Содержание</div>}
         onAllPages={onAllPages}
         onCategories={onCategories}
+        onMap={vi.fn()}
         onNavigateHome={onNavigateHome}
         onRandom={onRandom}
         onRecentChanges={onRecentChanges}
@@ -65,6 +66,7 @@ describe('SiteNav', () => {
         graphVisible={false}
         onAllPages={() => undefined}
         onCategories={() => undefined}
+        onMap={() => undefined}
         onNavigateHome={() => undefined}
         onRandom={() => undefined}
         onRecentChanges={() => undefined}
@@ -84,6 +86,7 @@ function ControlledSiteNav() {
       graphVisible={graphVisible}
       onAllPages={() => undefined}
       onCategories={() => undefined}
+      onMap={() => undefined}
       onNavigateHome={() => undefined}
       onRandom={() => undefined}
       onRecentChanges={() => undefined}

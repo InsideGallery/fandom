@@ -26,9 +26,9 @@ copy-pasted `InsideGallery/backend-ig` packages — to keep build-and-run cost n
 
 - Page reading with sanitized, rendered markdown; `[[wikilinks]]` resolve to pages (`.wiki-link`) or to "missing" stubs.
 - Widgets: an **infobox / fact-grid** and a cover hero; a **"Связанные страницы" relevant-links table** (ranked by mutual → inbound → outbound, capped at 24, computed at read time from the graph — never baked into the immutable revision); and an in-page **table of contents**.
-- An **Obsidian-style relationship graph** (nodes = pages, edges = links) with a backlinks / "what links here" panel;
-  *(in progress)* a **whole-site graph map** ("Карта мира") — a force-directed, pan/zoom view of every page, colour-coded
-  by category, reached from the main page.
+- An **Obsidian-style relationship graph** (nodes = pages, edges = links) with a backlinks / "what links here" panel; a
+  **whole-site graph map** ("Карта мира", `/map`) — a force-directed, pan/zoom view of every page, colour-coded by
+  category, reached from the left nav rail or via the static preview block on the main page.
 - Full-text / title search, Russian-collated page lists.
 - *(in progress)* **Categories** (the way countries / characters / cities / history are organized — no rigid page types),
   **redirects/aliases**, a **main page that is itself a normal editable wiki page**, and **multi-language** content

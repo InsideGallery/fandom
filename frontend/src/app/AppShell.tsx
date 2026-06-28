@@ -12,6 +12,8 @@ import { SiteNav } from '@/features/chrome/SiteNav';
 import { TopBar } from '@/features/chrome/TopBar';
 import { GraphPanel } from '@/features/graph/GraphPanel';
 import { RevisionHistory } from '@/features/history/RevisionHistory';
+import { MapPreview } from '@/features/map/MapPreview';
+import { MapView } from '@/features/map/MapView';
 import { ModerationDashboard } from '@/features/moderation/ModerationDashboard';
 import { hasModeratorScope } from '@/features/moderation/permissions';
 import { ProposeEditor } from '@/features/propose/ProposeEditor';
@@ -402,6 +404,7 @@ function AppShell() {
           tocSlot={activePage ? <TableOfContents headings={activePage.headings} /> : undefined}
           onAllPages={() => navigateToRoute({ kind: 'allPages' })}
           onCategories={() => navigateToRoute({ kind: 'categories' })}
+          onMap={() => navigateToRoute({ kind: 'map' })}
           onNavigateHome={navigateHome}
           onRandom={navigateRandomPage}
           onRecentChanges={() => navigateToRoute({ kind: 'recentChanges' })}
@@ -536,6 +539,7 @@ function AppShell() {
               fallbackCoverImage={ASSETS.storyCover}
               homeSlug={homeSlug}
               isLoading={isLoadingPages || isLoadingPage}
+              mapPreviewSlot={<MapPreview onNavigate={() => navigateToRoute({ kind: 'map' })} />}
               outboundIds={pageGraph?.graph.adjacency[pageGraph.center.id] ?? []}
               page={activePage}
               relevant={pageGraph?.relevant ?? []}
@@ -565,6 +569,8 @@ function AppShell() {
               }
             />
           ) : null}
+
+          {route.kind === 'map' ? <MapView lang={contentLang} onNavigate={navigateTo} /> : null}
         </main>
 
         {showGraph ? (

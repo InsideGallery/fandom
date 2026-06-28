@@ -11,6 +11,7 @@ export type ReaderArticleProps = {
   fallbackCoverImage: string;
   homeSlug?: string;
   isLoading?: boolean;
+  mapPreviewSlot?: ReactNode;
   outboundIds?: string[];
   page?: PageRead | null;
   relevant?: GraphNode[];
@@ -43,6 +44,7 @@ export function ReaderArticle({
   fallbackCoverImage,
   homeSlug,
   isLoading = false,
+  mapPreviewSlot,
   outboundIds = [],
   page,
   relevant = [],
@@ -95,6 +97,7 @@ export function ReaderArticle({
           </div>
         </section>
       ) : null}
+      {shouldShowCover ? mapPreviewSlot : null}
 
       <article className="note" data-testid="reader-article" id="note" tabIndex={-1}>
         {isLoading ? <div className="empty-note">Загрузка страницы.</div> : null}

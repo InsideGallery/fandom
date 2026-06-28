@@ -606,7 +606,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Completes the owner's requirement #1 (full site-map on/from the main page). The static preview keeps the main page fast (read-performance quality goal) while the dedicated view gives the interactive graph room. Depends on ACK-070 (route table) and is enhanced by ACK-074 (colours) and Phase 16 (`/{lang}/`).
 - References: `docs/adr/0002-full-site-map-graph-d3-force.md`, `frontend/src/app/routes.ts` (ACK-070), `frontend/src/features/map/*` (ACK-072/073/074), `frontend/src/features/reader/ReaderArticle.tsx` (cover gate, ACK-033/037), CLAUDE.md §6.
 - Backward compatibility: Yes (additive route + optional main-page block).
-- Status: TODO.
+- Status: DONE.
 
 ---
 

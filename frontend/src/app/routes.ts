@@ -7,6 +7,7 @@ export type Route =
   | { kind: 'login' }
   | { kind: 'register' }
   | { kind: 'changePassword' }
+  | { kind: 'map' }
   | {
       kind: 'newProposal';
       slug?: string;
@@ -64,6 +65,11 @@ export const routeTable: RouteTableEntry[] = [
     kind: 'recentChanges',
     match: (p) => (p === '/recent' ? { kind: 'recentChanges' } : null),
     build: (r) => (r.kind === 'recentChanges' ? '/recent' : null),
+  },
+  {
+    kind: 'map',
+    match: (p) => (p === '/map' ? { kind: 'map' } : null),
+    build: (r) => (r.kind === 'map' ? '/map' : null),
   },
   {
     kind: 'newProposal',

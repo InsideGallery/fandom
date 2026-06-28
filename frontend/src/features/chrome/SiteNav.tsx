@@ -6,6 +6,7 @@ export type SiteNavProps = {
   onNavigateHome: () => void;
   onAllPages: () => void;
   onCategories: () => void;
+  onMap: () => void;
   onRandom: () => void;
   onRecentChanges: () => void;
   onToggleGraph: () => void;
@@ -26,6 +27,7 @@ export function SiteNav({
   onNavigateHome,
   onAllPages,
   onCategories,
+  onMap,
   onRandom,
   onRecentChanges,
   onToggleGraph,
@@ -42,6 +44,12 @@ export function SiteNav({
       label: 'Категории',
       active: pathname === '/categories' || pathname.startsWith('/categories/'),
       onClick: onCategories,
+    },
+    {
+      href: '/map',
+      label: 'Карта мира',
+      active: pathname === '/map',
+      onClick: onMap,
     },
     {
       href: '/pages',

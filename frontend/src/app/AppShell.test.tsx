@@ -8,6 +8,7 @@ import type {
   PageRead,
   PageSummary,
   SiteInfo,
+  WikiGraph,
 } from '@/api/client';
 import { STORAGE_KEYS } from '@/config';
 import { AuthProvider } from '@/features/auth/AuthContext';
@@ -169,6 +170,45 @@ describe('AppShell', () => {
     expect(localStorage.getItem(STORAGE_KEYS.authToken)).toBeNull();
   });
 
+  it('renders the map view at /map and resolves the map route', async () => {
+    window.history.replaceState(null, '', '/map');
+
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      clearRect: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      stroke: vi.fn(),
+      arc: vi.fn(),
+      fill: vi.fn(),
+      fillText: vi.fn(),
+      setLineDash: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      scale: vi.fn(),
+      strokeStyle: '',
+      fillStyle: '',
+      globalAlpha: 1,
+      lineWidth: 1,
+      font: '',
+    } as unknown as CanvasRenderingContext2D);
+
+    render(
+      <AuthProvider>
+        <AppShell />
+      </AuthProvider>,
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'Карта мира', level: 1 }),
+    ).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('site-map-canvas')).toBeInTheDocument();
+    });
+  });
+
   it('renders the all pages, categories, and recent changes routes', async () => {
     window.history.replaceState(null, '', '/pages');
 
@@ -211,6 +251,10 @@ function mockWikiFetch(input: Parameters<typeof fetch>[0]): Promise<Response> {
 
   if (url === '/api/v1/wiki/site') {
     return jsonResponse<SiteInfo>({ main_page_slug: 'Аккардион', site_title: 'Test Wiki' });
+  }
+
+  if (url === '/api/v1/wiki/graph') {
+    return jsonResponse<WikiGraph>(wikiGraph());
   }
 
   if (url.match(/^\/api\/v1\/wiki\/[a-z]{2}\/categories$/)) {
@@ -374,5 +418,33 @@ function graphNode(
     stub: false,
     outbound_count: overrides.outbound_count ?? 0,
     inbound_count: overrides.inbound_count ?? 0,
+  };
+}
+
+function wikiGraph(): WikiGraph {
+  return {
+    nodes: [
+      {
+        id: 'n1',
+        slug: 'Аккардион',
+        title: 'Аккардион',
+        missing: false,
+        stub: false,
+        outbound_count: 1,
+        inbound_count: 0,
+      },
+      {
+        id: 'n2',
+        slug: 'Виренор',
+        title: 'Виренор',
+        missing: false,
+        stub: false,
+        outbound_count: 0,
+        inbound_count: 1,
+      },
+    ],
+    edges: [{ from: 'n1', to: 'n2' }],
+    adjacency: { n1: ['n2'], n2: [] },
+    backlinks: { n1: [], n2: ['n1'] },
   };
 }

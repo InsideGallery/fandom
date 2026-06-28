@@ -65,6 +65,14 @@ export const MAP = {
   zoomMax: 8,
 };
 
+export const MAP_PREVIEW = {
+  nodeCount: 80,
+  width: 480,
+  height: 260,
+  alphaDecay: 0.15,
+  tickCount: 200,
+};
+
 export const ROLES = {
   moderator: 'moderator',
   superadmin: 'superadmin',
