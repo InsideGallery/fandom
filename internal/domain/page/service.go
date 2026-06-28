@@ -23,6 +23,7 @@ const (
 type Service struct {
 	pages     PageRepository
 	revisions RevisionRepository
+	registry  markdown.Registry
 }
 
 type PublishRevisionInput struct {
@@ -70,7 +71,16 @@ func NewService(pages PageRepository, revisions RevisionRepository) *Service {
 	return &Service{
 		pages:     pages,
 		revisions: revisions,
+		registry:  markdown.DefaultRegistry,
 	}
+}
+
+// WithRegistry replaces the template registry used during PublishRevision.
+// Call on the freshly created service to inject a test registry or a custom one.
+func (s *Service) WithRegistry(r markdown.Registry) *Service {
+	s.registry = r
+
+	return s
 }
 
 func (s *Service) CreateStub(ctx context.Context, input CreateStubInput) (*Page, error) {
@@ -631,7 +641,12 @@ func (s *Service) PublishRevision(ctx context.Context, input PublishRevisionInpu
 		return nil, err
 	}
 
-	html, links, headings, infobox := markdown.Render(input.Markdown, markdown.WithPages(input.KnownPages))
+	expanded, err := markdown.ExpandTemplates(input.Markdown, s.registry)
+	if err != nil {
+		return nil, fmt.Errorf("expand templates: %w", err)
+	}
+
+	html, links, headings, infobox := markdown.Render(expanded, markdown.WithPages(input.KnownPages))
 	redirect, aliases := markdown.ExtractRouting(infobox.Metadata)
 
 	revisionID, err := generateID()

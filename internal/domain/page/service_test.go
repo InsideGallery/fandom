@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/InsideGallery/fandom/pkg/markdown"
 )
@@ -724,5 +725,81 @@ func TestValidateLanguageAcceptsSupported(t *testing.T) {
 		if err := ValidateLanguage(lang); err != nil {
 			t.Errorf("ValidateLanguage(%q) error = %v, want nil", lang, err)
 		}
+	}
+}
+
+func TestPublishRevisionExpandsTemplatesBeforeRender(t *testing.T) {
+	t.Parallel()
+
+	// Build a minimal in-memory template registry with one template.
+	testFS := fstest.MapFS{
+		"templates/hero.tmpl": &fstest.MapFile{
+			Data: []byte("## {{ index . \"name\" | default \"Unknown\" }}\n\n"),
+		},
+	}
+
+	registry, err := markdown.NewRegistry(testFS)
+	if err != nil {
+		t.Fatalf("markdown.NewRegistry() error = %v", err)
+	}
+
+	revisions := newFakeRevisionRepository()
+	service := NewService(newFakePageRepository(), revisions).WithRegistry(registry)
+
+	const rawMarkdown = "---\ninfobox: hero\nname: Виренор\n---\n\n# Тело статьи"
+
+	published, err := service.PublishRevision(context.Background(), PublishRevisionInput{
+		PageID:      "page-1",
+		Slug:        "виренор",
+		Title:       "Виренор",
+		Markdown:    rawMarkdown,
+		PublishedBy: "moderator-1",
+	})
+	if err != nil {
+		t.Fatalf("PublishRevision() error = %v", err)
+	}
+
+	// Template output ("Виренор" heading) must appear in the rendered HTML.
+	if !strings.Contains(published.RenderedHTML, "Виренор") {
+		t.Fatalf("RenderedHTML = %q; want template expansion output", published.RenderedHTML)
+	}
+
+	// Raw markdown must be stored unchanged (expansion is render-time only).
+	if published.Markdown != rawMarkdown {
+		t.Fatalf("Markdown = %q; want raw source unchanged", published.Markdown)
+	}
+}
+
+func TestPublishRevisionWithoutTemplateFrontmatterIsUnchanged(t *testing.T) {
+	t.Parallel()
+
+	// A registry that has no matching template for the page.
+	testFS := fstest.MapFS{
+		"templates/other.tmpl": &fstest.MapFile{Data: []byte("## Other\n")},
+	}
+
+	registry, err := markdown.NewRegistry(testFS)
+	if err != nil {
+		t.Fatalf("markdown.NewRegistry() error = %v", err)
+	}
+
+	revisions := newFakeRevisionRepository()
+	service := NewService(newFakePageRepository(), revisions).WithRegistry(registry)
+
+	const rawMarkdown = "# Plain page\n\nNo frontmatter template keys here."
+
+	published, err := service.PublishRevision(context.Background(), PublishRevisionInput{
+		PageID:      "page-2",
+		Slug:        "plain",
+		Title:       "Plain",
+		Markdown:    rawMarkdown,
+		PublishedBy: "moderator-1",
+	})
+	if err != nil {
+		t.Fatalf("PublishRevision() error = %v", err)
+	}
+
+	if published.Markdown != rawMarkdown {
+		t.Fatalf("Markdown = %q; want raw source unchanged", published.Markdown)
 	}
 }

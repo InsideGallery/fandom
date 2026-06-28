@@ -711,7 +711,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: This is the engine for gap #1 (infoboxes) and the safe replacement for gap #2 (transclusion). Doing the sandboxed engine first, with infobox/notice templates layered on top (ACK-101/102), keeps each step small and the security boundary in one reviewable place.
 - References: `docs/adr/0004-infoboxes-and-templates-via-trusted-go-templates.md`, `docs/adr/0001-categories-infobox-not-typed-entities.md`, `pkg/markdown/render.go` (`Render`, meta extraction), `pkg/markdown/infobox.go`, `internal/domain/page/service.go` (`PublishRevision`), AGENTS.md §5.9, `CONTEXT.md` (Template).
 - Backward compatibility: Yes (additive; pages without template frontmatter render exactly as before).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-101 (NEW): Category-keyed infobox layout templates (Страны / Персонажи / Города)
 
