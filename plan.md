@@ -807,7 +807,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Per-page metadata aids navigation and editorial awareness as the corpus grows; pure read composition, high value-to-effort.
 - References: `docs/mediawiki-gap.md` (SpecialPageInfo), `internal/domain/graph/service.go` (counts), `internal/repository/revisions.go`, ACK-063 (authors), ACK-027 (translations), `CONTEXT.md` (Page info).
 - Backward compatibility: Yes (additive read endpoint + view).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-108 (NEW): Site statistics dashboard
 

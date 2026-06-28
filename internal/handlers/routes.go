@@ -242,6 +242,7 @@ func (h *Handler) InitRoutes() error {
 		wikiRoutes.Public.Get("/:lang/pages", h.ListPages)
 		wikiRoutes.Public.Get("/:lang/random", h.RandomPage)
 		wikiRoutes.Public.Get("/:lang/pages/:slug/revisions", h.ListRevisions)
+		wikiRoutes.Public.Get("/:lang/pages/:slug/info", h.GetPageInfo)
 		wikiRoutes.Public.Get("/:lang/pages/:slug", h.GetPage)
 		wikiRoutes.Public.Get("/revisions/:id", h.GetRevision)
 		wikiRoutes.Public.Get("/:lang/search", h.SearchPages)

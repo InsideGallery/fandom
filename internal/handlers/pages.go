@@ -200,6 +200,106 @@ func (h *Handler) SearchPages(c fiber.Ctx) error {
 	return c.JSON(pageListEnvelope(pageListResponse(result), requestedLimit))
 }
 
+// PageInfoResponse is the JSON transport shape of derived page metadata.
+type PageInfoResponse struct {
+	ID               string                    `json:"id"`
+	Slug             string                    `json:"slug"`
+	Title            string                    `json:"title"`
+	Language         string                    `json:"language"`
+	TranslationGroup string                    `json:"translation_group,omitempty"`
+	CurrentRevision  string                    `json:"current_revision,omitempty"`
+	RevisionCount    int                       `json:"revision_count"`
+	Contributors     []AuthorDTO               `json:"contributors"`
+	InboundCount     int                       `json:"inbound_count"`
+	OutboundCount    int                       `json:"outbound_count"`
+	Categories       []string                  `json:"categories"`
+	CreatedAt        time.Time                 `json:"created_at"`
+	UpdatedAt        time.Time                 `json:"updated_at"`
+	Translations     []TranslationLinkResponse `json:"translations"`
+}
+
+// GetPageInfo godoc
+//
+//	@Summary		Page information
+//	@Description	Return derived metadata for a page: revision count, distinct contributors
+//	@Description	(resolved names), inbound/outbound link counts from the graph, categories,
+//	@Description	timestamps, current revision id, and available translations.
+//	@Description	Pure read composition — no new storage.
+//	@Tags			Wiki Public
+//	@Produce		json
+//	@Param			lang	path		string	true	"Content language (en, uk, ru)"
+//	@Param			slug	path		string	true	"Page slug"
+//	@Success		200		{object}	webserver.Response{data=PageInfoResponse}	"Page info"
+//	@Failure		400		{object}	webserver.Response							"Invalid slug or language"
+//	@Failure		404		{object}	webserver.Response							"Page not found"
+//	@Failure		500		{object}	webserver.Response							"Internal error"
+//	@Router			/api/v1/wiki/{lang}/pages/{slug}/info [get]
+func (h *Handler) GetPageInfo(c fiber.Ctx) error {
+	if h == nil || h.pageService == nil {
+		slog.Error("get page info route not configured", "err", errors.New("page service is required"))
+
+		return pageError(c, fiber.StatusInternalServerError, errors.New("failed to get page info"))
+	}
+
+	lang := c.Params("lang")
+	slug := c.Params("slug")
+
+	page, err := h.pageService.GetLangPageBySlug(c.Context(), lang, slug)
+	if err != nil {
+		return handlePageServiceError(c, err, "get page info: resolve slug failed", "failed to get page info")
+	}
+
+	result, err := h.pageService.ListRevisions(c.Context(), page.ID, domainpage.Cursor{Limit: domainpage.MaxListLimit})
+	if err != nil {
+		slog.Error("get page info: list revisions failed", "err", err)
+
+		return pageError(c, fiber.StatusInternalServerError, errors.New("failed to get page info"))
+	}
+
+	ids := distinctPublishedByIDs(result.Revisions)
+	authors := h.batchResolveAuthors(c.Context(), ids)
+
+	contributors := make([]AuthorDTO, 0, len(ids))
+	for _, id := range ids {
+		if a := authorFromMap(authors, id); a != nil {
+			contributors = append(contributors, *a)
+		}
+	}
+
+	translations, translationErr := h.pageService.GetTranslations(c.Context(), page.TranslationGroup)
+	if translationErr != nil {
+		slog.Warn("get page info: get translations failed", "err", translationErr)
+
+		translations = nil
+	}
+
+	var inboundCount, outboundCount int
+
+	if h.graphService != nil {
+		if neighborhood, graphErr := h.graphService.Neighborhood(c.Context(), slug); graphErr == nil {
+			inboundCount = neighborhood.Center.InboundCount
+			outboundCount = neighborhood.Center.OutboundCount
+		}
+	}
+
+	return c.JSON(webserver.GetSuccessResponse(PageInfoResponse{
+		ID:               page.ID,
+		Slug:             page.Slug,
+		Title:            page.Title,
+		Language:         page.Language,
+		TranslationGroup: page.TranslationGroup,
+		CurrentRevision:  page.CurrentRevision,
+		RevisionCount:    len(result.Revisions),
+		Contributors:     contributors,
+		InboundCount:     inboundCount,
+		OutboundCount:    outboundCount,
+		Categories:       categoriesResponse(page.Categories),
+		CreatedAt:        page.CreatedAt,
+		UpdatedAt:        page.UpdatedAt,
+		Translations:     translationLinksResponse(translations),
+	}))
+}
+
 func parsePageCursor(c fiber.Ctx) (domainpage.Cursor, int, error) {
 	limit, err := parsePageLimit(c.Query("limit"))
 	if err != nil {

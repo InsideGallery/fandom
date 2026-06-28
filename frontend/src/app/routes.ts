@@ -19,6 +19,7 @@ export type Route =
     }
   | { kind: 'editProposal'; slug: string; lang: string }
   | { kind: 'history'; slug: string; lang: string; revisionID?: string }
+  | { kind: 'pageInfo'; slug: string; lang: string }
   | { kind: 'moderation'; proposalID: string | null };
 
 export const defaultLang = 'ru';
@@ -126,6 +127,17 @@ export const routeTable: RouteTableEntry[] = [
     },
     build: (r) =>
       r.kind === 'editProposal' ? `/${r.lang}/pages/${encodeURIComponent(r.slug)}/edit` : null,
+  },
+  {
+    kind: 'pageInfo',
+    match: (p) => {
+      const m = p.match(/^\/([a-z]{2})\/pages\/([^/]+)\/info$/);
+      return m?.[1] != null && m?.[2] != null
+        ? { kind: 'pageInfo', slug: decodeSlug(m[2]), lang: m[1] }
+        : null;
+    },
+    build: (r) =>
+      r.kind === 'pageInfo' ? `/${r.lang}/pages/${encodeURIComponent(r.slug)}/info` : null,
   },
   {
     kind: 'history',

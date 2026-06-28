@@ -110,7 +110,8 @@ func (r *pageHandlerPageRepository) RandomPage(_ context.Context, _, _ string) (
 }
 
 type pageHandlerRevisionRepository struct {
-	byID map[string]*domainpage.PageRevision
+	byID   map[string]*domainpage.PageRevision
+	byPage map[string][]*domainpage.PageRevision
 }
 
 func (r *pageHandlerPageRepository) Create(_ context.Context, page *domainpage.Page) error {
@@ -147,11 +148,16 @@ func (r *pageHandlerRevisionRepository) GetByID(_ context.Context, id string) (*
 }
 
 func (r *pageHandlerRevisionRepository) ListByPage(
-	context.Context,
-	string,
-	domainpage.Cursor,
+	_ context.Context,
+	pageID string,
+	cursor domainpage.Cursor,
 ) ([]*domainpage.PageRevision, error) {
-	return nil, nil
+	revs := r.byPage[pageID]
+	if cursor.Limit > 0 && len(revs) > cursor.Limit {
+		return revs[:cursor.Limit], nil
+	}
+
+	return revs, nil
 }
 
 func (r *pageHandlerRevisionRepository) PublishRevision(
@@ -626,5 +632,93 @@ func TestGetPageStubHasNoCacheHeaders(t *testing.T) {
 
 	if etag := resp.Header.Get("ETag"); etag != "" {
 		t.Fatalf("stub page must not set ETag, got %q", etag)
+	}
+}
+
+type pageInfoEnvelope struct {
+	Data  PageInfoResponse         `json:"data"`
+	Error *webserver.ErrorResponse `json:"error,omitempty"`
+	Ok    bool                     `json:"ok"`
+}
+
+func TestGetPageInfoEndpointReturnsMetadata(t *testing.T) {
+	t.Parallel()
+
+	fixture := newPageHandlerFixture(t)
+	page := publicTestPage("page-1", "akkardion", "Аккардион")
+	page.CurrentRevision = "revision-2"
+	page.Categories = []string{"Города", "Лор"}
+	fixture.pages.bySlug[page.Slug] = page
+
+	fixture.revisions.byPage = map[string][]*domainpage.PageRevision{
+		"page-1": {
+			{
+				ID:          "revision-1",
+				PageID:      "page-1",
+				Slug:        "akkardion",
+				Title:       "Аккардион",
+				PublishedBy: "author-1",
+				PublishedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+			},
+			{
+				ID:          "revision-2",
+				PageID:      "page-1",
+				Slug:        "akkardion",
+				Title:       "Аккардион v2",
+				PublishedBy: "author-2",
+				PublishedAt: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC),
+			},
+		},
+	}
+
+	resp, body := pageRequest(t, fixture.app, "/api/v1/wiki/ru/pages/akkardion/info")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
+	}
+
+	var got pageInfoEnvelope
+	decodeJSON(t, body, &got)
+
+	if !got.Ok {
+		t.Fatalf("ok = false, error = %#v", got.Error)
+	}
+
+	if got.Data.ID != "page-1" {
+		t.Fatalf("id = %q, want page-1", got.Data.ID)
+	}
+
+	if got.Data.Slug != "akkardion" {
+		t.Fatalf("slug = %q, want akkardion", got.Data.Slug)
+	}
+
+	if got.Data.RevisionCount != 2 {
+		t.Fatalf("revision_count = %d, want 2", got.Data.RevisionCount)
+	}
+
+	if len(got.Data.Contributors) != 2 {
+		t.Fatalf("contributors len = %d, want 2", len(got.Data.Contributors))
+	}
+
+	if got.Data.CurrentRevision != "revision-2" {
+		t.Fatalf("current_revision = %q, want revision-2", got.Data.CurrentRevision)
+	}
+
+	if len(got.Data.Categories) != 2 {
+		t.Fatalf("categories len = %d, want 2", len(got.Data.Categories))
+	}
+
+	if got.Data.Translations == nil {
+		t.Fatalf("translations must not be nil")
+	}
+}
+
+func TestGetPageInfoEndpointReturns404ForMissingPage(t *testing.T) {
+	t.Parallel()
+
+	fixture := newPageHandlerFixture(t)
+
+	resp, _ := pageRequest(t, fixture.app, "/api/v1/wiki/ru/pages/nonexistent/info")
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %d, want %d", resp.StatusCode, http.StatusNotFound)
 	}
 }

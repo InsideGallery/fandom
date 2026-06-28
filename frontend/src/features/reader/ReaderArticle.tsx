@@ -23,6 +23,7 @@ export type ReaderArticleProps = {
   activeSlug?: string;
   onEdit?: (page: PageRead) => void;
   onHistory?: (page: PageRead) => void;
+  onInfo?: (page: PageRead) => void;
   onNavigate?: (slug: string) => void;
   onNavigateCategory?: (name: string) => void;
   onNavigateNoRedirect?: (slug: string) => void;
@@ -56,6 +57,7 @@ export function ReaderArticle({
   activeSlug,
   onEdit,
   onHistory,
+  onInfo,
   onNavigate,
   onNavigateCategory,
   onNavigateNoRedirect,
@@ -171,9 +173,14 @@ export function ReaderArticle({
                   </button>
                 </li>
               ) : null}
-              <li className="tab-right">
+              <li>
                 <button type="button" onClick={() => onHistory?.(page)}>
                   {t('reader_history')}
+                </button>
+              </li>
+              <li className="tab-right">
+                <button type="button" onClick={() => onInfo?.(page)}>
+                  {t('reader_info')}
                 </button>
               </li>
             </ul>

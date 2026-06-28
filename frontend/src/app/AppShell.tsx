@@ -20,6 +20,7 @@ import { ModerationDashboard } from '@/features/moderation/ModerationDashboard';
 import { hasModeratorScope } from '@/features/moderation/permissions';
 import { ProposeEditor } from '@/features/propose/ProposeEditor';
 import { usePendingProposals } from '@/features/propose/pendingProposals';
+import { PageInfoView } from '@/features/reader/PageInfo';
 import { ReaderArticle } from '@/features/reader/ReaderArticle';
 import { TableOfContents } from '@/features/reader/TableOfContents';
 import { Reports } from '@/features/reports/Reports';
@@ -556,6 +557,9 @@ function AppShell() {
               onHistory={(page) =>
                 navigateToRoute({ kind: 'history', slug: page.slug, lang: contentLang })
               }
+              onInfo={(page) =>
+                navigateToRoute({ kind: 'pageInfo', slug: page.slug, lang: contentLang })
+              }
               onNavigate={navigateTo}
               onNavigateCategory={(name) => navigateToRoute({ kind: 'category', name })}
               onNavigateLang={navigateLang}
@@ -574,6 +578,14 @@ function AppShell() {
               onSelectRevision={(revisionID) =>
                 navigateToRoute({ kind: 'history', slug: route.slug, lang: route.lang, revisionID })
               }
+            />
+          ) : null}
+
+          {route.kind === 'pageInfo' ? (
+            <PageInfoView
+              lang={route.lang}
+              slug={route.slug}
+              onBack={() => navigateToRoute({ kind: 'reader', slug: route.slug, lang: route.lang })}
             />
           ) : null}
 
@@ -718,6 +730,10 @@ function routeSlug(route: Route): string | null {
     return route.slug;
   }
 
+  if (route.kind === 'pageInfo') {
+    return route.slug;
+  }
+
   return null;
 }
 
@@ -726,6 +742,7 @@ function routeLang(route: Route): string {
     route.kind === 'reader' ||
     route.kind === 'editProposal' ||
     route.kind === 'history' ||
+    route.kind === 'pageInfo' ||
     route.kind === 'all'
   ) {
     return route.lang;

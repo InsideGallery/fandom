@@ -229,6 +229,23 @@ export class WikiApiError extends Error {
   }
 }
 
+export type PageInfo = {
+  id: string;
+  slug: string;
+  title: string;
+  language: string;
+  translation_group?: string;
+  current_revision?: string;
+  revision_count: number;
+  contributors: AuthorRef[];
+  inbound_count: number;
+  outbound_count: number;
+  categories: string[];
+  created_at: string;
+  updated_at: string;
+  translations: TranslationLink[];
+};
+
 export type WikiApiClient = {
   listPages(lang: string, query?: PageQuery): Promise<PageList>;
   searchPages(lang: string, query: SearchQuery): Promise<PageList>;
@@ -243,6 +260,7 @@ export type WikiApiClient = {
   getRecentChanges(query?: RecentChangesQuery): Promise<RecentChangesResponse>;
   getReport(kind: ReportKind, lang?: string): Promise<ReportResponse>;
   randomPage(lang: string, query?: { category?: string }): Promise<PageSummary>;
+  getPageInfo(lang: string, slug: string): Promise<PageInfo>;
 };
 
 export function createWikiApiClient(baseURL = API.wikiBase): WikiApiClient {
@@ -306,6 +324,11 @@ export function createWikiApiClient(baseURL = API.wikiBase): WikiApiClient {
     randomPage(lang, query) {
       const qs = query?.category ? `?category=${encodeURIComponent(query.category)}` : '';
       return request<PageSummary>(`${normalizedBaseURL}/${lang}/random${qs}`);
+    },
+    getPageInfo(lang, slug) {
+      return request<PageInfo>(
+        `${normalizedBaseURL}/${lang}/pages/${encodeURIComponent(slug)}/info`,
+      );
     },
   };
 }
