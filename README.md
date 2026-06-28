@@ -30,6 +30,7 @@ copy-pasted `InsideGallery/backend-ig` packages — to keep build-and-run cost n
   **whole-site graph map** ("Карта мира", `/map`) — a force-directed, pan/zoom view of every page, colour-coded by
   category, reached from the left nav rail or via the static preview block on the main page.
 - Full-text / title search, Russian-collated page lists.
+- **Atom feed** at `GET /feed.atom` (filter by language with `?lang=ru|en|uk`): an Atom 1.0 stream of the most recent published revisions, suitable for feed readers and off-site change monitoring.
 - **UI language switcher** in the global top bar: readers can switch the wiki chrome between English, Ukrainian, and
   Russian without changing the content language they are reading (ADR-0003 — UI locale and content locale are
   independent). The selection persists in `localStorage` and syncs `<html lang>` for accessibility. Supported locales

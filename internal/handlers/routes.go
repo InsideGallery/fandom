@@ -264,6 +264,12 @@ func (h *Handler) InitRoutes() error {
 	wikiRoutes.Admin.Patch("/users/:id/role", h.AdminUpdateUserRole)
 	wikiRoutes.Admin.Patch("/users/:id/scopes", h.AdminSetUserExtraScopes)
 
+	// /feed.atom is a root (non-API) route; register before RegisterSPA so the SPA catch-all
+	// does not swallow it (§5.6). Gated on pageService matching the other page routes.
+	if h.pageService != nil {
+		h.app.Get("/feed.atom", h.GetAtomFeed)
+	}
+
 	authGroup := api.Group("/auth", noStore)
 	authRateLimit := middlewares.NewIPRateLimiter(h.rateAuthMax, h.rateAuthWindow)
 

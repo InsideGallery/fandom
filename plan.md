@@ -765,7 +765,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: A standard, low-cost off-site way to follow the wiki; pairs with RecentChanges. Cheap once ACK-103 exists.
 - References: `docs/mediawiki-gap.md` (RSS/Atom), ACK-103, AGENTS.md §5.6 (root routes vs SPA), `internal/handlers/spa.go`.
 - Backward compatibility: Yes (additive root route).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-105 (NEW): Wanted / orphan / dead-end page reports
 
