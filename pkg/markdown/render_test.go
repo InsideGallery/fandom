@@ -59,7 +59,26 @@ func TestRenderFixtureExtractsInfoboxLinksAndHeadings(t *testing.T) {
 	for _, heading := range headings {
 		gotHeadings = append(gotHeadings, heading.Text)
 	}
-	wantHeadings := []string{"Краткое описание", "География"}
+	wantHeadings := []string{
+		"Краткое описание",
+		"География",
+		"Столица",
+		"Государственное устройство",
+		"Экономика",
+		"Общество  и социальная структура",
+		"Национальные меньшинства",
+		"Янары",
+		"Азарийские народы",
+		"Имперские пранцы",
+		"Марены",
+		"Национальный состав Аккардиона",
+		"Религии",
+		"Имперский культ",
+		"Найрия",
+		"Азарийская традиция",
+		"Пранская традиционная религия",
+		"Янарские верования",
+	}
 	if !reflect.DeepEqual(gotHeadings, wantHeadings) {
 		t.Fatalf("headings = %#v, want %#v", gotHeadings, wantHeadings)
 	}
