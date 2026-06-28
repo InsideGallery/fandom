@@ -50,6 +50,10 @@ func (s *Pages) EnsureIndexes(ctx context.Context) error {
 	// DropOne errors are intentionally ignored: the index may not exist yet.
 	_, _ = db.Collection(collectionPages).Indexes().DropOne(ctx, indexPagesSlug)
 
+	// Drop the old text index before recreating with the expanded search_text field.
+	// MongoDB only allows one text index per collection and rejects a redefinition with the same name.
+	_, _ = db.Collection(collectionPages).Indexes().DropOne(ctx, indexPagesText)
+
 	_, err = db.Collection(collectionPages).Indexes().CreateMany(ctx, pagesIndexModels())
 
 	return err
@@ -415,8 +419,14 @@ func pagesTextIndexModel() mongo.IndexModel {
 		Keys: bson.D{
 			{Key: "title", Value: textIndexKeyType},
 			{Key: "slug", Value: textIndexKeyType},
+			{Key: "search_text", Value: textIndexKeyType},
 		},
-		Options: options.Index().SetName(indexPagesText),
+		Options: options.Index().
+			SetName(indexPagesText).
+			SetWeights(bson.D{
+				{Key: "title", Value: 10},
+				{Key: "slug", Value: 5},
+			}),
 	}
 }
 

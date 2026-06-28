@@ -28,18 +28,21 @@ var SupportedLanguages = map[string]struct{}{
 
 // Page is the public wiki page record. A page with no CurrentRevision is a stub.
 type Page struct {
-	ID               string    `json:"_id,omitempty" bson:"_id" validate:"required,max=128"`
-	Slug             string    `json:"slug" bson:"slug" validate:"required,max=256"`
-	Title            string    `json:"title" bson:"title" validate:"required,max=256"`
-	Language         string    `json:"language" bson:"language" validate:"required,max=10"`
-	TranslationGroup string    `json:"translation_group,omitempty" bson:"translation_group,omitempty" validate:"omitempty,max=128"`
-	CurrentRevision  string    `json:"current_revision,omitempty" bson:"current_revision,omitempty" validate:"omitempty,max=128"`
-	MediaURLs        []string  `json:"media_urls,omitempty" bson:"media_urls,omitempty" validate:"dive,max=2048"`
-	Categories       []string  `json:"categories,omitempty" bson:"categories,omitempty" validate:"dive,max=128"`
-	RedirectTarget   string    `json:"redirect_target,omitempty" bson:"redirect_target,omitempty" validate:"omitempty,max=256"`
-	Aliases          []string  `json:"aliases,omitempty" bson:"aliases,omitempty" validate:"dive,max=256"`
-	CreatedAt        time.Time `json:"created_at" bson:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at" bson:"updated_at"`
+	ID               string   `json:"_id,omitempty" bson:"_id" validate:"required,max=128"`
+	Slug             string   `json:"slug" bson:"slug" validate:"required,max=256"`
+	Title            string   `json:"title" bson:"title" validate:"required,max=256"`
+	Language         string   `json:"language" bson:"language" validate:"required,max=10"`
+	TranslationGroup string   `json:"translation_group,omitempty" bson:"translation_group,omitempty" validate:"omitempty,max=128"`
+	CurrentRevision  string   `json:"current_revision,omitempty" bson:"current_revision,omitempty" validate:"omitempty,max=128"`
+	MediaURLs        []string `json:"media_urls,omitempty" bson:"media_urls,omitempty" validate:"dive,max=2048"`
+	Categories       []string `json:"categories,omitempty" bson:"categories,omitempty" validate:"dive,max=128"`
+	RedirectTarget   string   `json:"redirect_target,omitempty" bson:"redirect_target,omitempty" validate:"omitempty,max=256"`
+	Aliases          []string `json:"aliases,omitempty" bson:"aliases,omitempty" validate:"dive,max=256"`
+	// SearchText is a denormalized field: title + heading texts + plain-text body, written on every publish.
+	// It powers the MongoDB $text index for full-content search. Elasticsearch is the planned future upgrade.
+	SearchText string    `json:"search_text,omitempty" bson:"search_text,omitempty"`
+	CreatedAt  time.Time `json:"created_at" bson:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at" bson:"updated_at"`
 }
 
 // TranslationLink carries minimal info about a translated version of the same concept.

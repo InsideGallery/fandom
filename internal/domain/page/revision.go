@@ -28,8 +28,11 @@ type PageRevision struct {
 	Links          []RevisionLink    `bson:"links,omitempty"`
 	Headings       []RevisionHeading `bson:"headings,omitempty"`
 	Infobox        RevisionInfobox   `bson:"infobox"`
-	PublishedBy    string            `json:"published_by" bson:"published_by" validate:"required,max=128"`
-	PublishedAt    time.Time         `json:"published_at" bson:"published_at"`
+	// SearchText carries the denormalized search blob (title+headings+body plain-text) so that
+	// revisionPageUpdate can write it to the pages document atomically in the same transaction.
+	SearchText  string    `json:"-" bson:"search_text,omitempty"`
+	PublishedBy string    `json:"published_by" bson:"published_by" validate:"required,max=128"`
+	PublishedAt time.Time `json:"published_at" bson:"published_at"`
 }
 
 func (r *PageRevision) Validate() error {

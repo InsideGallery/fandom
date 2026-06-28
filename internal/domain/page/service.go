@@ -683,6 +683,7 @@ func (s *Service) PublishRevision(ctx context.Context, input PublishRevisionInpu
 		Links:          toRevisionLinks(links),
 		Headings:       toRevisionHeadings(headings),
 		Infobox:        toRevisionInfobox(infobox),
+		SearchText:     buildPageSearchText(title, headings, html),
 		PublishedBy:    publishedBy,
 		PublishedAt:    time.Now().UTC(),
 	}
@@ -982,6 +983,24 @@ func toRevisionHeadings(headings []markdown.Heading) []RevisionHeading {
 	}
 
 	return result
+}
+
+// buildPageSearchText assembles the denormalized search blob stored in search_text.
+// It concatenates title, all heading texts, and the plain-text of the rendered HTML body.
+// NOTE: Elasticsearch is the planned future upgrade for full-content search at scale.
+func buildPageSearchText(title string, headings []markdown.Heading, html string) string {
+	parts := make([]string, 0, 2+len(headings))
+	parts = append(parts, title)
+
+	for _, h := range headings {
+		if h.Text != "" {
+			parts = append(parts, h.Text)
+		}
+	}
+
+	parts = append(parts, markdown.PlainText(html))
+
+	return strings.Join(parts, " ")
 }
 
 func toRevisionInfobox(ib markdown.Infobox) RevisionInfobox {

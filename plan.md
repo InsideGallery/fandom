@@ -979,7 +979,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Real search must find pages by their content, not just their titles — essential once there are hundreds of pages. A denormalized `search_text` + the existing `$text` index is the KISS MongoDB answer; Elasticsearch is deferred until scale demands it.
 - References: `internal/repository/pages.go` (`pagesTextIndexModel`, `pageSearchQuery`, `$text`/`score`), `internal/domain/page/service.go` (`PublishRevision`), `pkg/markdown/render.go` (headings/HTML), AGENTS.md §5.9, deferred backlog (Elasticsearch).
 - Backward compatibility: Yes (additive field + index; old pages get `search_text` on next publish, a one-off backfill can re-render — note it).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-143 (NEW): Bounded sidebar — stop loading and listing every page
 
@@ -991,6 +991,18 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Loading and listing every page does not scale to hundreds and makes the sidebar a wall of links; a bounded recent list + search + AllPages is the standard wiki navigation model and removes a full-collection fetch on every load. Depends on ACK-103 (recent changes) and ACK-106 (AllPages + `/random`).
 - References: `frontend/src/app/AppShell.tsx` (`pageLimit`, `sortedPages`, `sidebarPages`, `homeSlug`, random), `frontend/src/features/search/PageListSidebar.tsx`, ACK-103, ACK-106, ACK-037/site endpoint.
 - Backward compatibility: Yes (navigation reshaped; all pages still reachable via search + AllPages).
+- Status: TODO.
+
+### TODO ACK-144 (NEW): Header search must show server query results — drop the client-side re-filter
+
+- WHAT: The header search already calls the backend (`wikiApiClient.searchPages(lang, {q, limit})` → `/{lang}/search`, the MongoDB `$text` search that ACK-142 — currently `TAKEN` — extends to page **content**). But `frontend/src/features/search/PageListSidebar.tsx` then applies a **second, client-side filter** `filterPages(sortPagesByTitle(pages), query)` (line ~33) that keeps only pages whose **title or slug** contains the query substring. That silently **drops any server result that matched on body/content** but not on title/slug — defeating the DB content search. Fix: when a query is active, the sidebar must render the **server result set as-is** (it is already passed in via `sidebarPages = query ? searchResults : …` in `AppShell.tsx`) and must **not** re-filter or re-rank it — preserve the server's order (relevance/`$text` score), do not re-sort by title. Remove the `filterPages` call from the render path; delete the `filterPages` helper and its test if nothing else uses it (it's a leftover client-side search). Keep the empty/`isSearching`/`searchError` states driven by the server query ("Ничего не найдено" when results are empty, not a filtered-to-zero local list). Do NOT touch ACK-142 (it is `TAKEN`) — this is the frontend half that makes the backend content search actually visible. Update the sidebar tests: a result whose body matched but whose title/slug does NOT contain the query is still shown; an empty server result renders the no-results state; non-query state shows the (bounded) list unchanged.
+- WHERE:
+  Layer `frontend`: `frontend/src/features/search/PageListSidebar.tsx` (remove `filterPages` from render; delete the helper if unused; preserve server order when `query` is set), `frontend/src/app/AppShell.tsx` (confirm `searchResults` are passed unmodified and server order is preserved — avoid `sortPagesByTitle` over query results), `frontend/src/features/search/PageListSidebar.test.tsx` (content-match shown; no-results state; non-query list).
+  Tests: as above.
+  Swagger/docs: none.
+- WHY: Search must reflect the database query, not a local substring filter. Once ACK-142 indexes page content, the client-side `filterPages` actively hides correct results (a page found by its body text disappears because its title doesn't contain the term) — making the new content search look broken. Removing the re-filter is the frontend complement to the TAKEN backend task.
+- References: `frontend/src/features/search/PageListSidebar.tsx` (`filterPages` ~L86-98, used ~L33), `frontend/src/app/AppShell.tsx` (`searchPages` effect, `sidebarPages`, `searchResults`), ACK-142 (TAKEN; backend content search), ACK-143 (bounded sidebar).
+- Backward compatibility: Yes (frontend-only; search now shows all server matches instead of a narrowed subset).
 - Status: TODO.
 
 ---

@@ -90,7 +90,9 @@ func (r *fakePageRepository) Search(_ context.Context, query string, cursor Curs
 			continue
 		}
 
-		if strings.Contains(strings.ToLower(page.Title), query) || strings.Contains(strings.ToLower(page.Slug), query) {
+		titleOrSlug := strings.Contains(strings.ToLower(page.Title), query) || strings.Contains(strings.ToLower(page.Slug), query)
+		inBody := strings.Contains(strings.ToLower(page.SearchText), query)
+		if titleOrSlug || inBody {
 			pages = append(pages, page)
 		}
 	}
@@ -912,5 +914,113 @@ func TestRecentRevisionsNextBeforeSetWhenPageFull(t *testing.T) {
 
 	if result.NextBefore == "" {
 		t.Fatal("NextBefore must be non-empty when the page is full")
+	}
+}
+
+func TestPublishRevisionPopulatesSearchText(t *testing.T) {
+	t.Parallel()
+
+	revisions := newFakeRevisionRepository()
+	service := NewService(newFakePageRepository(), revisions)
+
+	published, err := service.PublishRevision(context.Background(), PublishRevisionInput{
+		PageID:      "page-1",
+		Slug:        "virenor",
+		Title:       "Виренор",
+		Markdown:    "## История\n\nВиренор был основан в 1908 году.",
+		PublishedBy: "moderator-1",
+	})
+	if err != nil {
+		t.Fatalf("PublishRevision() error = %v", err)
+	}
+
+	if published.SearchText == "" {
+		t.Fatal("SearchText must be non-empty after publish")
+	}
+
+	if !strings.Contains(published.SearchText, "Виренор") {
+		t.Fatalf("SearchText %q does not contain title", published.SearchText)
+	}
+
+	if !strings.Contains(published.SearchText, "основан") {
+		t.Fatalf("SearchText %q does not contain body word 'основан'", published.SearchText)
+	}
+}
+
+func TestSearchFindsPageByBodyTerm(t *testing.T) {
+	t.Parallel()
+
+	pages := newFakePageRepository()
+	// Page whose title gives no hint but whose body contains a unique term.
+	pages.pages["virenor"] = &Page{
+		ID:         "page-1",
+		Slug:       "virenor",
+		Title:      "Виренор",
+		SearchText: "Виренор История основан 1908 укреплённый форпост",
+	}
+	pages.pages["akkardion"] = &Page{
+		ID:         "page-2",
+		Slug:       "akkardion",
+		Title:      "Аккордион",
+		SearchText: "Аккордион мир тёмного фэнтези",
+	}
+
+	service := NewService(pages, newFakeRevisionRepository())
+
+	result, err := service.Search(context.Background(), "форпост", Cursor{Limit: 10})
+	if err != nil {
+		t.Fatalf("Search() error = %v", err)
+	}
+
+	if len(result.Pages) != 1 || result.Pages[0].ID != "page-1" {
+		t.Fatalf("Search(\"форпост\") = %v, want page-1 (body-only match)", result.Pages)
+	}
+}
+
+func TestBuildPageSearchTextComposesCorrectly(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		title    string
+		headings []markdown.Heading
+		html     string
+		wantAll  []string
+	}{
+		{
+			name:    "title and body",
+			title:   "Виренор",
+			html:    "<p>основан в 1908</p>",
+			wantAll: []string{"Виренор", "основан"},
+		},
+		{
+			name:  "headings included",
+			title: "Страница",
+			headings: []markdown.Heading{
+				{Level: 2, Text: "Раздел один"},
+			},
+			html:    "<p>текст</p>",
+			wantAll: []string{"Страница", "Раздел один", "текст"},
+		},
+		{
+			name:     "empty heading skipped",
+			title:    "Т",
+			headings: []markdown.Heading{{Level: 2, Text: ""}},
+			html:     "<p>body</p>",
+			wantAll:  []string{"Т", "body"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := buildPageSearchText(tc.title, tc.headings, tc.html)
+			for _, want := range tc.wantAll {
+				if !strings.Contains(got, want) {
+					t.Errorf("buildPageSearchText() = %q, want to contain %q", got, want)
+				}
+			}
+		})
 	}
 }

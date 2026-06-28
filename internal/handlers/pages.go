@@ -173,7 +173,12 @@ func (h *Handler) GetPage(c fiber.Ctx) error {
 // SearchPages godoc
 //
 //	@Summary		Search public wiki pages
-//	@Description	Search wiki pages using the MongoDB text index. No authentication required.
+//	@Description	Search wiki pages using the MongoDB $text index on title, slug, and search_text.
+//	@Description	search_text is a denormalized field (title + heading texts + plain-text body) written
+//	@Description	on every publish, so queries match page content — not only titles.
+//	@Description	Title matches score higher than body matches via index weights.
+//	@Description	No authentication required.
+//	@Description	Future: Elasticsearch is the planned upgrade once full-text scale demands it.
 //	@Tags			Wiki Public
 //	@Produce		json
 //	@Param			lang	path		string	true	"Content language (en, uk, ru)"

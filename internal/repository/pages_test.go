@@ -34,7 +34,7 @@ func TestPagesLangSlugIndexModelIsCompoundUnique(t *testing.T) {
 	}
 }
 
-func TestPagesTextIndexModelIndexesTitleAndSlug(t *testing.T) {
+func TestPagesTextIndexModelIndexesTitleSlugAndSearchText(t *testing.T) {
 	t.Parallel()
 
 	model := pagesTextIndexModel()
@@ -48,16 +48,45 @@ func TestPagesTextIndexModelIndexesTitleAndSlug(t *testing.T) {
 		t.Fatalf("keys = %#v, want bson.D", model.Keys)
 	}
 
-	if len(keys) != 2 {
-		t.Fatalf("keys length = %d, want 2", len(keys))
+	if len(keys) != 3 {
+		t.Fatalf("keys length = %d, want 3 (title, slug, search_text)", len(keys))
 	}
 
-	if keys[0].Key != "title" || keys[0].Value != textIndexKeyType {
-		t.Fatalf("first key = %#v, want title text", keys[0])
+	wantKeys := []struct{ key, value string }{
+		{"title", textIndexKeyType},
+		{"slug", textIndexKeyType},
+		{"search_text", textIndexKeyType},
+	}
+	for i, want := range wantKeys {
+		if keys[i].Key != want.key || keys[i].Value != want.value {
+			t.Fatalf("key[%d] = %#v, want {%s %s}", i, keys[i], want.key, want.value)
+		}
 	}
 
-	if keys[1].Key != "slug" || keys[1].Value != textIndexKeyType {
-		t.Fatalf("second key = %#v, want slug text", keys[1])
+	// title must have the highest weight to keep title matches ranking first.
+	weights, ok := model.Options.Weights.(bson.D)
+	if !ok || len(weights) < 1 {
+		t.Fatalf("weights = %#v, want at least title weight defined", model.Options.Weights)
+	}
+
+	var titleWeight, slugWeight interface{}
+	for _, w := range weights {
+		switch w.Key {
+		case "title":
+			titleWeight = w.Value
+		case "slug":
+			slugWeight = w.Value
+		}
+	}
+
+	tw, twOK := titleWeight.(int)
+	sw, swOK := slugWeight.(int)
+	if !twOK || !swOK {
+		t.Fatalf("weights not int: title=%v slug=%v", titleWeight, slugWeight)
+	}
+
+	if tw <= sw {
+		t.Fatalf("title weight %d must be greater than slug weight %d", tw, sw)
 	}
 }
 

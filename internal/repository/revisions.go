@@ -353,6 +353,7 @@ func revisionPageUpdate(revision *domainpage.PageRevision) bson.D {
 		{Key: "categories", Value: revision.Categories},
 		{Key: "redirect_target", Value: revision.RedirectTarget},
 		{Key: "aliases", Value: revision.Aliases},
+		{Key: "search_text", Value: revision.SearchText},
 	}}}
 }
 

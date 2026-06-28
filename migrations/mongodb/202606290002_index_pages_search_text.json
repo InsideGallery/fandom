@@ -1,0 +1,11 @@
+{
+  "id": "202606290002",
+  "description": "drop old pages text search index so EnsureIndexes can recreate it with search_text field and title/slug weights",
+  "operations": [
+    {
+      "type": "drop_index",
+      "collection": "pages",
+      "name": "pages_text_search"
+    }
+  ]
+}
