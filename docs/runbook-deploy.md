@@ -113,6 +113,68 @@ git push
 
 ArgoCD detects the revert within its sync interval and performs the rollout.
 
+## k8s GitOps service chart (InsideGallery/k8s)
+
+ArgoCD's ApplicationSet auto-discovers `services/*/*/` directories and creates one Application per folder, deploying into the namespace mapped for that org prefix. The wiki lives under the `Fandom` org prefix → `fandom` namespace.
+
+### Repository layout (InsideGallery/k8s)
+
+```
+k8s/
+├── charts/
+│   └── service/            # shared chart (Deployment + Service + Ingress + ConfigMap)
+├── services/
+│   └── Fandom/
+│       └── wiki/
+│           ├── Chart.yaml  # thin wrapper: dependency on file://../../../charts/service
+│           └── values.yaml # production values (image, probes, ingress, configmap, secrets)
+└── argocd/
+    ├── services-applicationset.yaml   # add Fandom → fandom namespace entry
+    └── project.yaml                   # add fandom namespace to destinations
+```
+
+A reference copy of `Chart.yaml` and `values.yaml` is kept at `deploy/k8s-service/` in *this* repo so the intended manifest can be reviewed without cloning `InsideGallery/k8s`.
+
+### What to add to `InsideGallery/k8s`
+
+**`services/Fandom/wiki/Chart.yaml`** — same as `deploy/k8s-service/Chart.yaml` but with the correct dependency repository path:
+
+```yaml
+dependencies:
+  - name: service
+    version: 0.1.0
+    repository: "file://../../../charts/service"
+```
+
+**`services/Fandom/wiki/values.yaml`** — identical to `deploy/k8s-service/values.yaml`.
+
+**`argocd/services-applicationset.yaml`** — add a namespace mapping for the `Fandom` org folder:
+
+```yaml
+# inside the generators[0].git.directories entries or namespace matrix:
+- path: services/Fandom/*/*
+  namespace: fandom
+```
+
+**`argocd/project.yaml`** — add `fandom` to the allowed destinations:
+
+```yaml
+spec:
+  destinations:
+    - namespace: fandom
+      server: https://kubernetes.default.svc
+```
+
+### Validating the wrapper locally
+
+```bash
+cd deploy/k8s-service
+helm dependency build .
+helm template wiki .
+# Assertions: image ghcr.io/insidegallery/fandom-wiki, probes /startupz /livez /readyz,
+# ingress host fandom.weavers.team, TLS secret fandom-weavers-team-tls.
+```
+
 ## Related runbooks
 
 - [`runbook-secrets.md`](runbook-secrets.md) — rotating JWT secrets, MinIO credentials.

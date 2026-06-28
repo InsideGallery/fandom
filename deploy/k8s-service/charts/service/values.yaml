@@ -1,0 +1,47 @@
+image:
+  repository: ""
+  tag: ""
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+replicas: 1
+
+ports:
+  http: 8080
+  monitor: 8011
+
+probes:
+  startup:
+    port: monitor
+    path: /startupz
+    failureThreshold: 30
+    periodSeconds: 2
+    timeoutSeconds: 1
+  liveness:
+    port: monitor
+    path: /livez
+    periodSeconds: 10
+    timeoutSeconds: 1
+  readiness:
+    port: monitor
+    path: /readyz
+    periodSeconds: 5
+    timeoutSeconds: 1
+
+ingress:
+  host: ""
+  className: nginx
+  annotations: {}
+  tls:
+    secretName: ""
+
+secrets: []
+configmap: {}
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 250m
+    memory: 256Mi

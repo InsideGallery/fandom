@@ -1,0 +1,13 @@
+apiVersion: v2
+name: wiki
+description: Ackordion Wiki — thin wrapper on the shared InsideGallery service chart.
+type: application
+version: 0.1.0
+appVersion: "v0.1.0"
+dependencies:
+  # Path is relative to this file's location inside InsideGallery/k8s:
+  #   services/Fandom/wiki/Chart.yaml → ../../../charts/service = k8s/charts/service
+  # The charts/service/ directory in this reference copy is a vendored stub for local validation.
+  - name: service
+    version: 0.1.0
+    repository: "file://charts/service"

@@ -918,7 +918,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: ArgoCD's ApplicationSet auto-discovers `services/*/*`, so a native thin-wrapper folder is all that's needed to make fandom a managed app — looking exactly like the siblings and reusing the shared chart's Deployment/Service/Ingress.
 - References: `../k8s/services/BrfIM/brfim/{Chart.yaml,values.yaml}`, `../k8s/charts/service/` (templates + values), `../k8s/argocd/{services-applicationset.yaml,project.yaml}`, `fandom/Containerfile` (ports/healthcheck), `fandom/deploy/helm/values.yaml` (existing values to translate).
 - Backward compatibility: Yes (additive new service in the GitOps repo; no existing service touched).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-133 (NEW): Cluster prerequisites — migrations, secrets, backups for the thin chart
 
