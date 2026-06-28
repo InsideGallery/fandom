@@ -33,6 +33,7 @@ type CreateInput struct {
 	Slug             string
 	Language         string
 	TranslationGroup string
+	Categories       []string
 }
 
 type ListResult struct {
@@ -96,6 +97,7 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (*Proposal, err
 		Slug:             input.Slug,
 		Language:         input.Language,
 		TranslationGroup: input.TranslationGroup,
+		Categories:       input.Categories,
 		CreatedAt:        now,
 		UpdatedAt:        now,
 	}
@@ -253,6 +255,7 @@ func (s *Service) publishInputForProposal(
 			Title:       proposal.Title,
 			Markdown:    proposal.ProposedMarkdown,
 			PublishedBy: moderatorID,
+			Categories:  proposal.Categories,
 		}, page, nil
 
 	case KindEdit:
@@ -273,6 +276,7 @@ func (s *Service) publishInputForProposal(
 			Title:        page.Title,
 			Markdown:     proposal.ProposedMarkdown,
 			PublishedBy:  moderatorID,
+			Categories:   proposal.Categories,
 		}, page, nil
 
 	default:

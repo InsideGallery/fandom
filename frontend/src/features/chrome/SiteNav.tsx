@@ -14,6 +14,7 @@ export type SiteNavProps = {
   onReports?: () => void;
   onStats?: () => void;
   onWatchlist?: () => void;
+  onAdminUsers?: () => void;
   onToggleGraph: () => void;
   graphVisible: boolean;
   tocSlot?: ReactNode;
@@ -38,6 +39,7 @@ export function SiteNav({
   onReports,
   onStats,
   onWatchlist,
+  onAdminUsers,
   onToggleGraph,
   graphVisible,
   tocSlot,
@@ -105,6 +107,16 @@ export function SiteNav({
             label: t('nav_watchlist'),
             active: pathname === '/watchlist',
             onClick: onWatchlist,
+          },
+        ]
+      : []),
+    ...(onAdminUsers
+      ? [
+          {
+            href: '/admin/users',
+            label: t('nav_admin_users'),
+            active: pathname === '/admin/users',
+            onClick: onAdminUsers,
           },
         ]
       : []),

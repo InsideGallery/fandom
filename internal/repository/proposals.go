@@ -185,6 +185,10 @@ func proposalListPendingQuery(cursor domainproposal.Cursor) (bson.M, *options.Fi
 		filter["_id"] = bson.M{"$gt": normalizedCursor.LastID}
 	}
 
+	if normalizedCursor.Language != "" {
+		filter["language"] = normalizedCursor.Language
+	}
+
 	return filter, proposalFindOptions(normalizedCursor), nil
 }
 
@@ -260,7 +264,8 @@ func normalizeProposalRepositoryCursor(cursor domainproposal.Cursor) (domainprop
 	}
 
 	return domainproposal.Cursor{
-		LastID: lastID,
-		Limit:  limit,
+		LastID:   lastID,
+		Limit:    limit,
+		Language: strings.TrimSpace(cursor.Language),
 	}, nil
 }

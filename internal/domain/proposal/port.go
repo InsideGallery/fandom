@@ -12,6 +12,10 @@ import (
 type Cursor struct {
 	LastID string
 	Limit  int
+	// Language, when set, restricts the pending queue to proposals targeting that
+	// content language (new proposals by their language; edit proposals by the
+	// denormalized page language).
+	Language string
 }
 
 type Decision struct {

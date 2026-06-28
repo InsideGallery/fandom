@@ -77,7 +77,7 @@ func seedRevisionFixture(fixture *revisionHandlerFixture) (page *domainpage.Page
 		Title:        "Аккардион",
 		Markdown:     "# Аккардион",
 		RenderedHTML: "<h1>Аккардион</h1>",
-		Links:        []domainpage.RevisionLink{{Target: "Виренор", Slug: "virenor", Title: "Виренор", Resolved: true}},
+		Links:        []domainpage.RevisionLink{{Target: "Виренор", Slug: "virenor", Label: "Виренор", Resolved: true}},
 		Headings:     []domainpage.RevisionHeading{{Level: 1, Text: "Аккардион", ID: "Аккардион"}},
 		Infobox:      domainpage.RevisionInfobox{Items: []domainpage.RevisionInfoboxItem{{Key: "Столица", Value: "Виренор"}}},
 		PublishedBy:  "mod-1",

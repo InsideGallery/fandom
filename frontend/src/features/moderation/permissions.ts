@@ -5,6 +5,14 @@ const moderationBasePath = `${API.wikiBase}/moderation`;
 const moderationQueuePath = `${API.wikiBase}/moderation/proposals`;
 const moderatorRoles = new Set([ROLES.moderator, ROLES.superadmin]);
 
+export function hasSuperadminRole(account?: AccountResponse | null): boolean {
+  if (!account) {
+    return false;
+  }
+
+  return account.role_id.trim().toLocaleLowerCase('en-US') === ROLES.superadmin;
+}
+
 export function hasModeratorScope(account?: AccountResponse | null): boolean {
   if (!account) {
     return false;

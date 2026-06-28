@@ -14,6 +14,7 @@ export type CreateProposalRequest = {
   slug?: string;
   language?: string;
   translation_group?: string;
+  categories?: string[];
 };
 
 export type ProposalResponse = {

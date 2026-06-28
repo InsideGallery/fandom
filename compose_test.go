@@ -25,7 +25,7 @@ type composeDependsOn struct {
 func TestComposeAvoidsPodmanOneShotDependencyGraph(t *testing.T) {
 	config := readComposeConfig(t)
 
-	for _, serviceName := range []string{"minio-init", "migrate", "wiki"} {
+	for _, serviceName := range []string{"minio-init", "migrate", "import", "wiki"} {
 		service := config.Services[serviceName]
 		if len(service.DependsOn) != 0 {
 			t.Fatalf("%s depends_on = %#v, want no compose dependencies", serviceName, service.DependsOn)
@@ -65,6 +65,7 @@ func TestPodmanUpRunsOneShotServicesInPhases(t *testing.T) {
 		"$(PODMAN_COMPOSE) -f $(COMPOSE_FILE) up -d mongo minio",
 		"$(PODMAN_COMPOSE) -f $(COMPOSE_FILE) run --rm minio-init",
 		"$(PODMAN_COMPOSE) -f $(COMPOSE_FILE) run --rm migrate",
+		"$(PODMAN_COMPOSE) -f $(COMPOSE_FILE) run --rm import",
 		"$(PODMAN_COMPOSE) -f $(COMPOSE_FILE) up -d wiki",
 	} {
 		if !strings.Contains(makefile, want) {

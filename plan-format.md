@@ -8,7 +8,7 @@ guide.
 ## Required Task Block Format
 
 ```md
-### TODO <TASK-ID> (<SOURCE-STATUS>): <Short Title>
+### <TASK-ID> (<SOURCE-STATUS>): <Short Title>
 
 - WHAT: <Clear implementation scope.>
 - WHERE:
@@ -19,7 +19,6 @@ guide.
   Swagger/docs: <files/modules>
 - WHY: <Why this is required / risk if skipped.>
 - References: `<doc/path-1>`, `<doc/path-2>`, `<doc/path-3>`.
-- Backward compatibility: Yes (additive/parity-preserving change).
 - Status: TODO.
 ```
 
@@ -34,59 +33,48 @@ Status is tracked by the `- Status:` line inside each TODO block (not in heading
 
 `agent.sh` transitions status as follows:
 
-1. Finds the first block where:
-   - Heading starts with `### TODO `
-   - `Backward compatibility` is `Yes`
-   - `Status` is `TODO`
+1. Finds the first `###` block where `- Status:` is `TODO`.
 2. Changes status to `TAKEN` before execution.
-3. Runs Codex for that one task block.
-4. Expects Codex to update status to `DONE` when finished.
-5. If Codex exits with failure, runner reverts status back to `TODO`.
-6. If Codex succeeds but leaves status not `DONE`, runner enforces `DONE`.
-
-## Backward Compatibility Rule
-
-- Runner executes only TODO blocks with `- Backward compatibility: Yes ...`.
-- Blocks with `- Backward compatibility: No ...` are skipped.
-- Keep this line explicit and mandatory in every TODO block.
+3. Runs the agent for that one task block, passing the full plan file as context.
+4. Expects the agent to update status to `DONE` when finished.
+5. If the agent exits with failure, runner reverts status back to `TODO`.
+6. If the agent succeeds but leaves status not `DONE`, runner enforces `DONE`.
+7. Stops after completing one task; invoke again to process the next.
 
 ## Common Skip Cases
 
-`### TODO ...` in the heading is not enough. A block is skipped when any of these are true:
+A `###` block is skipped when any of these are true:
 
-- Missing `- Backward compatibility: ...`.
 - Missing `- Status: ...`.
-- `Backward compatibility` is not `Yes`.
 - `Status` is not exactly `TODO` after trimming spaces and a trailing period.
-- The heading does not start with `### TODO `.
 
 When the runner finishes immediately, check the startup log line:
 
 ```text
-Session started — total TODO blocks: <n>, eligible TODO blocks: <m>, skipped blocks: <k>
+Session started — total ### blocks: <n>, pending TODO blocks: <m>, skipped blocks: <k>
 ```
 
-If `eligible TODO blocks` is `0`, normalize the metadata lines before changing the runner.
+If `pending TODO blocks` is `0`, check that each task block has `- Status: TODO.` (exact casing, optional trailing period).
 
 ## Gap Register Sync
 
-When `docs/aics/gap.md` is used as an input source, every `### TODO ...` gap must have a matching task block in
+When `docs/aics/gap.md` is used as an input source, every `### ...` gap must have a matching task block in
 `docs/aics/plan.md`.
 
 The `plan.md` copy must preserve:
 
 - The same task ID and heading.
 - The same `WHAT`, `WHERE`, and `WHY` content.
-- Runner metadata: `References`, `Backward compatibility`, and `Status`.
+- Runner metadata: `References` and `Status`.
 
 Use `docs/aics/gap.md` as the evidence register and `docs/aics/plan.md` as the executable queue.
 
 ## Authoring Rules
 
 1. Use unique `<TASK-ID>` values (for example: `WA240-VER-03`).
-2. Keep exactly one task per `### TODO` block.
-3. Keep headings at level `###`.
-4. Keep section keys exact: `WHAT`, `WHERE`, `WHY`, `References`, `Backward compatibility`, `Status`.
+2. Keep exactly one task per `###` block.
+3. Keep headings at level `###`. Do not prefix with `TODO` — the status is tracked by the `- Status:` line inside the block.
+4. Keep section keys exact: `WHAT`, `WHERE`, `WHY`, `References`, `Status`.
 5. Keep `Status` values uppercase: `TODO`, `TAKEN`, `DONE`, `BLOCKED`.
 6. In `WHERE`, list exact files/modules expected to change.
 7. In `References`, include all source docs required for implementation.
@@ -96,7 +84,7 @@ Use `docs/aics/gap.md` as the evidence register and `docs/aics/plan.md` as the e
 ## Minimal Example
 
 ```md
-### TODO WA999-VER-01 (MISSING): Add endpoint parity for sample flow
+### WA999-VER-01 (MISSING): Add endpoint parity for sample flow
 
 - WHAT: Add `/v2/sampleapi/items/{id}` read endpoint with legacy-compatible response.
 - WHERE:
@@ -107,6 +95,5 @@ Use `docs/aics/gap.md` as the evidence register and `docs/aics/plan.md` as the e
   Swagger/docs: `services/sampleapi/docs/swagger.json`.
 - WHY: Migration parity and consumer cutover are blocked without this route.
 - References: `docs/epics/initiative-99/aic.md`, `docs/epics/initiative-99/arc42.md`.
-- Backward compatibility: Yes (additive/parity-preserving change).
 - Status: TODO.
 ```

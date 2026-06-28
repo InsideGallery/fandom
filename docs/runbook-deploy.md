@@ -128,7 +128,8 @@ k8s/
 │       └── wiki/
 │           ├── Chart.yaml         # thin wrapper: dependency on file://../../../charts/service
 │           ├── values.yaml        # production values (image, probes, ingress, configmap, secrets)
-│           ├── migrate-job.yaml   # ArgoCD PreSync hook Job — runs migrations before every sync
+│           ├── migrate-job.yaml   # ArgoCD PreSync hook Job (wave 0) — runs system migrations (indexes, roles, system-author)
+│           ├── import-job.yaml    # ArgoCD PreSync hook Job (wave 1) — syncs content from the baked /app/content vault
 │           └── backup-cronjob.yaml# MongoDB backup CronJob + bucket-setup PostSync hook
 └── argocd/
     ├── services-applicationset.yaml   # add Weavers → fandom namespace entry
@@ -251,9 +252,11 @@ See [`runbook-secrets.md`](runbook-secrets.md) for rotation procedure.
 
 Add the Weavers namespace mapping to `argocd/services-applicationset.yaml` and the `fandom` destination to `argocd/project.yaml` as shown in the section above, then commit and push to `InsideGallery/k8s`. ArgoCD detects the new Application automatically.
 
-### 5 — First sync (migrations run automatically)
+### 5 — First sync (migrations + content run automatically)
 
-Trigger the first sync from the ArgoCD UI or CLI:
+Migrations are **system-only** (indexes, RBAC roles, the inert `system-author` account). Page
+**content** is not in migrations — it is synced from the `Костя` Obsidian vault baked into the
+image at `/app/content` by the import hook. Trigger the first sync from the ArgoCD UI or CLI:
 
 ```bash
 argocd app sync wiki --prune
@@ -261,15 +264,17 @@ argocd app sync wiki --prune
 
 ArgoCD applies resources in this order:
 
-1. **PreSync** — `wiki-migrate` Job runs `/usr/local/bin/migrate --apply --path migrations/mongodb`. Ensure it succeeds before proceeding (`argocd app wait wiki --operation`).
-2. **Sync** — Deployment, Service, Ingress, ConfigMap are applied; the rolling update pulls the image.
-3. **PostSync** — `wiki-backup-bucket-setup` Job creates the `wiki-backups` and `wiki-media` MinIO buckets and applies lifecycle/versioning policies.
+1. **PreSync (wave 0)** — `wiki-migrate` Job runs `/usr/local/bin/migrate --apply --path migrations/mongodb` (indexes + roles + system-author).
+2. **PreSync (wave 1)** — `wiki-import` Job runs `/usr/local/bin/import -vault /app/content -published-by system-author`, publishing the vault pages. Idempotent: existing pages are skipped, so it is safe on every sync.
+3. **Sync** — Deployment, Service, Ingress, ConfigMap are applied; the rolling update pulls the image.
+4. **PostSync** — `wiki-backup-bucket-setup` Job creates the `wiki-backups` and `wiki-media` MinIO buckets and applies lifecycle/versioning policies.
 
-Verify migrations succeeded:
+Verify migrations + content import succeeded:
 
 ```bash
-kubectl -n fandom get job wiki-migrate
+kubectl -n fandom get job wiki-migrate wiki-import
 kubectl -n fandom logs job/wiki-migrate
+kubectl -n fandom logs job/wiki-import
 ```
 
 ### 6 — Verify the application

@@ -5,6 +5,7 @@ import { wikiApiClient } from '@/api/client';
 import { useT } from '@/i18n/LocaleProvider';
 
 export type ReportsProps = {
+  lang?: string;
   onNavigate?: (slug: string) => void;
 };
 
@@ -19,7 +20,7 @@ const tabs: TabEntry[] = [
   { kind: 'dead-ends', labelKey: 'reports_dead_ends' },
 ];
 
-export function Reports({ onNavigate }: ReportsProps) {
+export function Reports({ lang, onNavigate }: ReportsProps) {
   const t = useT();
   const [activeKind, setActiveKind] = useState<ReportKind>('wanted');
   const [data, setData] = useState<ReportResponse | null>(null);
@@ -32,7 +33,7 @@ export function Reports({ onNavigate }: ReportsProps) {
     setError(null);
 
     wikiApiClient
-      .getReport(activeKind)
+      .getReport(activeKind, lang)
       .then((result) => {
         if (!cancelled) {
           setData(result);
@@ -50,7 +51,7 @@ export function Reports({ onNavigate }: ReportsProps) {
     return () => {
       cancelled = true;
     };
-  }, [activeKind, t]);
+  }, [activeKind, t, lang]);
 
   const countLabel =
     data == null

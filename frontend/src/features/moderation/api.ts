@@ -76,6 +76,7 @@ export type AuditLogQuery = {
 export type ProposalListQuery = {
   limit?: number;
   cursor?: string;
+  lang?: string;
 };
 
 type ApiEnvelope<T> = {

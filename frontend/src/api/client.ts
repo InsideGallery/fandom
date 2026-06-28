@@ -38,11 +38,8 @@ export type Infobox = {
 
 export type WikiLink = {
   target: string;
-  label: string;
   slug?: string;
-  title?: string;
-  href?: string;
-  heading?: string;
+  label: string;
   resolved: boolean;
 };
 
@@ -159,6 +156,9 @@ export type SiteInfo = {
   // main_pages maps a content language to that language's main page slug (from the
   // main page translation group), so the SPA can resolve the home page per language.
   main_pages?: Record<string, string>;
+  // main_page_lang is the language the configured main page actually exists in; the
+  // SPA falls back to it for the home when the requested language has no main page.
+  main_page_lang?: string;
   site_title: string;
 };
 

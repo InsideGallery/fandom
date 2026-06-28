@@ -26,6 +26,7 @@ type CreateProposalRequest struct {
 	Slug             string              `json:"slug,omitempty"`
 	Language         string              `json:"language,omitempty"`
 	TranslationGroup string              `json:"translation_group,omitempty"`
+	Categories       []string            `json:"categories,omitempty"`
 }
 
 type ProposalResponse struct {
@@ -43,6 +44,7 @@ type ProposalResponse struct {
 	Slug             string                `json:"slug,omitempty"`
 	Language         string                `json:"language,omitempty"`
 	TranslationGroup string                `json:"translation_group,omitempty"`
+	Categories       []string              `json:"categories,omitempty"`
 	CreatedAt        time.Time             `json:"created_at"`
 	UpdatedAt        time.Time             `json:"updated_at"`
 }
@@ -109,6 +111,18 @@ func (h *Handler) CreateProposal(c fiber.Ctx) error {
 		return pageError(c, fiber.StatusBadRequest, err)
 	}
 
+	// Denormalize the target page's title + language onto edit proposals so the
+	// moderation queue can display the title and filter by content language.
+	title, language := req.Title, req.Language
+	if req.Kind == domainproposal.KindEdit && h.pageService != nil {
+		if pageID := strings.TrimSpace(req.PageID); pageID != "" {
+			if page, perr := h.pageService.GetPageByID(c.Context(), pageID); perr == nil {
+				title = page.Title
+				language = page.Language
+			}
+		}
+	}
+
 	created, err := h.proposalService.Create(c.Context(), domainproposal.CreateInput{
 		Kind:             req.Kind,
 		PageID:           req.PageID,
@@ -116,10 +130,11 @@ func (h *Handler) CreateProposal(c fiber.Ctx) error {
 		ProposedMarkdown: req.ProposedMarkdown,
 		AuthorID:         authorID,
 		Summary:          req.Summary,
-		Title:            req.Title,
+		Title:            title,
 		Slug:             req.Slug,
-		Language:         req.Language,
+		Language:         language,
 		TranslationGroup: req.TranslationGroup,
+		Categories:       req.Categories,
 	})
 	if err != nil {
 		return handleProposalServiceError(c, err, "create proposal failed", "failed to create proposal")
@@ -140,8 +155,9 @@ func parseProposalCursor(c fiber.Ctx) (domainproposal.Cursor, int, error) {
 	}
 
 	return domainproposal.Cursor{
-		LastID: lastID,
-		Limit:  limit,
+		LastID:   lastID,
+		Limit:    limit,
+		Language: strings.TrimSpace(c.Query("lang")),
 	}, limit, nil
 }
 
@@ -203,6 +219,7 @@ func proposalResponse(proposal *domainproposal.Proposal) ProposalResponse {
 		Slug:             proposal.Slug,
 		Language:         proposal.Language,
 		TranslationGroup: proposal.TranslationGroup,
+		Categories:       proposal.Categories,
 		CreatedAt:        proposal.CreatedAt,
 		UpdatedAt:        proposal.UpdatedAt,
 	}

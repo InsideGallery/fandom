@@ -1,0 +1,55 @@
+# ArgoCD PreSync hook: syncs content (the Костя Obsidian vault baked into the image at
+# /app/content) into the wiki after migrations. Runs in sync-wave 1 so it executes AFTER
+# the migrate hook (wave 0) — the DB schema/indexes + the inert system-author account must
+# exist first. The importer is idempotent: existing pages skip (ErrRevisionConflict).
+# Place this file alongside Chart.yaml/values.yaml in InsideGallery/k8s services/Weavers/fandom/.
+#
+# Image tag: keep in sync with service.image.tag in values.yaml (update_version.sh / the
+# deploy job patches the tag here too).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wiki-import
+  namespace: fandom
+  labels:
+    app.kubernetes.io/name: wiki
+    app.kubernetes.io/component: content-import
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: wiki
+        app.kubernetes.io/component: content-import
+    spec:
+      restartPolicy: OnFailure
+      imagePullSecrets:
+        - name: ghcr-login-secret
+      containers:
+        - name: import
+          image: ghcr.io/insidegallery/fandom-wiki:v0.1.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - /usr/local/bin/import
+          args:
+            - -vault
+            - /app/content
+            - -published-by
+            - system-author
+          envFrom:
+            - configMapRef:
+                name: wiki
+            - secretRef:
+                name: wiki-secrets
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi

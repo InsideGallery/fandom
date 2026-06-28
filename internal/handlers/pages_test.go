@@ -265,7 +265,7 @@ func TestGetPagePublicEndpointReturnsPublishedContent(t *testing.T) {
 		Markdown:     "# Аккардион\n\n[[Виренор]]",
 		RenderedHTML: "<h1>Аккардион</h1><p>stored</p>",
 		Links: []domainpage.RevisionLink{
-			{Target: "Виренор", Slug: "virenor", Title: "Виренор", Resolved: true},
+			{Target: "Виренор", Slug: "virenor", Label: "Виренор", Resolved: true},
 		},
 		Headings: []domainpage.RevisionHeading{{Level: 1, Text: "Аккардион", ID: "Аккардион"}},
 		Infobox: domainpage.RevisionInfobox{

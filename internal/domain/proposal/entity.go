@@ -45,6 +45,7 @@ type Proposal struct {
 	// Language is the BCP-47 content language for the target page (new proposals only).
 	Language         string    `json:"language,omitempty" bson:"language,omitempty" validate:"omitempty,max=10"`
 	TranslationGroup string    `json:"translation_group,omitempty" bson:"translation_group,omitempty" validate:"omitempty,max=128"`
+	Categories       []string  `json:"categories,omitempty" bson:"categories,omitempty" validate:"dive,max=128"`
 	CreatedAt        time.Time `json:"created_at" bson:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at" bson:"updated_at"`
 }
@@ -137,10 +138,19 @@ func (p *Proposal) normalizeTarget() error {
 		p.TranslationGroup = strings.TrimSpace(p.TranslationGroup)
 
 	case KindEdit:
-		p.Title = ""
 		p.Slug = ""
-		p.Language = ""
 		p.TranslationGroup = ""
+
+		// Title and Language are denormalized from the target page by the caller, so the
+		// moderation queue can show the page title and filter by content language.
+		p.Title = strings.TrimSpace(p.Title)
+		p.Language = strings.TrimSpace(p.Language)
+
+		if p.Language != "" {
+			if err := domainpage.ValidateLanguage(p.Language); err != nil {
+				return fmt.Errorf("%w: language: %w", ErrInvalidInput, err)
+			}
+		}
 
 		p.PageID = strings.TrimSpace(p.PageID)
 		if err := validate.MongoID(p.PageID); err != nil {

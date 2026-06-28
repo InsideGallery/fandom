@@ -1,14 +1,14 @@
 package page
 
-// RevisionLink is the storage representation of a wiki link extracted from revision markdown.
-// Bson field names match what mongo-driver v1 produces from pkg/markdown.Link (lowercase field names).
+// RevisionLink is the storage representation of a wiki link extracted from revision
+// markdown. Minimal by design: target is the markdown reference (the match key), slug
+// is the resolved page's URL identity (navigation), label is the display text, and
+// resolved flags whether the target page exists. The rendered HTML carries its own
+// anchors, so href/title/heading are not duplicated here.
 type RevisionLink struct {
 	Target   string `bson:"target"`
-	Label    string `bson:"label"`
 	Slug     string `bson:"slug"`
-	Title    string `bson:"title"`
-	Href     string `bson:"href"`
-	Heading  string `bson:"heading"`
+	Label    string `bson:"label"`
 	Resolved bool   `bson:"resolved"`
 }
 

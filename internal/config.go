@@ -20,7 +20,7 @@ const (
 
 type Config struct {
 	SiteTitle              string        `env:"_SITE_TITLE" envDefault:"Ackordion Wiki"`
-	MainPageSlug           string        `env:"_MAIN_PAGE_SLUG" envDefault:"glavnaya"`
+	MainPageSlug           string        `env:"_MAIN_PAGE_SLUG" envDefault:"Главная"`
 	MainPageTranslationKey string        `env:"_MAIN_PAGE_TRANSLATION_KEY" envDefault:"main-page"`
 	JWTSecret              string        `env:"_JWT_SECRET" envDefault:""`
 	JWTIssuer              string        `env:"_JWT_ISSUER" envDefault:"inside.gallery"`

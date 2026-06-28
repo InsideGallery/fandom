@@ -35,6 +35,9 @@ type PublishRevisionInput struct {
 	PublishedBy  string
 	KnownPages   []markdown.Page
 	Language     string // defaults to DefaultLanguage if empty
+	// Categories are explicit categories supplied by the proposer (the propose form).
+	// They are merged with any categories declared in the markdown frontmatter.
+	Categories []string
 }
 
 type MediaReferenceInput struct {
@@ -662,6 +665,7 @@ func (s *Service) PublishRevision(ctx context.Context, input PublishRevisionInpu
 
 	html, links, headings, infobox := markdown.Render(expanded, markdown.WithPages(input.KnownPages))
 	redirect, aliases := markdown.ExtractRouting(infobox.Metadata)
+	categories := mergeCategories(markdown.ExtractCategories(infobox.Metadata), input.Categories)
 
 	revisionID, err := generateID()
 	if err != nil {
@@ -677,7 +681,7 @@ func (s *Service) PublishRevision(ctx context.Context, input PublishRevisionInpu
 		Title:          title,
 		Markdown:       input.Markdown,
 		RenderedHTML:   html,
-		Categories:     markdown.ExtractCategories(infobox.Metadata),
+		Categories:     categories,
 		RedirectTarget: redirect,
 		Aliases:        aliases,
 		Links:          toRevisionLinks(links),
@@ -959,16 +963,38 @@ func generateID() (string, error) {
 	return hex.EncodeToString(buffer), nil
 }
 
+// mergeCategories combines frontmatter-extracted categories with explicit ones from
+// the proposal, trimming and de-duplicating while preserving first-seen order.
+func mergeCategories(fromMarkdown, explicit []string) []string {
+	seen := make(map[string]struct{})
+	result := make([]string, 0, len(fromMarkdown)+len(explicit))
+
+	for _, group := range [][]string{fromMarkdown, explicit} {
+		for _, raw := range group {
+			name := strings.TrimSpace(raw)
+			if name == "" {
+				continue
+			}
+
+			if _, ok := seen[name]; ok {
+				continue
+			}
+
+			seen[name] = struct{}{}
+			result = append(result, name)
+		}
+	}
+
+	return result
+}
+
 func toRevisionLinks(links []markdown.Link) []RevisionLink {
 	result := make([]RevisionLink, 0, len(links))
 	for _, l := range links {
 		result = append(result, RevisionLink{
 			Target:   l.Target,
-			Label:    l.Label,
 			Slug:     l.Slug,
-			Title:    l.Title,
-			Href:     l.Href,
-			Heading:  l.Heading,
+			Label:    l.Label,
 			Resolved: l.Resolved,
 		})
 	}

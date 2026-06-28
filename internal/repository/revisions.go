@@ -144,19 +144,16 @@ func (s *Revisions) PublishRevision(
 		return err
 	}
 
-	session, err := db.StartSession()
-	if err != nil {
-		return fmt.Errorf("start page revision publish session: %w", err)
-	}
-	defer session.EndSession(ctx)
-
-	_, err = session.WithTransaction(ctx, func(sessionCtx mongo.SessionContext) (interface{}, error) {
-		if insertErr := db.InsertOne(sessionCtx, collectionPageRevisions, revision); insertErr != nil {
+	// publish performs the two writes (append the revision + compare-and-set the
+	// page's current_revision). The page advance is an atomic FindOneAndUpdate, so it
+	// is safe with or without an enclosing transaction.
+	publish := func(opCtx context.Context) error {
+		if insertErr := db.InsertOne(opCtx, collectionPageRevisions, revision); insertErr != nil {
 			if mongo.IsDuplicateKeyError(insertErr) {
-				return nil, domainpage.ErrRevisionAlreadyExists
+				return domainpage.ErrRevisionAlreadyExists
 			}
 
-			return nil, fmt.Errorf("insert page revision: %w", insertErr)
+			return fmt.Errorf("insert page revision: %w", insertErr)
 		}
 
 		update := revisionPageUpdate(revision)
@@ -165,36 +162,68 @@ func (s *Revisions) PublishRevision(
 		pages := db.Collection(collectionPages)
 
 		updateErr := pages.FindOneAndUpdate(
-			sessionCtx,
+			opCtx,
 			revisionPublishFilter(revision.PageID, expectedCurrentRevision),
 			update,
 			opts,
 		).Decode(updatedPage)
 		if updateErr == nil {
-			return nil, nil
+			return nil
 		}
 
 		if !errors.Is(updateErr, mongo.ErrNoDocuments) {
-			return nil, fmt.Errorf("advance page current revision: %w", updateErr)
+			return fmt.Errorf("advance page current revision: %w", updateErr)
 		}
 
 		count, countErr := db.Collection(collectionPages).
-			CountDocuments(sessionCtx, bson.D{{Key: "_id", Value: revision.PageID}})
+			CountDocuments(opCtx, bson.D{{Key: "_id", Value: revision.PageID}})
 		if countErr != nil {
-			return nil, fmt.Errorf("check page existence after revision conflict: %w", countErr)
+			return fmt.Errorf("check page existence after revision conflict: %w", countErr)
 		}
 
 		if count == 0 {
-			return nil, domainpage.ErrPageNotFound
+			return domainpage.ErrPageNotFound
 		}
 
-		return nil, domainpage.ErrRevisionConflict
-	})
-	if err != nil {
-		return err
+		return domainpage.ErrRevisionConflict
 	}
 
-	return nil
+	session, err := db.StartSession()
+	if err != nil {
+		return fmt.Errorf("start page revision publish session: %w", err)
+	}
+	defer session.EndSession(ctx)
+
+	_, txErr := session.WithTransaction(ctx, func(sessionCtx mongo.SessionContext) (interface{}, error) {
+		return nil, publish(sessionCtx)
+	})
+	if txErr == nil {
+		return nil
+	}
+
+	// A standalone MongoDB (e.g. local Podman dev) rejects multi-document
+	// transactions; fall back to a non-transactional publish. Production runs a
+	// replica set and takes the transactional path above. Genuine outcomes
+	// (conflict/not-found/duplicate) are returned as-is, never retried here.
+	if isTransactionsUnsupported(txErr) {
+		return publish(ctx)
+	}
+
+	return txErr
+}
+
+// isTransactionsUnsupported reports whether err is the server's "transactions
+// require a replica set" rejection, raised when running against a standalone mongod.
+func isTransactionsUnsupported(err error) bool {
+	if err == nil {
+		return false
+	}
+
+	msg := err.Error()
+
+	return strings.Contains(msg, "Transaction numbers are only allowed") ||
+		strings.Contains(msg, "replica set member or mongos") ||
+		strings.Contains(msg, "Transactions are not supported")
 }
 
 func (s *Revisions) ListRecent(ctx context.Context, cursor domainpage.RecentCursor) ([]*domainpage.PageRevision, error) {

@@ -41,7 +41,8 @@ COPY --from=spa /src/fandom/internal/handlers/dist ./internal/handlers/dist
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/wiki ./cmd/wiki && \
-    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/migrate ./cmd/migrate
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/migrate ./cmd/migrate && \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/import ./cmd/import
 
 FROM docker.io/library/alpine:3.22 AS runtime
 
@@ -53,7 +54,10 @@ WORKDIR /app
 
 COPY --from=build /out/wiki /usr/local/bin/wiki
 COPY --from=build /out/migrate /usr/local/bin/migrate
+COPY --from=build /out/import /usr/local/bin/import
 COPY --from=build /src/fandom/migrations ./migrations
+# Content vault for `SERVICE=import` (Obsidian-format markdown → wiki pages).
+COPY Костя /app/content
 
 ENV SERVICE=wiki \
     APP_ADDR=:8080 \

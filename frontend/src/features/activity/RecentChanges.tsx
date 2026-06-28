@@ -6,12 +6,13 @@ import { buildPath } from '@/app/routes';
 import { useT } from '@/i18n/LocaleProvider';
 
 export type RecentChangesProps = {
+  lang?: string;
   onNavigate?: (slug: string) => void;
 };
 
 const relativeFormatter = new Intl.RelativeTimeFormat('ru', { numeric: 'auto' });
 
-export function RecentChanges({ onNavigate }: RecentChangesProps) {
+export function RecentChanges({ lang, onNavigate }: RecentChangesProps) {
   const t = useT();
   const [changes, setChanges] = useState<RecentChange[]>([]);
   const [nextBefore, setNextBefore] = useState<string | null>(null);
@@ -25,7 +26,7 @@ export function RecentChanges({ onNavigate }: RecentChangesProps) {
     setError(null);
 
     wikiApiClient
-      .getRecentChanges({ limit: 25 })
+      .getRecentChanges({ limit: 25, lang })
       .then((result: RecentChangesResponse) => {
         if (cancelled) return;
         setChanges(result.changes);
@@ -41,7 +42,7 @@ export function RecentChanges({ onNavigate }: RecentChangesProps) {
     return () => {
       cancelled = true;
     };
-  }, [t]);
+  }, [t, lang]);
 
   function loadMore() {
     if (!nextBefore || isLoadingMore) return;
@@ -50,7 +51,7 @@ export function RecentChanges({ onNavigate }: RecentChangesProps) {
     setIsLoadingMore(true);
 
     wikiApiClient
-      .getRecentChanges({ limit: 25, before: nextBefore })
+      .getRecentChanges({ limit: 25, before: nextBefore, lang })
       .then((result: RecentChangesResponse) => {
         if (cancelled) return;
         setChanges((prev) => [...prev, ...result.changes]);

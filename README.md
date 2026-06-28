@@ -178,7 +178,7 @@ Role ladder:
 | `admin` | Manage users and roles. |
 | `superadmin` | Full access. Provisioned via `WIKI_BOOTSTRAP_ADMIN_*` env at first boot. |
 
-Moderators and admins are promoted by an existing admin (no self-service promotion).
+Moderators are managed via the **User management** screen (`/admin/users`), accessible only to the `superadmin` account. The view lists all accounts with a **Moderators / All** filter and a per-row promote/demote button. To reach it, log in as the bootstrap superadmin (see `WIKI_BOOTSTRAP_ADMIN_EMAIL`) — the nav entry appears automatically for superadmin accounts. The underlying API endpoints (`GET /api/v1/wiki/admin/users`, `PATCH /admin/users/:id/role`, `PATCH /admin/users/:id/scopes`) are also superadmin-only; see ACK-050 for bootstrap provisioning.
 
 ## Infobox frontmatter reference
 

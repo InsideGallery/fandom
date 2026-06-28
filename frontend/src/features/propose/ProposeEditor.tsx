@@ -4,7 +4,6 @@ import type { PageRead } from '@/api/client';
 import { LIMITS } from '@/config';
 import { useAuthContext } from '@/features/auth/AuthContext';
 import { useT } from '@/i18n/LocaleProvider';
-import { slugify } from '@/lib/slug';
 
 import { createProposeApiClient, type MediaUploadResponse, type ProposalResponse } from './api';
 import { MarkdownPreview } from './MarkdownPreview';
@@ -25,7 +24,6 @@ export type ProposeEditorProps = {
 
 export function ProposeEditor({
   mode,
-  initialSlug,
   initialTitle,
   language,
   translationGroup,
@@ -40,9 +38,13 @@ export function ProposeEditor({
   const auth = useAuthContext();
   const api = useMemo(() => createProposeApiClient(() => auth.token), [auth.token]);
   const [title, setTitle] = useState('');
-  const [slug, setSlug] = useState('');
   const [markdown, setMarkdown] = useState('');
   const [summary, setSummary] = useState('');
+  // Comma-separated categories (the page taxonomy); parsed to a list on submit.
+  const [categoriesInput, setCategoriesInput] = useState('');
+  // The shared cross-language key (translation_group) that links this page to its
+  // translations. Prefilled when creating a translation from the language switcher.
+  const [translationKey, setTranslationKey] = useState('');
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [submittedProposal, setSubmittedProposal] = useState<ProposalResponse | null>(null);
@@ -59,20 +61,19 @@ export function ProposeEditor({
 
     if (mode === 'edit' && page) {
       setTitle(page.title);
-      setSlug(page.slug);
       setMarkdown(page.markdown ?? '');
+      setCategoriesInput((page.categories ?? []).join(', '));
+      setTranslationKey(page.translation_group ?? '');
       return;
     }
 
     if (mode === 'new') {
-      const titleValue = initialTitle?.trim() ?? '';
-      const slugValue = initialSlug?.trim() || (titleValue ? defaultSlug(titleValue) : '');
-
-      setTitle(titleValue);
-      setSlug(slugValue);
+      setTitle(initialTitle?.trim() ?? '');
       setMarkdown('');
+      setCategoriesInput('');
+      setTranslationKey(translationGroup ?? '');
     }
-  }, [mode, page, initialSlug, initialTitle]);
+  }, [mode, page, initialTitle, translationGroup]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -87,16 +88,18 @@ export function ProposeEditor({
     setIsSubmitting(true);
 
     try {
+      const categories = parseCategories(categoriesInput);
+
       const proposal = await api.createProposal(
         mode === 'new'
           ? {
               kind: 'new',
               title,
-              slug,
               proposed_markdown: markdown,
               summary,
               language: language || undefined,
-              translation_group: translationGroup || undefined,
+              translation_group: translationKey.trim() || undefined,
+              categories,
             }
           : {
               kind: 'edit',
@@ -104,6 +107,7 @@ export function ProposeEditor({
               base_revision: page?.current_revision,
               proposed_markdown: markdown,
               summary,
+              categories,
             },
       );
 
@@ -161,7 +165,7 @@ export function ProposeEditor({
   const headingText =
     mode === 'new'
       ? t('propose_new_title')
-      : t('propose_edit_title', { title: page?.title ?? slug });
+      : t('propose_edit_title', { title: page?.title ?? title });
 
   return (
     <section className="editor-workspace" aria-labelledby="proposal-title">
@@ -204,28 +208,34 @@ export function ProposeEditor({
             <div className="proposal-meta-grid">
               <label>
                 <span>{t('propose_title_label')}</span>
-                <input
-                  value={title}
-                  onChange={(event) => {
-                    setTitle(event.target.value);
-                    setSlug((current) => current || defaultSlug(event.target.value));
-                  }}
-                  required
-                />
+                <input value={title} onChange={(event) => setTitle(event.target.value)} required />
               </label>
 
               <label>
-                <span>{t('propose_slug_label')}</span>
-                <input value={slug} onChange={(event) => setSlug(event.target.value)} />
+                <span>{t('propose_translation_key_label')}</span>
+                <input
+                  value={translationKey}
+                  onChange={(event) => setTranslationKey(event.target.value)}
+                  placeholder={t('propose_translation_key_placeholder')}
+                />
               </label>
             </div>
           ) : (
             <div className="proposal-target" data-testid="proposal-target">
               <span>{t('propose_target_page')}</span>
-              <strong>{page?.title ?? slug}</strong>
+              <strong>{page?.title ?? title}</strong>
               {page?.current_revision ? <small>{page.current_revision}</small> : null}
             </div>
           )}
+
+          <label>
+            <span>{t('propose_categories_label')}</span>
+            <input
+              value={categoriesInput}
+              onChange={(event) => setCategoriesInput(event.target.value)}
+              placeholder={t('propose_categories_placeholder')}
+            />
+          </label>
 
           <label>
             <span>{t('propose_summary_label')}</span>
@@ -318,8 +328,21 @@ function appendImageMarkdown(markdown: string, fileName: string, url: string): s
   return trimmed ? `${trimmed}\n\n${imageMarkdown}\n` : `${imageMarkdown}\n`;
 }
 
-function defaultSlug(title: string): string {
-  return slugify(title);
+// parseCategories splits the comma-separated categories input into a trimmed,
+// de-duplicated list (undefined when empty so the field is omitted from the payload).
+function parseCategories(value: string): string[] | undefined {
+  const seen = new Set<string>();
+  const list: string[] = [];
+
+  for (const raw of value.split(',')) {
+    const name = raw.trim();
+    if (name && !seen.has(name)) {
+      seen.add(name);
+      list.push(name);
+    }
+  }
+
+  return list.length > 0 ? list : undefined;
 }
 
 function errorMessage(error: unknown, fallback: string): string {

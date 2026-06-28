@@ -15,7 +15,11 @@ type SiteInfoResponse struct {
 	// from the main page translation group. Lets the SPA resolve the home page per
 	// language (e.g. /en/ → the English main page) instead of a single global slug.
 	MainPages map[string]string `json:"main_pages,omitempty"`
-	SiteTitle string            `json:"site_title"`
+	// MainPageLang is the content language the configured main page actually exists in.
+	// The SPA uses it as the home fallback when the requested language has no main page
+	// (e.g. opening / under the English default while only a Russian home exists).
+	MainPageLang string `json:"main_page_lang,omitempty"`
+	SiteTitle    string `json:"site_title"`
 }
 
 // GetSiteInfo godoc
@@ -40,9 +44,22 @@ func (h *Handler) GetSiteInfo(c fiber.Ctx) error {
 		}
 	}
 
+	mainPageLang := ""
+
+	if h.pageService != nil && h.mainPageSlug != "" {
+		if page, err := h.pageService.GetPageBySlug(c.Context(), h.mainPageSlug); err == nil && page != nil {
+			mainPageLang = page.Language
+
+			if _, ok := mainPages[mainPageLang]; !ok {
+				mainPages[mainPageLang] = h.mainPageSlug
+			}
+		}
+	}
+
 	return c.JSON(webserver.GetSuccessResponse(SiteInfoResponse{
 		MainPageSlug: h.mainPageSlug,
 		MainPages:    mainPages,
+		MainPageLang: mainPageLang,
 		SiteTitle:    h.siteTitle,
 	}))
 }

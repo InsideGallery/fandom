@@ -1,36 +1,48 @@
+// Every content URL is language-prefixed: /{lang}/<suffix> (ADR-0003). The language
+// is handled centrally in matchRoute/buildPath — route-table entries match and build
+// the language-free suffix, and `lang` is attached to every route. This keeps the
+// chosen language in the URL for ALL routes (login, stats, moderation, …) so it
+// survives reloads and direct links, not just /{lang}/pages/... reads.
 export type Route =
-  | { kind: 'reader'; slug: string | null; lang: string }
-  | { kind: 'allPages' }
-  | { kind: 'all'; lang: string; prefix?: string }
-  | { kind: 'categories' }
-  | { kind: 'category'; name: string }
-  | { kind: 'recentChanges' }
-  | { kind: 'reports' }
-  | { kind: 'login' }
-  | { kind: 'register' }
-  | { kind: 'changePassword' }
-  | { kind: 'map' }
+  | { kind: 'reader'; slug: string | null; lang?: string }
+  | { kind: 'allPages'; lang?: string }
+  | { kind: 'all'; prefix?: string; lang?: string }
+  | { kind: 'categories'; lang?: string }
+  | { kind: 'category'; name: string; lang?: string }
+  | { kind: 'recentChanges'; lang?: string }
+  | { kind: 'reports'; lang?: string }
+  | { kind: 'login'; lang?: string }
+  | { kind: 'register'; lang?: string }
+  | { kind: 'changePassword'; lang?: string }
+  | { kind: 'map'; lang?: string }
   | {
       kind: 'newProposal';
       slug?: string;
       title?: string;
       language?: string;
       translationGroup?: string;
+      lang?: string;
     }
-  | { kind: 'editProposal'; slug: string; lang: string }
-  | { kind: 'history'; slug: string; lang: string; revisionID?: string }
-  | { kind: 'pageInfo'; slug: string; lang: string }
-  | { kind: 'moderation'; proposalID: string | null }
-  | { kind: 'auditLog' }
-  | { kind: 'stats' }
-  | { kind: 'watchedPages' };
+  | { kind: 'editProposal'; slug: string; lang?: string }
+  | { kind: 'history'; slug: string; revisionID?: string; lang?: string }
+  | { kind: 'pageInfo'; slug: string; lang?: string }
+  | { kind: 'moderation'; proposalID: string | null; lang?: string }
+  | { kind: 'auditLog'; lang?: string }
+  | { kind: 'stats'; lang?: string }
+  | { kind: 'watchedPages'; lang?: string }
+  | { kind: 'adminUsers'; lang?: string };
 
 // English is the base content language (ADR-0003): an unprefixed URL resolves to /en/.
 export const defaultLang = 'en';
 
+// A leading two-letter segment is treated as the content language.
+const langPrefixPattern = /^\/([a-z]{2})(?=\/|$)/;
+
 type RouteTableEntry = {
   kind: Route['kind'];
-  match(pathname: string): Route | null;
+  // match receives the path with the /{lang}/ prefix already stripped.
+  match(suffix: string): Route | null;
+  // build returns the language-free suffix (matchRoute/buildPath add the prefix).
   build(route: Route): string | null;
 };
 
@@ -57,14 +69,10 @@ export const routeTable: RouteTableEntry[] = [
   },
   {
     kind: 'all',
-    match: (p) => {
-      const m = p.match(/^\/([a-z]{2})\/all$/);
-      return m?.[1] != null ? { kind: 'all', lang: m[1] } : null;
-    },
+    match: (p) => (p === '/all' ? { kind: 'all' } : null),
     build: (r) => {
       if (r.kind !== 'all') return null;
-      const base = `/${r.lang}/all`;
-      return r.prefix ? `${base}?prefix=${encodeURIComponent(r.prefix)}` : base;
+      return r.prefix ? `/all?prefix=${encodeURIComponent(r.prefix)}` : '/all';
     },
   },
   {
@@ -99,6 +107,11 @@ export const routeTable: RouteTableEntry[] = [
     kind: 'watchedPages',
     match: (p) => (p === '/watchlist' ? { kind: 'watchedPages' } : null),
     build: (r) => (r.kind === 'watchedPages' ? '/watchlist' : null),
+  },
+  {
+    kind: 'adminUsers',
+    match: (p) => (p === '/admin/users' ? { kind: 'adminUsers' } : null),
+    build: (r) => (r.kind === 'adminUsers' ? '/admin/users' : null),
   },
   {
     kind: 'auditLog',
@@ -139,89 +152,89 @@ export const routeTable: RouteTableEntry[] = [
   {
     kind: 'editProposal',
     match: (p) => {
-      const m = p.match(/^\/([a-z]{2})\/pages\/([^/]+)\/edit$/);
-      return m?.[1] != null && m?.[2] != null
-        ? { kind: 'editProposal', slug: decodeSlug(m[2]), lang: m[1] }
-        : null;
+      const m = p.match(/^\/pages\/([^/]+)\/edit$/);
+      return m?.[1] != null ? { kind: 'editProposal', slug: decodeSlug(m[1]) } : null;
     },
-    build: (r) =>
-      r.kind === 'editProposal' ? `/${r.lang}/pages/${encodeURIComponent(r.slug)}/edit` : null,
+    build: (r) => (r.kind === 'editProposal' ? `/pages/${encodeURIComponent(r.slug)}/edit` : null),
   },
   {
     kind: 'pageInfo',
     match: (p) => {
-      const m = p.match(/^\/([a-z]{2})\/pages\/([^/]+)\/info$/);
-      return m?.[1] != null && m?.[2] != null
-        ? { kind: 'pageInfo', slug: decodeSlug(m[2]), lang: m[1] }
-        : null;
+      const m = p.match(/^\/pages\/([^/]+)\/info$/);
+      return m?.[1] != null ? { kind: 'pageInfo', slug: decodeSlug(m[1]) } : null;
     },
-    build: (r) =>
-      r.kind === 'pageInfo' ? `/${r.lang}/pages/${encodeURIComponent(r.slug)}/info` : null,
+    build: (r) => (r.kind === 'pageInfo' ? `/pages/${encodeURIComponent(r.slug)}/info` : null),
   },
   {
     kind: 'history',
     match: (p) => {
-      const revM = p.match(/^\/([a-z]{2})\/pages\/([^/]+)\/history\/([^/]+)$/);
-      if (revM?.[1] != null && revM?.[2] != null && revM?.[3] != null) {
-        return {
-          kind: 'history',
-          slug: decodeSlug(revM[2]),
-          lang: revM[1],
-          revisionID: decodeSlug(revM[3]),
-        };
+      const revM = p.match(/^\/pages\/([^/]+)\/history\/([^/]+)$/);
+      if (revM?.[1] != null && revM?.[2] != null) {
+        return { kind: 'history', slug: decodeSlug(revM[1]), revisionID: decodeSlug(revM[2]) };
       }
-      const histM = p.match(/^\/([a-z]{2})\/pages\/([^/]+)\/history$/);
-      return histM?.[1] != null && histM?.[2] != null
-        ? { kind: 'history', slug: decodeSlug(histM[2]), lang: histM[1] }
-        : null;
+      const histM = p.match(/^\/pages\/([^/]+)\/history$/);
+      return histM?.[1] != null ? { kind: 'history', slug: decodeSlug(histM[1]) } : null;
     },
     build: (r) => {
       if (r.kind !== 'history') return null;
-      const base = `/${r.lang}/pages/${encodeURIComponent(r.slug)}/history`;
+      const base = `/pages/${encodeURIComponent(r.slug)}/history`;
       return r.revisionID ? `${base}/${encodeURIComponent(r.revisionID)}` : base;
     },
   },
   {
     kind: 'reader',
     match: (p) => {
-      const pageM = p.match(/^\/([a-z]{2})\/pages\/([^/]+)$/);
-      if (pageM?.[1] != null && pageM?.[2] != null) {
-        return { kind: 'reader', slug: decodeSlug(pageM[2]), lang: pageM[1] };
+      const pageM = p.match(/^\/pages\/([^/]+)$/);
+      if (pageM?.[1] != null) {
+        return { kind: 'reader', slug: decodeSlug(pageM[1]) };
       }
-      const rootM = p.match(/^\/([a-z]{2})\/?$/);
-      return rootM?.[1] != null ? { kind: 'reader', slug: null, lang: rootM[1] } : null;
+      return p === '/' ? { kind: 'reader', slug: null } : null;
     },
     build: (r) => {
       if (r.kind !== 'reader') return null;
-      if (r.slug === null) return `/${r.lang}/`;
-      return `/${r.lang}/pages/${encodeURIComponent(r.slug)}`;
+      return r.slug === null ? '/' : `/pages/${encodeURIComponent(r.slug)}`;
     },
   },
 ];
 
 export function matchRoute(pathname: string): Route {
-  for (const entry of routeTable) {
-    const result = entry.match(pathname);
-    if (result !== null) return result;
+  let lang = defaultLang;
+  let suffix = pathname;
+
+  const prefixMatch = pathname.match(langPrefixPattern);
+  if (prefixMatch) {
+    lang = prefixMatch[1];
+    suffix = pathname.slice(prefixMatch[0].length) || '/';
   }
-  return { kind: 'reader', slug: null, lang: defaultLang };
+
+  for (const entry of routeTable) {
+    const result = entry.match(suffix);
+    if (result !== null) {
+      return { ...result, lang };
+    }
+  }
+
+  return { kind: 'reader', slug: null, lang };
 }
 
 export function buildPath(route: Route, homeSlug?: string, contentLang?: string): string {
-  if (route.kind === 'reader') {
-    const lang = contentLang ?? route.lang ?? defaultLang;
-    if (route.slug === null || (homeSlug != null && route.slug === homeSlug)) {
-      return `/${lang}/`;
-    }
-    return `/${route.lang}/pages/${encodeURIComponent(route.slug)}`;
+  const lang = contentLang ?? route.lang ?? defaultLang;
+
+  if (
+    route.kind === 'reader' &&
+    (route.slug === null || (homeSlug != null && route.slug === homeSlug))
+  ) {
+    return `/${lang}/`;
   }
 
   for (const entry of routeTable) {
-    const result = entry.build(route);
-    if (result !== null) return result;
+    const suffix = entry.build(route);
+    if (suffix !== null) {
+      return `/${lang}${suffix}`;
+    }
   }
 
-  return `/${defaultLang}/`;
+  return `/${lang}/`;
 }
 
 function decodeSlug(value: string): string {

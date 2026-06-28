@@ -15,6 +15,7 @@ import {
 import { hasModeratorScope } from './permissions';
 
 export type ModerationDashboardProps = {
+  lang?: string;
   selectedProposalID?: string | null;
   onLogin?: () => void;
   onRegister?: () => void;
@@ -32,6 +33,7 @@ type DecisionNotice = {
 type TFn = (key: DictKey, vars?: Record<string, string>) => string;
 
 export function ModerationDashboard({
+  lang,
   selectedProposalID,
   onLogin,
   onRegister,
@@ -73,7 +75,7 @@ export function ModerationDashboard({
       setListError(null);
 
       try {
-        const result = await api.listPendingProposals({ limit: LIMITS.proposalLimit });
+        const result = await api.listPendingProposals({ limit: LIMITS.proposalLimit, lang });
 
         if (cancelled) {
           return;
@@ -102,7 +104,7 @@ export function ModerationDashboard({
     return () => {
       cancelled = true;
     };
-  }, [api, canModerate, auth.onUnauthorized, t]);
+  }, [api, canModerate, auth.onUnauthorized, t, lang]);
 
   useEffect(() => {
     if (!canModerate || !activeProposalID) {
@@ -160,6 +162,7 @@ export function ModerationDashboard({
       const result = await api.listPendingProposals({
         limit: LIMITS.proposalLimit,
         cursor: nextCursor,
+        lang,
       });
 
       setProposals((current) => appendUniqueProposals(current, result.proposals));
@@ -461,7 +464,8 @@ function proposalLabel(proposal: ProposalResponse | null | undefined, fallback: 
     return proposal.title || proposal.slug || fallback;
   }
 
-  return proposal.summary || proposal.page_id || fallback;
+  // Edit proposals carry the target page's title (denormalized) for display.
+  return proposal.title || proposal.summary || proposal.page_id || fallback;
 }
 
 function proposalKindLabel(proposal: ProposalResponse, t: TFn): string {

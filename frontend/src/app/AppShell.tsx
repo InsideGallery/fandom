@@ -5,6 +5,7 @@ import { WikiApiError, wikiApiClient } from '@/api/client';
 import { ASSETS, LIMITS, SITE } from '@/config';
 import { RecentChanges } from '@/features/activity/RecentChanges';
 import { Stats } from '@/features/activity/Stats';
+import { UserAdmin } from '@/features/admin/UserAdmin';
 import { useAuthContext } from '@/features/auth/AuthContext';
 import { ChangePasswordPage, LoginPage, RegisterPage } from '@/features/auth/AuthPages';
 import { AuthPanel } from '@/features/auth/AuthPanel';
@@ -19,7 +20,7 @@ import { MapPreview } from '@/features/map/MapPreview';
 import { MapView } from '@/features/map/MapView';
 import { AuditLog } from '@/features/moderation/AuditLog';
 import { ModerationDashboard } from '@/features/moderation/ModerationDashboard';
-import { hasModeratorScope } from '@/features/moderation/permissions';
+import { hasModeratorScope, hasSuperadminRole } from '@/features/moderation/permissions';
 import { NotificationsBell } from '@/features/notifications/NotificationsBell';
 import { ProposeEditor } from '@/features/propose/ProposeEditor';
 import { usePendingProposals } from '@/features/propose/pendingProposals';
@@ -68,6 +69,7 @@ function AppShell() {
   // Suppress account until token validation resolves to avoid a flash of stale auth state.
   const validatedAccount = auth.status !== 'loading' ? auth.account : null;
   const canModerate = hasModeratorScope(validatedAccount);
+  const canSuperadmin = hasSuperadminRole(validatedAccount);
   const relationsLabel = t('nav_relations');
   const graphToggleLabel = pageGraph
     ? `${relationsLabel} ${pageGraph.center.outbound_count}/${pageGraph.center.inbound_count}`
@@ -88,9 +90,10 @@ function AppShell() {
         setActiveSlug(nextSlug);
       }
 
-      const nextLang = routeLang(nextRoute);
-      if (nextLang) {
-        setContentLang(nextLang);
+      // Only routes that carry their own language change contentLang; routes built
+      // without one (login, stats, …) preserve the current language.
+      if (nextRoute.lang) {
+        setContentLang(nextRoute.lang);
       }
     },
     [homeSlug, contentLang],
@@ -240,11 +243,27 @@ function AppShell() {
           setMainPageSlug(slug);
         }
 
+        // Resolve the home page. On the bare home (no page in the URL): open the main
+        // page in the requested language if it exists, otherwise fall back to the
+        // language the main page actually exists in (main_page_lang) and switch the
+        // session to it — so `/` always lands on the real main page even when the
+        // default UI language has no content yet.
         const matched = matchRoute(window.location.pathname);
-        const langForHome = routeLang(matched) ?? defaultLang;
-        const homeForLang = perLanguage[langForHome] ?? slug;
-        if (homeForLang && !routeSlug(matched)) {
-          setActiveSlug(homeForLang);
+        if (!routeSlug(matched)) {
+          const reqLang = routeLang(matched) ?? defaultLang;
+          const langHome = perLanguage[reqLang];
+
+          if (langHome) {
+            setActiveSlug(langHome);
+          } else if (info.main_page_lang && slug) {
+            const canonicalLang = info.main_page_lang;
+            setContentLang(canonicalLang);
+            setActiveSlug(slug);
+            setRoute({ kind: 'reader', slug: null, lang: canonicalLang });
+            window.history.replaceState(null, '', `/${canonicalLang}/`);
+          } else if (slug) {
+            setActiveSlug(slug);
+          }
         }
       } catch {
         /* homeSlug stays empty; navigateHome falls back to null-slug reader */
@@ -263,9 +282,10 @@ function AppShell() {
       const nextRoute = readCurrentRoute();
       setRoute(nextRoute);
       setActiveSlug(routeSlug(nextRoute) ?? homeSlug ?? null);
-      const nextLang = routeLang(nextRoute);
-      if (nextLang) {
-        setContentLang(nextLang);
+      // Only routes that carry their own language change contentLang; routes built
+      // without one (login, stats, …) preserve the current language.
+      if (nextRoute.lang) {
+        setContentLang(nextRoute.lang);
       }
     };
 
@@ -471,11 +491,13 @@ function AppShell() {
           onWatchlist={
             validatedAccount ? () => navigateToRoute({ kind: 'watchedPages' }) : undefined
           }
+          onAdminUsers={canSuperadmin ? () => navigateToRoute({ kind: 'adminUsers' }) : undefined}
           onToggleGraph={() => setShowGraph((visible) => !visible)}
         >
           <PageListSidebar
             activeSlug={activePage?.slug ?? activeSlug ?? undefined}
             homeSlug={homeSlug}
+            lang={contentLang}
             isLoading={isLoadingRecent}
             isSearching={isSearching}
             pages={sidebarPages}
@@ -548,6 +570,7 @@ function AppShell() {
 
           {route.kind === 'moderation' ? (
             <ModerationDashboard
+              lang={contentLang}
               selectedProposalID={route.proposalID}
               onLogin={() => navigateToRoute({ kind: 'login' })}
               onRegister={() => navigateToRoute({ kind: 'register' })}
@@ -577,7 +600,7 @@ function AppShell() {
           {route.kind === 'all' ? (
             <AllPages
               homeSlug={homeSlug}
-              lang={route.lang}
+              lang={route.lang ?? contentLang}
               prefix={route.prefix}
               onNavigate={navigateTo}
               onSelectPrefix={(prefix) =>
@@ -597,9 +620,11 @@ function AppShell() {
             <CategoryView lang={contentLang} name={route.name} onNavigate={navigateTo} />
           ) : null}
 
-          {route.kind === 'recentChanges' ? <RecentChanges onNavigate={navigateTo} /> : null}
+          {route.kind === 'recentChanges' ? (
+            <RecentChanges lang={contentLang} onNavigate={navigateTo} />
+          ) : null}
 
-          {route.kind === 'reports' ? <Reports onNavigate={navigateTo} /> : null}
+          {route.kind === 'reports' ? <Reports lang={contentLang} onNavigate={navigateTo} /> : null}
 
           {route.kind === 'stats' ? <Stats /> : null}
 
@@ -661,7 +686,7 @@ function AppShell() {
 
           {route.kind === 'history' ? (
             <RevisionHistory
-              lang={route.lang}
+              lang={route.lang ?? contentLang}
               slug={route.slug}
               revisionID={route.revisionID}
               currentMarkdown={activePage?.markdown}
@@ -674,13 +699,15 @@ function AppShell() {
 
           {route.kind === 'pageInfo' ? (
             <PageInfoView
-              lang={route.lang}
+              lang={route.lang ?? contentLang}
               slug={route.slug}
               onBack={() => navigateToRoute({ kind: 'reader', slug: route.slug, lang: route.lang })}
             />
           ) : null}
 
           {route.kind === 'map' ? <MapView lang={contentLang} onNavigate={navigateTo} /> : null}
+
+          {route.kind === 'adminUsers' ? <UserAdmin /> : null}
         </main>
 
         {showGraph ? (
@@ -749,18 +776,13 @@ function routeSlug(route: Route): string | null {
   return null;
 }
 
+// routeLang resolves the content language for a route, defaulting to the base
+// language. Used to seed contentLang from the initial/matched route (which always
+// carries a lang). To decide whether navigation should *change* contentLang, read
+// `route.lang` directly instead — it is undefined for routes built without one, so
+// navigating to e.g. /login preserves the current language rather than resetting it.
 function routeLang(route: Route): string {
-  if (
-    route.kind === 'reader' ||
-    route.kind === 'editProposal' ||
-    route.kind === 'history' ||
-    route.kind === 'pageInfo' ||
-    route.kind === 'all'
-  ) {
-    return route.lang;
-  }
-
-  return defaultLang;
+  return route.lang ?? defaultLang;
 }
 
 function currentLocationPath(): string {

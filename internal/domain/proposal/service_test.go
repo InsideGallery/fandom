@@ -214,8 +214,11 @@ func TestCreateEditProposalAllowsStubBaseRevision(t *testing.T) {
 		BaseRevision:     "",
 		ProposedMarkdown: "stub content",
 		AuthorID:         "author-1",
-		Title:            "ignored for edit",
-		Slug:             "ignored",
+		// Title/Language are denormalized from the target page by the handler (here passed
+		// directly) so the moderation queue can show the title + filter by language.
+		Title:    "Аккардион",
+		Language: "ru",
+		Slug:     "ignored",
 	})
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
@@ -229,8 +232,12 @@ func TestCreateEditProposalAllowsStubBaseRevision(t *testing.T) {
 		t.Fatalf("BaseRevision = %q, want empty stub base revision", created.BaseRevision)
 	}
 
-	if created.Title != "" || created.Slug != "" {
-		t.Fatalf("Title/Slug = %q/%q, want new-page fields cleared for edit", created.Title, created.Slug)
+	if created.Slug != "" {
+		t.Fatalf("Slug = %q, want slug cleared for edit", created.Slug)
+	}
+
+	if created.Title != "Аккардион" || created.Language != "ru" {
+		t.Fatalf("Title/Language = %q/%q, want page title+language kept for edit", created.Title, created.Language)
 	}
 }
 

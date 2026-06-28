@@ -33,11 +33,8 @@ func authorFromMap(m map[string]*AuthorDTO, id string) *AuthorDTO {
 // Field names and omitempty rules match the prior pkg/markdown.Link json tags.
 type LinkDTO struct {
 	Target   string `json:"target"`
-	Label    string `json:"label"`
 	Slug     string `json:"slug,omitempty"`
-	Title    string `json:"title,omitempty"`
-	Href     string `json:"href,omitempty"`
-	Heading  string `json:"heading,omitempty"`
+	Label    string `json:"label"`
 	Resolved bool   `json:"resolved"`
 }
 
@@ -77,11 +74,8 @@ func linksResponse(links []domainpage.RevisionLink) []LinkDTO {
 	for _, l := range links {
 		result = append(result, LinkDTO{
 			Target:   l.Target,
-			Label:    l.Label,
 			Slug:     l.Slug,
-			Title:    l.Title,
-			Href:     l.Href,
-			Heading:  l.Heading,
+			Label:    l.Label,
 			Resolved: l.Resolved,
 		})
 	}

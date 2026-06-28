@@ -54,6 +54,7 @@ podman-up:
 	$(PODMAN_COMPOSE) -f $(COMPOSE_FILE) up -d mongo minio
 	$(PODMAN_COMPOSE) -f $(COMPOSE_FILE) run --rm minio-init
 	$(PODMAN_COMPOSE) -f $(COMPOSE_FILE) run --rm migrate
+	$(PODMAN_COMPOSE) -f $(COMPOSE_FILE) run --rm import
 	$(PODMAN_COMPOSE) -f $(COMPOSE_FILE) up -d wiki
 	@monitor_port="$$(sed -n 's/^APP_MONITOR_PORT=//p' .env | tail -n 1)"; \
 	http_port="$$(sed -n 's/^APP_HTTP_PORT=//p' .env | tail -n 1)"; \

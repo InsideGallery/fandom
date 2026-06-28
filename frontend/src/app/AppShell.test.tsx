@@ -249,7 +249,7 @@ describe('AppShell', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Propose this page' }));
 
     await waitFor(() => {
-      expect(window.location.pathname).toBe('/login');
+      expect(window.location.pathname).toBe('/ru/login');
     });
     expect(screen.queryByTestId('missing-page-cta')).not.toBeInTheDocument();
   });
@@ -296,7 +296,7 @@ describe('AppShell', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Propose this page' }));
 
     await waitFor(() => {
-      expect(window.location.pathname).toBe('/propose');
+      expect(window.location.pathname).toBe('/ru/propose');
       expect(window.location.search).toContain('slug=belaur');
     });
   });
@@ -399,7 +399,7 @@ describe('AppShell', () => {
     fireEvent.change(switcher, { target: { value: 'ru' } });
 
     await waitFor(() => {
-      expect(window.location.pathname).toBe('/propose');
+      expect(window.location.pathname).toBe('/en/propose');
       expect(decodeURIComponent(window.location.search)).toContain('title=Аккардион');
     });
   });
@@ -613,7 +613,6 @@ function pageRead(slug: string): PageRead {
         target: 'Виренор',
         label: 'Виренор',
         slug: 'Виренор',
-        title: 'Виренор',
         resolved: true,
       },
     ],

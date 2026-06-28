@@ -95,28 +95,28 @@ describe('routes', () => {
 
     it('encodes category name', () => {
       expect(buildPath({ kind: 'category', name: 'Персонажи' })).toBe(
-        '/categories/%D0%9F%D0%B5%D1%80%D1%81%D0%BE%D0%BD%D0%B0%D0%B6%D0%B8',
+        '/en/categories/%D0%9F%D0%B5%D1%80%D1%81%D0%BE%D0%BD%D0%B0%D0%B6%D0%B8',
       );
     });
 
     it('includes newProposal slug and title as query params', () => {
       expect(buildPath({ kind: 'newProposal', slug: 'test', title: 'Test' })).toBe(
-        '/propose?slug=test&title=Test',
+        '/en/propose?slug=test&title=Test',
       );
     });
 
     it('omits newProposal query when no slug or title', () => {
-      expect(buildPath({ kind: 'newProposal' })).toBe('/propose');
+      expect(buildPath({ kind: 'newProposal' })).toBe('/en/propose');
     });
 
     it('encodes moderation proposalID', () => {
       expect(buildPath({ kind: 'moderation', proposalID: 'abc123' })).toBe(
-        '/moderation/proposals/abc123',
+        '/en/moderation/proposals/abc123',
       );
     });
 
     it('returns moderation root for null proposalID', () => {
-      expect(buildPath({ kind: 'moderation', proposalID: null })).toBe('/moderation');
+      expect(buildPath({ kind: 'moderation', proposalID: null })).toBe('/en/moderation');
     });
 
     it('includes revisionID in history path', () => {

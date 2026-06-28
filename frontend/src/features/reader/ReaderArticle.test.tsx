@@ -240,8 +240,6 @@ function pageRead(overrides: Partial<PageRead> = {}): PageRead {
         target: 'Виренор',
         label: 'Виренор',
         slug: 'Виренор',
-        title: 'Виренор',
-        href: '#/Виренор',
         resolved: true,
       },
     ],

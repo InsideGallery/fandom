@@ -11,6 +11,44 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 )
 
+func TestListAccountsFilterRoleMatch(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		role    string
+		wantLen int
+		wantKey string
+		wantVal string
+	}{
+		{name: "empty role returns empty filter", role: "", wantLen: 0},
+		{name: "moderator role returns role_id match", role: "moderator", wantLen: 1, wantKey: "role_id", wantVal: "moderator"},
+		{name: "contributor role returns role_id match", role: "contributor", wantLen: 1, wantKey: "role_id", wantVal: "contributor"},
+	}
+
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			filter := listAccountsFilter(tt.role)
+
+			if len(filter) != tt.wantLen {
+				t.Fatalf("filter len = %d, want %d", len(filter), tt.wantLen)
+			}
+
+			if tt.wantLen > 0 {
+				if filter[0].Key != tt.wantKey {
+					t.Fatalf("filter key = %q, want %q", filter[0].Key, tt.wantKey)
+				}
+
+				if filter[0].Value != tt.wantVal {
+					t.Fatalf("filter value = %v, want %q", filter[0].Value, tt.wantVal)
+				}
+			}
+		})
+	}
+}
+
 func TestAccountsNamesByIDsEmptyInputReturnsEmptyMap(t *testing.T) {
 	t.Parallel()
 

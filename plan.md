@@ -1173,7 +1173,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Promoting a moderator currently requires hand-crafted `curl` against the admin API (there is no admin screen). A superadmin-only users view with a Moderators/All filter and a promote/demote button makes the owner's "invite people, appoint moderators" workflow usable without the CLI, and superadmin-only gating keeps role assignment off the regular admin surface.
 - References: `internal/handlers/admin_users.go` (`AdminListUsers`, `AdminUpdateUserRole`, routes `routes.go:324-326`), `internal/domain/account/roles.go` (`RoleIDModerator`/`RoleIDSuperadmin`), `internal/domain/account/service.go` (`ListAccounts`, `UpdateRole`), `internal/dto` (`AccountListResponse`, `UpdateRoleRequest`), ACK-024 (admin API), ACK-109 (audit), ACK-050 (bootstrap superadmin), `docs/aic.md` (Editorial roles).
 - Backward compatibility: Yes (additive role filter + UI; the superadmin-only guard tightens the admin-user routes — acceptable, role management is a superadmin concern).
-- Status: TAKEN.
+- Status: DONE.
 
 ---
 

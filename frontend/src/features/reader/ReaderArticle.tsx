@@ -534,7 +534,6 @@ function resolveWikiLink(target: string, links: WikiLink[]): WikiLink | undefine
   return links.find((link) => {
     return (
       normalizeLookup(link.target) === normalizedTarget ||
-      normalizeLookup(link.title ?? '') === normalizedTarget ||
       normalizeLookup(link.slug ?? '') === normalizedTarget
     );
   });

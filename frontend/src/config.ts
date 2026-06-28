@@ -84,7 +84,9 @@ export const MAP_PREVIEW = {
 };
 
 export const ROLES = {
+  contributor: 'contributor',
   moderator: 'moderator',
+  admin: 'admin',
   superadmin: 'superadmin',
 };
 

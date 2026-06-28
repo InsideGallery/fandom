@@ -25,20 +25,22 @@ func TestImportVaultCreatesRevisionStubsInfoboxAndCoverMedia(t *testing.T) {
 		t.Fatalf("Import() error = %v", err)
 	}
 
-	if result.PagesSeen != 5 {
-		t.Fatalf("PagesSeen = %d, want 5", result.PagesSeen)
+	// Костя has 6 .md files: Аккардион + Главная carry content; the other four are
+	// empty stubs. Главная also links to existing pages, so it adds no new stubs.
+	if result.PagesSeen != 6 {
+		t.Fatalf("PagesSeen = %d, want 6", result.PagesSeen)
 	}
 
-	if result.PagesCreated != 7 {
-		t.Fatalf("PagesCreated = %d, want 7", result.PagesCreated)
+	if result.PagesCreated != 8 {
+		t.Fatalf("PagesCreated = %d, want 8", result.PagesCreated)
 	}
 
 	if result.StubPagesCreated != 6 {
 		t.Fatalf("StubPagesCreated = %d, want 6", result.StubPagesCreated)
 	}
 
-	if result.RevisionsPublished != 1 {
-		t.Fatalf("RevisionsPublished = %d, want 1", result.RevisionsPublished)
+	if result.RevisionsPublished != 2 {
+		t.Fatalf("RevisionsPublished = %d, want 2", result.RevisionsPublished)
 	}
 
 	if result.MediaUploaded != 1 || result.MediaAttached != 1 {
@@ -135,12 +137,14 @@ func TestImportVaultIsIdempotent(t *testing.T) {
 		t.Fatalf("second Import() error = %v", err)
 	}
 
-	if result.RevisionsPublished != 0 || result.RevisionsSkipped != 1 {
-		t.Fatalf("second revisions published/skipped = %d/%d, want 0/1", result.RevisionsPublished, result.RevisionsSkipped)
+	// Аккардион + Главная were published on the first import; the second run skips
+	// both (idempotent) and publishes nothing new.
+	if result.RevisionsPublished != 0 || result.RevisionsSkipped != 2 {
+		t.Fatalf("second revisions published/skipped = %d/%d, want 0/2", result.RevisionsPublished, result.RevisionsSkipped)
 	}
 
-	if revisions.publishCount != 1 || len(revisions.byID) != 1 {
-		t.Fatalf("published revisions count/state = %d/%d, want 1/1", revisions.publishCount, len(revisions.byID))
+	if revisions.publishCount != 2 || len(revisions.byID) != 2 {
+		t.Fatalf("published revisions count/state = %d/%d, want 2/2", revisions.publishCount, len(revisions.byID))
 	}
 
 	if len(objectStore.uploads) != 1 {

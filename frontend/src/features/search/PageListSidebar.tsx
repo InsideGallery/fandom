@@ -1,9 +1,11 @@
 import type { PageSummary } from '@/api/client';
+import { defaultLang } from '@/app/routes';
 import { useT } from '@/i18n/LocaleProvider';
 
 export type PageListSidebarProps = {
   activeSlug?: string;
   homeSlug?: string;
+  lang?: string;
   isLoading?: boolean;
   isSearching?: boolean;
   pages: PageSummary[];
@@ -16,6 +18,7 @@ export type PageListSidebarProps = {
 export function PageListSidebar({
   activeSlug,
   homeSlug,
+  lang,
   isLoading = false,
   isSearching = false,
   pages,
@@ -34,7 +37,7 @@ export function PageListSidebar({
           <a
             aria-current={page.slug === activeSlug ? 'page' : undefined}
             className={`page-link${page.slug === activeSlug ? ' is-active' : ''}`}
-            href={pageHref(page.slug, homeSlug)}
+            href={pageHref(page.slug, homeSlug, lang)}
             key={page.id || page.slug}
             onClick={(event) => {
               event.preventDefault();
@@ -76,10 +79,12 @@ export function PageListSidebar({
   );
 }
 
-function pageHref(slug: string, homeSlug?: string): string {
+function pageHref(slug: string, homeSlug?: string, lang?: string): string {
+  const prefix = lang ?? defaultLang;
+
   if (slug === homeSlug) {
-    return '/';
+    return `/${prefix}/`;
   }
 
-  return `/pages/${encodeURIComponent(slug)}`;
+  return `/${prefix}/pages/${encodeURIComponent(slug)}`;
 }

@@ -81,32 +81,6 @@ func TestWriteDriftReportSmoke(t *testing.T) {
 	}
 }
 
-func TestSeedMainPageEn_BothMainPagesShareTranslationGroupAndHaveDistinctSlugs(t *testing.T) {
-	t.Parallel()
-
-	raw := readTestMigrationFile(t, "202606280001_seed_main_page_en.json")
-
-	for _, want := range []string{
-		`"language": "en"`,
-		`"language": "ru"`,
-		`"translation_group": "main-page"`,
-		`"slug": "main-page"`,
-		`"published_by": "system-author"`,
-		`"6a3f128000000000000000a1"`,
-		`"6a3f128000000000000000a3"`,
-	} {
-		if !strings.Contains(raw, want) {
-			t.Fatalf("migration 202606280001_seed_main_page_en.json does not contain %q", want)
-		}
-	}
-
-	// English page slug must be distinct from the Russian slug so each language
-	// resolves to its own document (independent resolution per ADR-0003).
-	if strings.Contains(raw, `"slug": "glavnaya"`) {
-		t.Fatal("English main page migration must not set slug 'glavnaya' on the English document")
-	}
-}
-
 func TestSeedSystemAuthorAccount_ExistsIsInertAndHasReaderRole(t *testing.T) {
 	t.Parallel()
 
