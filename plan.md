@@ -544,7 +544,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Phase 15 (`/map`) and Phase 16 (`/{lang}/` prefixes) both add route kinds; the existing two-map design (~729-line AppShell) is already at its limit and drifts when edited by hand. Extracting the table first turns each later routing change into a one-line table entry — essential for a weaker executor model to add routes safely (KISS, de-risks ACK-075/082).
 - References: `frontend/src/app/AppShell.tsx` (`readRouteFromLocation`, `routePath`, the 11 route kinds), `plan.md` Borderline review findings ("Hand-rolled SPA router approaching its limit"), `docs/aic.md` (H7), CLAUDE.md §6.
 - Backward compatibility: Yes (pure refactor; identical routes).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-071 (NEW): Add d3-force dependency + full-graph fetch hook
 

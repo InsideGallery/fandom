@@ -20,38 +20,18 @@ import { ReaderArticle } from '@/features/reader/ReaderArticle';
 import { TableOfContents } from '@/features/reader/TableOfContents';
 import { PageListSidebar, sortPagesByTitle } from '@/features/search/PageListSidebar';
 
+import { buildPath, defaultLang, matchRoute, type Route } from './routes';
+
 const pageDateFormatter = new Intl.DateTimeFormat('ru', {
   dateStyle: 'medium',
   timeStyle: 'short',
 });
 
-const defaultLang = 'ru';
-
-type AppRoute =
-  | { kind: 'reader'; slug: string | null; lang: string }
-  | { kind: 'allPages' }
-  | { kind: 'categories' }
-  | { kind: 'category'; name: string }
-  | { kind: 'recentChanges' }
-  | { kind: 'login' }
-  | { kind: 'register' }
-  | { kind: 'changePassword' }
-  | {
-      kind: 'newProposal';
-      slug?: string;
-      title?: string;
-      language?: string;
-      translationGroup?: string;
-    }
-  | { kind: 'editProposal'; slug: string; lang: string }
-  | { kind: 'history'; slug: string; lang: string; revisionID?: string }
-  | { kind: 'moderation'; proposalID: string | null };
-
 function AppShell() {
-  const initialRoute = readRouteFromLocation();
+  const initialRoute = readCurrentRoute();
   const auth = useAuthContext();
   const { proposals: pendingProposals, rememberProposal } = usePendingProposals(auth.account?.id);
-  const [route, setRoute] = useState<AppRoute>(() => initialRoute);
+  const [route, setRoute] = useState<Route>(() => initialRoute);
   const [activeSlug, setActiveSlug] = useState<string | null>(() => routeSlug(initialRoute));
   const [contentLang, setContentLang] = useState<string>(() => routeLang(initialRoute));
   const [pageList, setPageList] = useState<PageSummary[]>([]);
@@ -83,8 +63,8 @@ function AppShell() {
     : 'Связи';
 
   const navigateToRoute = useCallback(
-    (nextRoute: AppRoute) => {
-      const nextPath = routePath(nextRoute, homeSlug, contentLang);
+    (nextRoute: Route) => {
+      const nextPath = buildPath(nextRoute, homeSlug, contentLang);
 
       if (currentLocationPath() !== nextPath) {
         window.history.pushState(null, '', nextPath);
@@ -107,8 +87,8 @@ function AppShell() {
 
   const navigateTo = useCallback(
     (slug: string) => {
-      const nextRoute: AppRoute = { kind: 'reader', slug, lang: contentLang };
-      const nextPath = routePath(nextRoute, homeSlug, contentLang);
+      const nextRoute: Route = { kind: 'reader', slug, lang: contentLang };
+      const nextPath = buildPath(nextRoute, homeSlug, contentLang);
 
       if (currentLocationPath() !== nextPath) {
         window.history.pushState(null, '', nextPath);
@@ -143,8 +123,8 @@ function AppShell() {
 
   const navigateLang = useCallback(
     (lang: string, slug: string) => {
-      const nextRoute: AppRoute = { kind: 'reader', slug, lang };
-      const nextPath = routePath(nextRoute, homeSlug, lang);
+      const nextRoute: Route = { kind: 'reader', slug, lang };
+      const nextPath = buildPath(nextRoute, homeSlug, lang);
 
       if (currentLocationPath() !== nextPath) {
         window.history.pushState(null, '', nextPath);
@@ -182,7 +162,7 @@ function AppShell() {
         const pages = sortPagesByTitle(result.pages);
         setPageList(pages);
 
-        if (!routeSlug(readRouteFromLocation()) && pages[0]) {
+        if (!routeSlug(matchRoute(window.location.pathname)) && pages[0]) {
           setActiveSlug((prev) => prev || pages[0].slug);
         }
       } catch (error) {
@@ -219,7 +199,7 @@ function AppShell() {
         if (slug) {
           setMainPageSlug(slug);
 
-          if (!routeSlug(readRouteFromLocation())) {
+          if (!routeSlug(matchRoute(window.location.pathname))) {
             setActiveSlug(slug);
           }
         }
@@ -237,7 +217,7 @@ function AppShell() {
 
   useEffect(() => {
     const handlePopState = () => {
-      const nextRoute = readRouteFromLocation();
+      const nextRoute = readCurrentRoute();
       setRoute(nextRoute);
       setActiveSlug(routeSlug(nextRoute) ?? homeSlug ?? null);
       const nextLang = routeLang(nextRoute);
@@ -643,7 +623,7 @@ function PageIndexView({
           {pages.map((page) => (
             <li key={page.id || page.slug}>
               <a
-                href={routePath(
+                href={buildPath(
                   { kind: 'reader', slug: page.slug, lang: lang ?? defaultLang },
                   homeSlug,
                   lang,
@@ -664,96 +644,17 @@ function PageIndexView({
   );
 }
 
-function readRouteFromLocation(): AppRoute {
-  const pathname = window.location.pathname;
-
-  if (pathname === '/login') {
-    return { kind: 'login' };
-  }
-
-  if (pathname === '/register') {
-    return { kind: 'register' };
-  }
-
-  if (pathname === '/account/password') {
-    return { kind: 'changePassword' };
-  }
-
-  if (pathname === '/pages') {
-    return { kind: 'allPages' };
-  }
-
-  if (pathname === '/categories') {
-    return { kind: 'categories' };
-  }
-
-  const categoryMatch = pathname.match(/^\/categories\/([^/]+)$/);
-  if (categoryMatch?.[1]) {
-    return { kind: 'category', name: decodeURIComponent(categoryMatch[1]) };
-  }
-
-  if (pathname === '/recent') {
-    return { kind: 'recentChanges' };
-  }
-
-  if (pathname === '/propose') {
+function readCurrentRoute(): Route {
+  const route = matchRoute(window.location.pathname);
+  if (route.kind === 'newProposal') {
     const params = new URLSearchParams(window.location.search);
-    const slug = params.get('slug')?.trim() || undefined;
-    const title = params.get('title')?.trim() || undefined;
-
-    return { kind: 'newProposal', slug, title };
-  }
-
-  if (pathname === '/moderation') {
-    return { kind: 'moderation', proposalID: null };
-  }
-
-  const moderationMatch = pathname.match(/^\/moderation\/proposals\/([^/]+)$/);
-  if (moderationMatch?.[1]) {
-    return { kind: 'moderation', proposalID: decodeSlug(moderationMatch[1]) };
-  }
-
-  const langEditMatch = pathname.match(/^\/([a-z]{2})\/pages\/([^/]+)\/edit$/);
-  if (langEditMatch?.[1] && langEditMatch?.[2]) {
-    return { kind: 'editProposal', slug: decodeSlug(langEditMatch[2]), lang: langEditMatch[1] };
-  }
-
-  const langHistoryRevisionMatch = pathname.match(
-    /^\/([a-z]{2})\/pages\/([^/]+)\/history\/([^/]+)$/,
-  );
-  if (
-    langHistoryRevisionMatch?.[1] &&
-    langHistoryRevisionMatch?.[2] &&
-    langHistoryRevisionMatch?.[3]
-  ) {
     return {
-      kind: 'history',
-      slug: decodeSlug(langHistoryRevisionMatch[2]),
-      lang: langHistoryRevisionMatch[1],
-      revisionID: decodeSlug(langHistoryRevisionMatch[3]),
+      ...route,
+      slug: params.get('slug')?.trim() || undefined,
+      title: params.get('title')?.trim() || undefined,
     };
   }
-
-  const langHistoryMatch = pathname.match(/^\/([a-z]{2})\/pages\/([^/]+)\/history$/);
-  if (langHistoryMatch?.[1] && langHistoryMatch?.[2]) {
-    return {
-      kind: 'history',
-      slug: decodeSlug(langHistoryMatch[2]),
-      lang: langHistoryMatch[1],
-    };
-  }
-
-  const langPageMatch = pathname.match(/^\/([a-z]{2})\/pages\/([^/]+)$/);
-  if (langPageMatch?.[1] && langPageMatch?.[2]) {
-    return { kind: 'reader', slug: decodeSlug(langPageMatch[2]), lang: langPageMatch[1] };
-  }
-
-  const langRootMatch = pathname.match(/^\/([a-z]{2})\/?$/);
-  if (langRootMatch?.[1]) {
-    return { kind: 'reader', slug: null, lang: langRootMatch[1] };
-  }
-
-  return { kind: 'reader', slug: null, lang: defaultLang };
+  return route;
 }
 
 function sortPagesByUpdatedDesc(pages: PageSummary[]): PageSummary[] {
@@ -796,7 +697,7 @@ function timestamp(value: string): number {
   return Number.isNaN(parsed) ? 0 : parsed;
 }
 
-function routeSlug(route: AppRoute): string | null {
+function routeSlug(route: Route): string | null {
   if (route.kind === 'reader') {
     return route.slug;
   }
@@ -812,7 +713,7 @@ function routeSlug(route: AppRoute): string | null {
   return null;
 }
 
-function routeLang(route: AppRoute): string {
+function routeLang(route: Route): string {
   if (route.kind === 'reader' || route.kind === 'editProposal' || route.kind === 'history') {
     return route.lang;
   }
@@ -820,75 +721,8 @@ function routeLang(route: AppRoute): string {
   return defaultLang;
 }
 
-function routePath(route: AppRoute, homeSlug?: string, contentLang?: string): string {
-  const lang = contentLang ?? defaultLang;
-
-  switch (route.kind) {
-    case 'allPages':
-      return '/pages';
-    case 'categories':
-      return '/categories';
-    case 'category':
-      return `/categories/${encodeURIComponent(route.name)}`;
-    case 'recentChanges':
-      return '/recent';
-    case 'login':
-      return '/login';
-    case 'register':
-      return '/register';
-    case 'changePassword':
-      return '/account/password';
-    case 'newProposal':
-      return proposalPath(route);
-    case 'editProposal':
-      return `/${route.lang}/pages/${encodeURIComponent(route.slug)}/edit`;
-    case 'history':
-      if (route.revisionID) {
-        return `/${route.lang}/pages/${encodeURIComponent(route.slug)}/history/${encodeURIComponent(route.revisionID)}`;
-      }
-
-      return `/${route.lang}/pages/${encodeURIComponent(route.slug)}/history`;
-    case 'moderation':
-      if (!route.proposalID) {
-        return '/moderation';
-      }
-
-      return `/moderation/proposals/${encodeURIComponent(route.proposalID)}`;
-    case 'reader':
-      if (!route.slug || route.slug === homeSlug) {
-        return `/${lang}/`;
-      }
-
-      return `/${route.lang}/pages/${encodeURIComponent(route.slug)}`;
-  }
-}
-
-function proposalPath(route: Extract<AppRoute, { kind: 'newProposal' }>): string {
-  const params = new URLSearchParams();
-
-  if (route.slug) {
-    params.set('slug', route.slug);
-  }
-
-  if (route.title) {
-    params.set('title', route.title);
-  }
-
-  const query = params.toString();
-
-  return query ? `/propose?${query}` : '/propose';
-}
-
 function currentLocationPath(): string {
   return `${window.location.pathname}${window.location.search}`;
-}
-
-function decodeSlug(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
 }
 
 function errorMessage(error: unknown, fallback: string): string {
