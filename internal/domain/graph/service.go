@@ -225,6 +225,81 @@ func relevantRank(id string, inboundSet, outboundSet map[string]bool) int {
 	return 2
 }
 
+// Wanted returns nodes with no published page — both stub pages (no current revision)
+// and synthetic missing nodes (link targets with no page record) — sorted by title.
+// lang optionally filters to one content language.
+func (s *Service) Wanted(ctx context.Context, lang string) ([]Node, error) {
+	built, err := s.build(ctx, lang)
+	if err != nil {
+		return nil, err
+	}
+
+	result := make([]Node, 0)
+
+	for _, node := range built.graph.Nodes {
+		if node.Missing {
+			result = append(result, node)
+		}
+	}
+
+	sortNodesByTitle(result)
+
+	return result, nil
+}
+
+// Orphans returns published pages with zero inbound links, sorted by title.
+func (s *Service) Orphans(ctx context.Context, lang string) ([]Node, error) {
+	built, err := s.build(ctx, lang)
+	if err != nil {
+		return nil, err
+	}
+
+	result := make([]Node, 0)
+
+	for _, node := range built.graph.Nodes {
+		if !node.Missing && node.InboundCount == 0 {
+			result = append(result, node)
+		}
+	}
+
+	sortNodesByTitle(result)
+
+	return result, nil
+}
+
+// DeadEnds returns published pages with zero outbound links, sorted by title.
+func (s *Service) DeadEnds(ctx context.Context, lang string) ([]Node, error) {
+	built, err := s.build(ctx, lang)
+	if err != nil {
+		return nil, err
+	}
+
+	result := make([]Node, 0)
+
+	for _, node := range built.graph.Nodes {
+		if !node.Missing && node.OutboundCount == 0 {
+			result = append(result, node)
+		}
+	}
+
+	sortNodesByTitle(result)
+
+	return result, nil
+}
+
+func sortNodesByTitle(nodes []Node) {
+	sort.Slice(nodes, func(i, j int) bool {
+		ti := strings.ToLower(nodes[i].Title)
+
+		tj := strings.ToLower(nodes[j].Title)
+		if ti == tj {
+			return nodes[i].ID < nodes[j].ID
+		}
+
+		return ti < tj
+	})
+}
+
 func (s *Service) build(ctx context.Context, lang string) (builtGraph, error) {
 	if s == nil || s.pages == nil {
 		return builtGraph{}, fmt.Errorf("%w: page graph repository is required", domainpage.ErrInvalidInput)

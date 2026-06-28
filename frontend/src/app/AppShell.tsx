@@ -21,6 +21,7 @@ import { ProposeEditor } from '@/features/propose/ProposeEditor';
 import { usePendingProposals } from '@/features/propose/pendingProposals';
 import { ReaderArticle } from '@/features/reader/ReaderArticle';
 import { TableOfContents } from '@/features/reader/TableOfContents';
+import { Reports } from '@/features/reports/Reports';
 import { PageListSidebar, sortPagesByTitle } from '@/features/search/PageListSidebar';
 import type { DictKey } from '@/i18n/en';
 import { useT } from '@/i18n/LocaleProvider';
@@ -411,6 +412,7 @@ function AppShell() {
           onNavigateHome={navigateHome}
           onRandom={navigateRandomPage}
           onRecentChanges={() => navigateToRoute({ kind: 'recentChanges' })}
+          onReports={() => navigateToRoute({ kind: 'reports' })}
           onToggleGraph={() => setShowGraph((visible) => !visible)}
         >
           <PageListSidebar
@@ -519,6 +521,8 @@ function AppShell() {
           ) : null}
 
           {route.kind === 'recentChanges' ? <RecentChanges onNavigate={navigateTo} /> : null}
+
+          {route.kind === 'reports' ? <Reports onNavigate={navigateTo} /> : null}
 
           {route.kind === 'reader' ? (
             <ReaderArticle

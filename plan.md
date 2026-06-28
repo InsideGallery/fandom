@@ -779,7 +779,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Directly surfaces worldbuilding gaps — redlinked countries with no page, characters nobody links to, dead-end stubs. Pure aggregations over the graph you already build; very high value-to-effort for a growing lore corpus.
 - References: `docs/mediawiki-gap.md` (Wanted/Lonely/Deadend), `internal/domain/graph/service.go` (`build`, adjacency, backlinks), AGENTS.md §5, `CONTEXT.md` (Report).
 - Backward compatibility: Yes (additive read endpoints + route).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-106 (NEW): AllPages / prefix index browse + random page
 

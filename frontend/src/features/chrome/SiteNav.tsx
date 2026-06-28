@@ -11,6 +11,7 @@ export type SiteNavProps = {
   onMap: () => void;
   onRandom: () => void;
   onRecentChanges: () => void;
+  onReports?: () => void;
   onToggleGraph: () => void;
   graphVisible: boolean;
   tocSlot?: ReactNode;
@@ -32,6 +33,7 @@ export function SiteNav({
   onMap,
   onRandom,
   onRecentChanges,
+  onReports,
   onToggleGraph,
   graphVisible,
   tocSlot,
@@ -72,6 +74,16 @@ export function SiteNav({
       active: pathname === '/recent',
       onClick: onRecentChanges,
     },
+    ...(onReports
+      ? [
+          {
+            href: '/reports',
+            label: t('nav_reports'),
+            active: pathname === '/reports',
+            onClick: onReports,
+          },
+        ]
+      : []),
   ];
 
   return (

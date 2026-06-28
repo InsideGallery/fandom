@@ -234,6 +234,7 @@ func (h *Handler) InitRoutes() error {
 	if h.graphService != nil {
 		wikiRoutes.Public.Get("/graph", h.GetWikiGraph)
 		wikiRoutes.Public.Get("/:lang/pages/:slug/graph", h.GetPageGraph)
+		wikiRoutes.Public.Get("/reports/:kind", h.GetReport)
 	}
 
 	if h.pageService != nil {

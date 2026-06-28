@@ -378,6 +378,155 @@ func TestNodesCategoriesPopulatedFromProjection(t *testing.T) {
 	}
 }
 
+func TestWantedReturnsMissingNodes(t *testing.T) {
+	t.Parallel()
+
+	// graphTestPages: alpha (published), beta (published), stub (no revision → Missing+Stub),
+	// "Missing Page" (synthetic missing → Missing, not Stub)
+	service := NewService(&graphTestRepository{pages: graphTestPages()})
+
+	got, err := service.Wanted(context.Background(), "")
+	if err != nil {
+		t.Fatalf("Wanted() error = %v", err)
+	}
+
+	if len(got) != 2 {
+		t.Fatalf("Wanted() len = %d, want 2 (stub + synthetic missing); nodes = %v", len(got), got)
+	}
+
+	for _, node := range got {
+		if !node.Missing {
+			t.Fatalf("Wanted() returned non-missing node %#v", node)
+		}
+	}
+}
+
+func TestWantedReturnsSortedByTitle(t *testing.T) {
+	t.Parallel()
+
+	pages := []PageLinks{
+		{
+			ID: "page-z", Slug: "z-page", Title: "Zebra Page", CurrentRevision: "rev-z",
+			Links: []markdown.Link{
+				{Target: "beta-missing", Title: "Beta Missing", Resolved: false},
+				{Target: "alpha-missing", Title: "Alpha Missing", Resolved: false},
+			},
+		},
+	}
+
+	service := NewService(&graphTestRepository{pages: pages})
+
+	got, err := service.Wanted(context.Background(), "")
+	if err != nil {
+		t.Fatalf("Wanted() error = %v", err)
+	}
+
+	if len(got) != 2 {
+		t.Fatalf("Wanted() len = %d, want 2", len(got))
+	}
+
+	if got[0].Title != "Alpha Missing" {
+		t.Fatalf("Wanted()[0].Title = %q, want Alpha Missing (sorted ascending)", got[0].Title)
+	}
+}
+
+func TestOrphansReturnsPagesWithZeroInboundLinks(t *testing.T) {
+	t.Parallel()
+
+	pages := []PageLinks{
+		{
+			ID: "page-center", Slug: "center", Title: "Center", CurrentRevision: "rev-c",
+			Links: []markdown.Link{{Target: "linked", Slug: "linked", Resolved: true}},
+		},
+		{
+			ID: "page-linked", Slug: "linked", Title: "Linked", CurrentRevision: "rev-l",
+			Links: []markdown.Link{{Target: "center", Slug: "center", Resolved: true}},
+		},
+		{ID: "page-orphan", Slug: "orphan", Title: "Orphan", CurrentRevision: "rev-o"},
+	}
+
+	service := NewService(&graphTestRepository{pages: pages})
+
+	got, err := service.Orphans(context.Background(), "")
+	if err != nil {
+		t.Fatalf("Orphans() error = %v", err)
+	}
+
+	if len(got) != 1 || got[0].Slug != "orphan" {
+		t.Fatalf("Orphans() = %v, want only [orphan]", got)
+	}
+}
+
+func TestOrphansExcludesMissingNodes(t *testing.T) {
+	t.Parallel()
+
+	pages := []PageLinks{
+		{
+			ID: "page-a", Slug: "a-page", Title: "A Page", CurrentRevision: "rev-a",
+			Links: []markdown.Link{{Target: "missing-target", Title: "Missing Target", Resolved: false}},
+		},
+	}
+
+	service := NewService(&graphTestRepository{pages: pages})
+
+	got, err := service.Orphans(context.Background(), "")
+	if err != nil {
+		t.Fatalf("Orphans() error = %v", err)
+	}
+
+	// "a-page" has no inbound links and should appear; "missing-target" is Missing so excluded
+	if len(got) != 1 || got[0].Slug != "a-page" {
+		t.Fatalf("Orphans() = %v, want only [a-page]", got)
+	}
+}
+
+func TestDeadEndsReturnsPagesWithZeroOutboundLinks(t *testing.T) {
+	t.Parallel()
+
+	pages := []PageLinks{
+		{
+			ID: "page-a", Slug: "a-page", Title: "A Page", CurrentRevision: "rev-a",
+			Links: []markdown.Link{{Target: "b-page", Slug: "b-page", Resolved: true}},
+		},
+		{ID: "page-b", Slug: "b-page", Title: "B Page", CurrentRevision: "rev-b"},
+	}
+
+	service := NewService(&graphTestRepository{pages: pages})
+
+	got, err := service.DeadEnds(context.Background(), "")
+	if err != nil {
+		t.Fatalf("DeadEnds() error = %v", err)
+	}
+
+	if len(got) != 1 || got[0].Slug != "b-page" {
+		t.Fatalf("DeadEnds() = %v, want only [b-page]", got)
+	}
+}
+
+func TestDeadEndsExcludesMissingNodes(t *testing.T) {
+	t.Parallel()
+
+	pages := []PageLinks{
+		{
+			ID: "page-a", Slug: "a-page", Title: "A Page", CurrentRevision: "rev-a",
+			Links: []markdown.Link{{Target: "missing-target", Title: "Missing Target", Resolved: false}},
+		},
+	}
+
+	service := NewService(&graphTestRepository{pages: pages})
+
+	got, err := service.DeadEnds(context.Background(), "")
+	if err != nil {
+		t.Fatalf("DeadEnds() error = %v", err)
+	}
+
+	// "a-page" has 1 outbound link (to missing-target) → not a dead end
+	// "missing-target" is Missing → excluded
+	if len(got) != 0 {
+		t.Fatalf("DeadEnds() = %v, want empty (a-page links to missing-target)", got)
+	}
+}
+
 func graphTestPages() []PageLinks {
 	return []PageLinks{
 		{

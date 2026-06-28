@@ -135,6 +135,25 @@ export type PageGraph = {
   relevant?: GraphNode[];
 };
 
+export type ReportKind = 'wanted' | 'orphans' | 'dead-ends';
+
+export type ReportNode = {
+  id: string;
+  page_id?: string;
+  slug?: string;
+  title: string;
+  missing: boolean;
+  stub: boolean;
+  outbound_count: number;
+  inbound_count: number;
+};
+
+export type ReportResponse = {
+  kind: string;
+  nodes: ReportNode[];
+  total: number;
+};
+
 export type SiteInfo = {
   main_page_slug: string;
   site_title: string;
@@ -221,6 +240,7 @@ export type WikiApiClient = {
   listRevisions(lang: string, slug: string, query?: PageQuery): Promise<RevisionListResponse>;
   getRevision(id: string): Promise<RevisionRead>;
   getRecentChanges(query?: RecentChangesQuery): Promise<RecentChangesResponse>;
+  getReport(kind: ReportKind, lang?: string): Promise<ReportResponse>;
 };
 
 export function createWikiApiClient(baseURL = API.wikiBase): WikiApiClient {
@@ -273,6 +293,12 @@ export function createWikiApiClient(baseURL = API.wikiBase): WikiApiClient {
     getRecentChanges(query) {
       return request<RecentChangesResponse>(
         `${normalizedBaseURL}/recent-changes${queryString(query)}`,
+      );
+    },
+    getReport(kind, lang) {
+      const qs = lang ? `?lang=${encodeURIComponent(lang)}` : '';
+      return request<ReportResponse>(
+        `${normalizedBaseURL}/reports/${encodeURIComponent(kind)}${qs}`,
       );
     },
   };
