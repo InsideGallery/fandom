@@ -7,6 +7,7 @@ import (
 
 	wiki "github.com/InsideGallery/fandom/internal"
 	"github.com/InsideGallery/fandom/internal/domain/account"
+	domainaudit "github.com/InsideGallery/fandom/internal/domain/audit"
 	domaingraph "github.com/InsideGallery/fandom/internal/domain/graph"
 	domainpage "github.com/InsideGallery/fandom/internal/domain/page"
 	domainproposal "github.com/InsideGallery/fandom/internal/domain/proposal"
@@ -21,6 +22,7 @@ type Handler struct {
 	pageService        *domainpage.Service
 	graphService       *domaingraph.Service
 	proposalService    *domainproposal.Service
+	auditService       *domainaudit.Service
 	objectStore        mediaObjectStore
 	emailSender        email.Sender
 	jwtSecret          string
@@ -64,6 +66,14 @@ func (h *Handler) SetProposalService(proposalService *domainproposal.Service) {
 	}
 
 	h.proposalService = proposalService
+}
+
+func (h *Handler) SetAuditService(auditService *domainaudit.Service) {
+	if h == nil {
+		return
+	}
+
+	h.auditService = auditService
 }
 
 func (h *Handler) SetGraphService(graphService *domaingraph.Service) {
@@ -259,6 +269,10 @@ func (h *Handler) InitRoutes() error {
 		wikiRoutes.Moderation.Get("/proposals/:id/diff", h.GetProposalDiff)
 		wikiRoutes.Moderation.Post("/proposals/:id/approve", h.ApproveProposal)
 		wikiRoutes.Moderation.Post("/proposals/:id/reject", h.RejectProposal)
+	}
+
+	if h.auditService != nil {
+		wikiRoutes.Moderation.Get("/audit", h.GetAuditLog)
 	}
 
 	wikiRoutes.Moderation.Post("/media", h.UploadMedia)

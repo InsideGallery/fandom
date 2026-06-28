@@ -9,6 +9,7 @@ import (
 
 	wiki "github.com/InsideGallery/fandom/internal"
 	"github.com/InsideGallery/fandom/internal/domain/account"
+	domainaudit "github.com/InsideGallery/fandom/internal/domain/audit"
 	domaingraph "github.com/InsideGallery/fandom/internal/domain/graph"
 	domainpage "github.com/InsideGallery/fandom/internal/domain/page"
 	domainproposal "github.com/InsideGallery/fandom/internal/domain/proposal"
@@ -74,12 +75,13 @@ func RunInstance(fiberApp *fiber.App, cfg *Config) error {
 	roles := repository.NewRoles(mongoClient)
 	pages := repository.NewPages(mongoClient)
 	proposals := repository.NewProposals(mongoClient)
+	auditRepo := repository.NewAudit(mongoClient)
 
 	revisions := repository.NewRevisions(mongoClient)
 	if err := mongomigrate.ApplyCompatibilityEnsureIndexes(
 		ctx,
 		startupPolicy,
-		ensureBaselineIndexes(accounts, roles, pages, revisions, proposals),
+		ensureBaselineIndexes(accounts, roles, pages, revisions, proposals, auditRepo),
 	); err != nil {
 		return fmt.Errorf("baseline indexes: %w", err)
 	}
@@ -92,6 +94,7 @@ func RunInstance(fiberApp *fiber.App, cfg *Config) error {
 	pageService := domainpage.NewService(pages, revisions)
 	graphService := domaingraph.NewService(pages)
 	proposalService := domainproposal.NewService(proposals, pageService)
+	auditService := domainaudit.NewService(auditRepo)
 
 	objectStoreConfig, err := objectstore.GetConfigFromEnv("S3")
 	if err != nil {
@@ -106,6 +109,7 @@ func RunInstance(fiberApp *fiber.App, cfg *Config) error {
 	authHandler := handlers.New(fiberApp, accountService, cfg.JWTSecret, pageService)
 	authHandler.SetGraphService(graphService)
 	authHandler.SetProposalService(proposalService)
+	authHandler.SetAuditService(auditService)
 	authHandler.SetObjectStore(mediaStore)
 	authHandler.SetPublicBaseURL(cfg.PublicBaseURL)
 	authHandler.SetMainPageSlug(cfg.MainPageSlug)

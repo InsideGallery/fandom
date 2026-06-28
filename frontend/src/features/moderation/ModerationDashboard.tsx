@@ -19,6 +19,7 @@ export type ModerationDashboardProps = {
   onLogin?: () => void;
   onRegister?: () => void;
   onSelectProposal?: (proposalID: string | null) => void;
+  onAuditLog?: () => void;
 };
 
 type DecisionMode = 'approve' | 'reject';
@@ -35,6 +36,7 @@ export function ModerationDashboard({
   onLogin,
   onRegister,
   onSelectProposal,
+  onAuditLog,
 }: ModerationDashboardProps) {
   const t = useT();
   const auth = useAuthContext();
@@ -259,9 +261,16 @@ export function ModerationDashboard({
     <section className="moderation-workspace" aria-labelledby="moderation-title">
       <ModerationHeader
         action={
-          <button type="button" onClick={() => onSelectProposal?.(null)}>
-            {t('moderation_queue_label')}
-          </button>
+          <>
+            <button type="button" onClick={() => onSelectProposal?.(null)}>
+              {t('moderation_queue_label')}
+            </button>
+            {onAuditLog ? (
+              <button type="button" onClick={onAuditLog}>
+                {t('audit_log_title')}
+              </button>
+            ) : null}
+          </>
         }
       />
 

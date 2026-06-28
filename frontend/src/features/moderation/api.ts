@@ -52,6 +52,27 @@ export type ProposalApprovalResponse = {
   revision: RevisionPublishResponse;
 };
 
+export type AuditEntry = {
+  id: string;
+  at: string;
+  actor_id: string;
+  actor_name: string;
+  action: string;
+  target_type: string;
+  target_id: string;
+  summary?: string;
+};
+
+export type AuditLogResponse = {
+  entries: AuditEntry[];
+  next_before?: string;
+};
+
+export type AuditLogQuery = {
+  limit?: number;
+  before?: string;
+};
+
 export type ProposalListQuery = {
   limit?: number;
   cursor?: string;
@@ -68,6 +89,7 @@ export type ModerationApiClient = {
   getProposalDiff(id: string): Promise<ProposalDiffResponse>;
   approveProposal(id: string): Promise<ProposalApprovalResponse>;
   rejectProposal(id: string): Promise<ProposalResponse>;
+  listAuditLog(query?: AuditLogQuery): Promise<AuditLogResponse>;
 };
 
 export function createModerationApiClient(
@@ -115,6 +137,16 @@ export function createModerationApiClient(
         `${normalizedBaseURL}/moderation/proposals/${encodeURIComponent(id)}/reject`,
         {
           method: 'POST',
+          headers: authorizedHeaders(token),
+        },
+      );
+    },
+    listAuditLog(query) {
+      const token = requireToken(getToken());
+
+      return request<AuditLogResponse>(
+        `${normalizedBaseURL}/moderation/audit${auditQueryString(query)}`,
+        {
           headers: authorizedHeaders(token),
         },
       );
@@ -194,6 +226,26 @@ function errorMessage(body: unknown, fallback: string): string {
   }
 
   return fallback || 'request failed';
+}
+
+function auditQueryString(query?: AuditLogQuery): string {
+  if (!query) {
+    return '';
+  }
+
+  const params = new URLSearchParams();
+
+  if (query.limit != null) {
+    params.set('limit', String(query.limit));
+  }
+
+  if (query.before) {
+    params.set('before', query.before);
+  }
+
+  const serialized = params.toString();
+
+  return serialized ? `?${serialized}` : '';
 }
 
 function queryString(query?: ProposalListQuery): string {

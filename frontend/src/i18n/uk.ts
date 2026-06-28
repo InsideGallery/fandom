@@ -258,6 +258,15 @@ export const uk: DictShape = {
   stats_accounts_by_role: 'Акаунти за роллю',
   stats_loading: 'Завантаження статистики.',
   stats_error_load: 'Не вдалося завантажити статистику.',
+  // audit log
+  audit_log_title: 'Журнал дій',
+  audit_log_loading: 'Завантаження журналу.',
+  audit_log_empty: 'Журнал порожній.',
+  audit_log_error_load: 'Не вдалося завантажити журнал дій.',
+  audit_action_proposal_approve: 'Схвалив пропозицію',
+  audit_action_proposal_reject: 'Відхилив пропозицію',
+  audit_action_user_role_change: 'Змінив роль користувача',
+  audit_action_user_scope_change: 'Змінив права користувача',
   // errors
   error_load_pages: 'Не вдалося завантажити список сторінок.',
   error_load_page: 'Не вдалося завантажити сторінку.',

@@ -256,6 +256,15 @@ export const en = {
   stats_accounts_by_role: 'Accounts by role',
   stats_loading: 'Loading statistics.',
   stats_error_load: 'Could not load statistics.',
+  // audit log
+  audit_log_title: 'Action log',
+  audit_log_loading: 'Loading audit log.',
+  audit_log_empty: 'No audit log entries.',
+  audit_log_error_load: 'Could not load audit log.',
+  audit_action_proposal_approve: 'Approved proposal',
+  audit_action_proposal_reject: 'Rejected proposal',
+  audit_action_user_role_change: 'Changed user role',
+  audit_action_user_scope_change: 'Changed user scopes',
   // errors
   error_load_pages: 'Could not load page list.',
   error_load_page: 'Could not load page.',

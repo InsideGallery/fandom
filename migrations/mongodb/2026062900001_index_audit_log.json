@@ -1,0 +1,17 @@
+{
+  "id": "2026062900001",
+  "description": "add audit_log global at descending index for moderation audit trail",
+  "operations": [
+    {
+      "type": "create_index",
+      "collection": "audit_log",
+      "name": "at_-1",
+      "keys": [
+        {
+          "field": "at",
+          "order": -1
+        }
+      ]
+    }
+  ]
+}

@@ -17,6 +17,7 @@ import { GraphPanel } from '@/features/graph/GraphPanel';
 import { RevisionHistory } from '@/features/history/RevisionHistory';
 import { MapPreview } from '@/features/map/MapPreview';
 import { MapView } from '@/features/map/MapView';
+import { AuditLog } from '@/features/moderation/AuditLog';
 import { ModerationDashboard } from '@/features/moderation/ModerationDashboard';
 import { hasModeratorScope } from '@/features/moderation/permissions';
 import { ProposeEditor } from '@/features/propose/ProposeEditor';
@@ -498,6 +499,14 @@ function AppShell() {
               onLogin={() => navigateToRoute({ kind: 'login' })}
               onRegister={() => navigateToRoute({ kind: 'register' })}
               onSelectProposal={(proposalID) => navigateToRoute({ kind: 'moderation', proposalID })}
+              onAuditLog={() => navigateToRoute({ kind: 'auditLog' })}
+            />
+          ) : null}
+
+          {route.kind === 'auditLog' ? (
+            <AuditLog
+              onLogin={() => navigateToRoute({ kind: 'login' })}
+              onRegister={() => navigateToRoute({ kind: 'register' })}
             />
           ) : null}
 

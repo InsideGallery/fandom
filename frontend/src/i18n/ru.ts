@@ -258,6 +258,15 @@ export const ru: DictShape = {
   stats_accounts_by_role: 'Аккаунты по ролям',
   stats_loading: 'Загрузка статистики.',
   stats_error_load: 'Не удалось загрузить статистику.',
+  // audit log
+  audit_log_title: 'Журнал действий',
+  audit_log_loading: 'Загрузка журнала.',
+  audit_log_empty: 'Журнал пуст.',
+  audit_log_error_load: 'Не удалось загрузить журнал действий.',
+  audit_action_proposal_approve: 'Одобрил предложение',
+  audit_action_proposal_reject: 'Отклонил предложение',
+  audit_action_user_role_change: 'Изменил роль пользователя',
+  audit_action_user_scope_change: 'Изменил права пользователя',
   // errors
   error_load_pages: 'Не удалось загрузить список страниц.',
   error_load_page: 'Не удалось загрузить страницу.',

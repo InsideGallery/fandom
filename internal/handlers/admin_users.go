@@ -9,7 +9,9 @@ import (
 	"strings"
 
 	"github.com/InsideGallery/fandom/internal/domain/account"
+	domainaudit "github.com/InsideGallery/fandom/internal/domain/audit"
 	"github.com/InsideGallery/fandom/internal/dto"
+	"github.com/InsideGallery/fandom/pkg/middlewares"
 	"github.com/gofiber/fiber/v3"
 )
 
@@ -86,10 +88,22 @@ func (h *Handler) AdminUpdateUserRole(c fiber.Ctx) error {
 		return jsonError(c, fiber.StatusBadRequest, err.Error())
 	}
 
-	acc, err := h.accountService.UpdateRole(c.Context(), c.Params("id"), req.RoleID)
+	targetID := c.Params("id")
+
+	acc, err := h.accountService.UpdateRole(c.Context(), targetID, req.RoleID)
 	if err != nil {
 		return adminUserMutationError(c, err, "admin update user role failed")
 	}
+
+	adminID := adminActorID(c)
+	h.recordAudit(c, domainaudit.RecordInput{
+		ActorID:    adminID,
+		ActorName:  actorEmail(c),
+		Action:     domainaudit.ActionUserRoleChange,
+		TargetType: "user",
+		TargetID:   targetID,
+		Summary:    fmt.Sprintf("changed role to %s", req.RoleID),
+	})
 
 	return c.JSON(accountResponse(acc))
 }
@@ -117,10 +131,22 @@ func (h *Handler) AdminSetUserExtraScopes(c fiber.Ctx) error {
 		return jsonError(c, fiber.StatusBadRequest, err.Error())
 	}
 
-	acc, err := h.accountService.SetExtraScopes(c.Context(), c.Params("id"), req.ExtraScopes)
+	targetID := c.Params("id")
+
+	acc, err := h.accountService.SetExtraScopes(c.Context(), targetID, req.ExtraScopes)
 	if err != nil {
 		return adminUserMutationError(c, err, "admin set user extra scopes failed")
 	}
+
+	adminID := adminActorID(c)
+	h.recordAudit(c, domainaudit.RecordInput{
+		ActorID:    adminID,
+		ActorName:  actorEmail(c),
+		Action:     domainaudit.ActionUserScopeChange,
+		TargetType: "user",
+		TargetID:   targetID,
+		Summary:    fmt.Sprintf("set extra scopes: %v", req.ExtraScopes),
+	})
 
 	return c.JSON(accountResponse(acc))
 }
@@ -155,6 +181,16 @@ func parseAdminPositiveIntQuery(raw string, fallback int, name string) (int, err
 	}
 
 	return parsed, nil
+}
+
+// adminActorID extracts the acting admin's account ID from Fiber locals.
+func adminActorID(c fiber.Ctx) string {
+	claims := middlewares.GetAccountClaims(c)
+	if claims == nil {
+		return ""
+	}
+
+	return claims.AccountID
 }
 
 func accountListResponse(accounts []*account.Account) []dto.AccountResponse {

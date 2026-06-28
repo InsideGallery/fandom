@@ -836,7 +836,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: An append-only accountability trail fits the immutable, fully-moderated model perfectly and matters for a multi-contributor family wiki; distinct from per-page content revision history.
 - References: `docs/mediawiki-gap.md` (includes/logging), `internal/handlers/{moderation.go,admin_users.go}`, AGENTS.md §5 (service wiring, indexes, scopes), `CONTEXT.md` (Audit log).
 - Backward compatibility: Yes (additive collection + endpoint; existing actions unchanged except an extra synchronous write).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-110 (NEW): Watchlists — follow/unfollow + "Watched pages" view
 

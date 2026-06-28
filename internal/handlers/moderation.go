@@ -3,12 +3,15 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 
+	domainaudit "github.com/InsideGallery/fandom/internal/domain/audit"
 	domainpage "github.com/InsideGallery/fandom/internal/domain/page"
 	domainproposal "github.com/InsideGallery/fandom/internal/domain/proposal"
 	wikidiff "github.com/InsideGallery/fandom/pkg/diff"
+	"github.com/InsideGallery/fandom/pkg/middlewares"
 	"github.com/gofiber/fiber/v3"
 
 	webserver "github.com/InsideGallery/core/server/webserver"
@@ -142,6 +145,15 @@ func (h *Handler) ApproveProposal(c fiber.Ctx) error {
 		return handleProposalServiceError(c, err, "approve proposal failed", "failed to approve proposal")
 	}
 
+	h.recordAudit(c, domainaudit.RecordInput{
+		ActorID:    moderatorID,
+		ActorName:  actorEmail(c),
+		Action:     domainaudit.ActionProposalApprove,
+		TargetType: "proposal",
+		TargetID:   result.Proposal.ID,
+		Summary:    fmt.Sprintf("approved proposal for page %s", result.Proposal.PageID),
+	})
+
 	return c.JSON(webserver.GetSuccessResponse(proposalApprovalResponse(result)))
 }
 
@@ -183,6 +195,15 @@ func (h *Handler) RejectProposal(c fiber.Ctx) error {
 		return handleProposalServiceError(c, err, "reject proposal failed", "failed to reject proposal")
 	}
 
+	h.recordAudit(c, domainaudit.RecordInput{
+		ActorID:    moderatorID,
+		ActorName:  actorEmail(c),
+		Action:     domainaudit.ActionProposalReject,
+		TargetType: "proposal",
+		TargetID:   proposal.ID,
+		Summary:    fmt.Sprintf("rejected proposal for page %s", proposal.PageID),
+	})
+
 	return c.JSON(webserver.GetSuccessResponse(proposalResponse(proposal)))
 }
 
@@ -210,6 +231,28 @@ func (h *Handler) proposalDiffBaseMarkdown(ctx context.Context, proposal *domain
 	}
 
 	return revision.Markdown, nil
+}
+
+// recordAudit writes an audit log entry after a successful action.
+// Errors are logged but never propagate to the caller to avoid blocking the HTTP response.
+func (h *Handler) recordAudit(c fiber.Ctx, input domainaudit.RecordInput) {
+	if h == nil || h.auditService == nil {
+		return
+	}
+
+	if err := h.auditService.Record(c.Context(), input); err != nil {
+		slog.Error("audit record failed", "action", input.Action, "target_id", input.TargetID, "err", err)
+	}
+}
+
+// actorEmail returns the email stored in the JWT claims for use as the actor name in audit entries.
+func actorEmail(c fiber.Ctx) string {
+	claims := middlewares.GetAccountClaims(c)
+	if claims == nil {
+		return ""
+	}
+
+	return claims.Email
 }
 
 func handleProposalDiffError(c fiber.Ctx, err error, logMessage, publicMessage string) error {
