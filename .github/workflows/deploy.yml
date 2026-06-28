@@ -1,12 +1,15 @@
 name: Deploy
 
 # Required repository secrets:
-#   DEPLOY_GHCR_TOKEN  – GitHub classic PAT with write:packages scope (preferred GHCR login)
-#   GIT_TOKEN          – GitHub classic PAT with repo + read:packages scope
-#                        (fallback GHCR login when DEPLOY_GHCR_TOKEN is absent; also provides
-#                        go module auth for private InsideGallery/FrogoAI dependencies)
+#   DEPLOY_GHCR_TOKEN       – GitHub classic PAT with write:packages scope (preferred GHCR login)
+#   GIT_TOKEN               – GitHub classic PAT with repo + read:packages scope
+#                             (fallback GHCR login when DEPLOY_GHCR_TOKEN is absent; also provides
+#                             go module auth for private InsideGallery/FrogoAI dependencies)
+#   DEPLOY_K8S_REPO_TOKEN   – GitHub classic PAT with repo write scope on InsideGallery/k8s;
+#                             used by the deploy job to push the image-tag bump commit.
+#                             Falls back to GIT_TOKEN if absent.
 #
-# Both secrets are read by the push-image job; GIT_TOKEN is always required for private
+# push-image reads DEPLOY_GHCR_TOKEN + GIT_TOKEN; GIT_TOKEN is always required for private
 # Go module downloads at image-build time. See docs/runbook-deploy.md for full setup.
 
 on:
@@ -56,3 +59,38 @@ jobs:
       - name: Remove credential
         if: always()
         run: rm -f /tmp/.netrc
+
+  deploy:
+    name: Bump k8s image tag
+    runs-on: ubuntu-latest
+    needs: [push-image]
+    if: startsWith(github.ref, 'refs/tags/')
+
+    steps:
+      - name: Set release version
+        run: echo "RELEASE_VERSION=${GITHUB_REF#refs/*/}" >> "$GITHUB_ENV"
+
+      - name: Clone k8s repo
+        run: |
+          TOKEN="${DEPLOY_K8S_REPO_TOKEN:-${GIT_TOKEN}}"
+          git clone "https://x-access-token:${TOKEN}@github.com/InsideGallery/k8s.git"
+        env:
+          DEPLOY_K8S_REPO_TOKEN: ${{ secrets.DEPLOY_K8S_REPO_TOKEN }}
+          GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
+
+      - name: Configure git identity
+        run: |
+          git -C k8s config user.name "github-actions[bot]"
+          git -C k8s config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Bump image tag
+        run: |
+          cd k8s
+          ./update_version.sh --no-commit "${RELEASE_VERSION}" wiki
+
+      - name: Commit and push
+        run: |
+          cd k8s
+          git add services/Fandom/wiki/values.yaml
+          git commit -m "Update fandom wiki to ${RELEASE_VERSION}"
+          git push

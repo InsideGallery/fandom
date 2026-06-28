@@ -906,7 +906,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: This is the "autodeploy" half — a merged-then-tagged release automatically reaches the cluster via ArgoCD, with zero manual `kubectl`, identical to `backend-ig`/`brf.im`.
 - References: `../backend-ig/.github/workflows/deploy.yml` (the `deploy` job), `../brf.im/.github/workflows/deploy.yml`, `../k8s/update_version.sh`, `../k8s/argocd/services-applicationset.yaml`, ACK-132.
 - Backward compatibility: Yes (additive job).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-132 (NEW): Central k8s service chart for fandom (in the `InsideGallery/k8s` repo)
 

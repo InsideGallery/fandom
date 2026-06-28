@@ -8,8 +8,9 @@ Configure these in **Settings → Secrets and variables → Actions**:
 
 | Secret | Required | Purpose |
 |--------|----------|---------|
-| `GIT_TOKEN` | **Always** | GitHub classic PAT — needs `repo` + `read:packages` scopes. Used to authenticate `go mod download` inside the build container for private `InsideGallery` and `FrogoAI` modules. Also acts as fallback GHCR login when `DEPLOY_GHCR_TOKEN` is absent. |
+| `GIT_TOKEN` | **Always** | GitHub classic PAT — needs `repo` + `read:packages` scopes. Used to authenticate `go mod download` inside the build container for private `InsideGallery` and `FrogoAI` modules. Also acts as fallback GHCR login when `DEPLOY_GHCR_TOKEN` is absent, and fallback k8s-repo write token when `DEPLOY_K8S_REPO_TOKEN` is absent. |
 | `DEPLOY_GHCR_TOKEN` | Recommended | GitHub classic PAT — needs `write:packages` scope. Preferred for GHCR push. If absent, `GIT_TOKEN` is used for GHCR login too (requires `write:packages` on that token). |
+| `DEPLOY_K8S_REPO_TOKEN` | Recommended | GitHub classic PAT — needs `repo` (write) scope on **`InsideGallery/k8s`**. Used by the `deploy` job to push the image-tag bump commit. Falls back to `GIT_TOKEN` if absent (that token must then also carry `repo` write on `InsideGallery/k8s`). |
 
 Create a classic PAT at **GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic)**.
 
@@ -25,9 +26,40 @@ git tag v1.2.3
 git push origin v1.2.3
 ```
 
-The `push-image` workflow starts automatically. Watch progress in the repository's **Actions** tab under the "Deploy" workflow.
+The `push-image` workflow starts automatically, followed by `deploy`. Watch progress in the repository's **Actions** tab under the "Deploy" workflow.
+
+## End-to-end autodeploy flow (tag → bump → ArgoCD sync)
+
+```
+git push origin v1.2.3
+       │
+       ▼
+GitHub Actions "Deploy" workflow (triggered by semver tag)
+       │
+       ├── Job: push-image
+       │     Builds ghcr.io/insidegallery/fandom-wiki:v1.2.3
+       │     Pushes to GHCR
+       │
+       └── Job: deploy  (needs: push-image)
+             Clones InsideGallery/k8s
+             Runs update_version.sh --no-commit v1.2.3 wiki
+               → writes new image.tag into services/Fandom/wiki/values.yaml
+             git commit + git push → InsideGallery/k8s main
+                    │
+                    ▼
+             ArgoCD ApplicationSet detects drift in services/Fandom/wiki/
+             ArgoCD syncs: applies Deployment with updated image tag
+                    │
+                    ▼
+             Cluster pulls ghcr.io/insidegallery/fandom-wiki:v1.2.3
+             Rolling update completes — no kubectl required
+```
+
+**No manual kubectl or helm commands are needed.** ArgoCD continuously watches `InsideGallery/k8s` and applies any committed change to `services/Fandom/wiki/values.yaml` automatically.
 
 ## What the workflow does
+
+### Job: `push-image`
 
 1. Checks out the tagged commit.
 2. Derives `RELEASE_VERSION` from the tag ref (`v1.2.3`).
@@ -39,6 +71,16 @@ The `push-image` workflow starts automatically. Watch progress in the repository
 6. Tags the image as `ghcr.io/insidegallery/fandom-wiki:v1.2.3` — no `latest`.
 7. Pushes the image, then removes the local credential.
 
+### Job: `deploy`
+
+Runs after `push-image` succeeds, only on tag builds.
+
+1. Clones `InsideGallery/k8s` using `DEPLOY_K8S_REPO_TOKEN` (falls back to `GIT_TOKEN`).
+2. Configures the bot git identity (`github-actions[bot]`).
+3. Runs `./update_version.sh --no-commit v1.2.3 wiki` — updates `services/Fandom/wiki/values.yaml` with the new image tag.
+4. Commits with message `Update fandom wiki to v1.2.3` and pushes to `InsideGallery/k8s`.
+5. ArgoCD detects the diff and syncs the cluster automatically.
+
 ## Verifying the image
 
 ```bash
@@ -48,27 +90,28 @@ docker image inspect ghcr.io/insidegallery/fandom-wiki:v1.2.3 | jq '.[0].Config.
 
 ## Deploying to Kubernetes
 
-Update the image tag in the Helm release:
+Deployment is fully automated via ArgoCD GitOps — **no manual kubectl or helm commands are needed**. Pushing a semver tag triggers the two-job workflow above; ArgoCD applies the committed `values.yaml` diff and the cluster rolls over to the new image.
 
-```bash
-helm upgrade ackordion-wiki deploy/helm \
-  --set-string app.host=wiki.ackordion.com \
-  --set-string secret.name=ackordion-wiki-runtime \
-  --set-string image.tag=v1.2.3
-```
-
-Or update `deploy/helm/values.yaml` and commit the bump before cutting the tag.
+To watch ArgoCD sync in real time: open the ArgoCD UI and navigate to the `wiki` application under the `fandom` namespace.
 
 ## Rolling back
 
+Roll back by tagging the previous image version in `InsideGallery/k8s`:
+
 ```bash
-helm rollback ackordion-wiki
-# or pin an older image tag:
-helm upgrade ackordion-wiki deploy/helm \
-  --set-string app.host=wiki.ackordion.com \
-  --set-string secret.name=ackordion-wiki-runtime \
-  --set-string image.tag=v1.2.2
+# Option A: revert the bump commit in InsideGallery/k8s and push — ArgoCD syncs automatically.
+cd k8s
+git revert HEAD
+git push
+
+# Option B: re-run update_version.sh with the older tag.
+./update_version.sh --no-commit v1.2.2 wiki
+git add services/Fandom/wiki/values.yaml
+git commit -m "Rollback fandom wiki to v1.2.2"
+git push
 ```
+
+ArgoCD detects the revert within its sync interval and performs the rollout.
 
 ## Related runbooks
 
