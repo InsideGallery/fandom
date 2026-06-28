@@ -399,6 +399,7 @@ function AppShell() {
         query={query}
         onQueryChange={setQuery}
         onNavigateHome={navigateHome}
+        onCreatePage={validatedAccount ? () => navigateToRoute({ kind: 'newProposal' }) : undefined}
         personalTools={
           <>
             <NotificationsBell />

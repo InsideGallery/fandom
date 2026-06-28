@@ -8,6 +8,7 @@ export type TopBarProps = {
   query: string;
   onQueryChange: (query: string) => void;
   brandHref?: string;
+  onCreatePage?: () => void;
   onNavigateHome: () => void;
   personalTools: ReactNode;
 };
@@ -16,6 +17,7 @@ export function TopBar({
   query,
   onQueryChange,
   brandHref = '/',
+  onCreatePage,
   onNavigateHome,
   personalTools,
 }: TopBarProps) {
@@ -59,6 +61,12 @@ export function TopBar({
           </option>
         ))}
       </select>
+
+      {onCreatePage ? (
+        <button type="button" className="create-page-btn" onClick={onCreatePage}>
+          {t('nav_create_page')}
+        </button>
+      ) : null}
 
       {personalTools}
     </header>

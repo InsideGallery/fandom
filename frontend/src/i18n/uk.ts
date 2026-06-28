@@ -11,6 +11,7 @@ export const uk: DictShape = {
   nav_random: 'Випадкова сторінка',
   nav_relations: "Зв'язки",
   nav_aria_label: 'Навігація',
+  nav_create_page: 'Створити сторінку',
   // sidebar / page list
   sidebar_aria_label: 'Сторінки',
   sidebar_nav_label: 'Список сторінок',

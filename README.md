@@ -43,6 +43,7 @@ copy-pasted `InsideGallery/backend-ig` packages — to keep build-and-run cost n
 **Contributor & moderator (same site, RBAC by scopes)**
 
 - Register / log in (email + password, JWT). Open registration creates a **contributor**.
+- **Create a new page** via the **"Создать страницу"** button in the top bar (visible to logged-in users only), or by clicking a red `[[wikilink]]` pointing to a missing page — both open the proposal editor prefilled with slug and title.
 - **Propose** a new page or an edit (markdown + live preview); **upload images** (MinIO).
 - **Moderator** reviews a proposal as a **unified diff**, then approves (publishes an immutable revision) or rejects.
 - **Admin** manages users and roles. Roles: `reader` · `contributor` · `moderator` · `admin` · `superadmin`.

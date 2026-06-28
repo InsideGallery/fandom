@@ -9,6 +9,7 @@ export const en = {
   nav_random: 'Random page',
   nav_relations: 'Relations',
   nav_aria_label: 'Navigation',
+  nav_create_page: 'Create page',
   // sidebar / page list
   sidebar_aria_label: 'Pages',
   sidebar_nav_label: 'Page list',

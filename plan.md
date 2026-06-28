@@ -965,7 +965,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: The owner asked for an explicit create-page button when logged in, and for red links to invite creation; the data flow exists but the affordance must be discoverable and verified end-to-end.
 - References: `frontend/src/app/AppShell.tsx` (`onPropose`, `newProposal`), `frontend/src/features/reader/ReaderArticle.tsx` (`missing-link`, `onProposeMissing`, `missingDefaults`), ACK-081 (i18n), ACK-140.
 - Backward compatibility: Yes (additive button; existing propose unchanged).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-142 (NEW): MongoDB content search (index page body, not just title/slug)
 

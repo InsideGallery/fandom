@@ -6,7 +6,7 @@ import { LocaleProvider } from '@/i18n/LocaleProvider';
 
 import { TopBar } from './TopBar';
 
-function renderTopBar(props?: { personalTools?: React.ReactNode }) {
+function renderTopBar(props?: { personalTools?: React.ReactNode; onCreatePage?: () => void }) {
   const onNavigateHome = vi.fn();
   const onQueryChange = vi.fn();
 
@@ -16,6 +16,7 @@ function renderTopBar(props?: { personalTools?: React.ReactNode }) {
         query=""
         onNavigateHome={onNavigateHome}
         onQueryChange={onQueryChange}
+        onCreatePage={props?.onCreatePage}
         personalTools={props?.personalTools ?? null}
       />
     </LocaleProvider>,
@@ -82,6 +83,30 @@ describe('TopBar', () => {
     fireEvent.change(switcher, { target: { value: 'ru' } });
 
     expect(screen.getByRole('searchbox', { name: 'Поиск' })).toBeInTheDocument();
+  });
+
+  it('shows the "Create page" button only when onCreatePage is provided', () => {
+    localStorage.clear();
+    const onCreatePage = vi.fn();
+    renderTopBar({ onCreatePage });
+
+    expect(screen.getByRole('button', { name: 'Create page' })).toBeInTheDocument();
+  });
+
+  it('calls onCreatePage when the button is clicked', () => {
+    localStorage.clear();
+    const onCreatePage = vi.fn();
+    renderTopBar({ onCreatePage });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create page' }));
+    expect(onCreatePage).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not render the "Create page" button when onCreatePage is not provided', () => {
+    localStorage.clear();
+    renderTopBar();
+
+    expect(screen.queryByRole('button', { name: 'Create page' })).not.toBeInTheDocument();
   });
 
   it('syncs <html lang> to the active UI locale', () => {

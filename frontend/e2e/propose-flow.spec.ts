@@ -123,6 +123,56 @@ test('logs in, edits a page, uploads media, and submits a pending proposal', asy
   );
 });
 
+test('clicking a red (missing) link opens a prefilled proposal form', async ({ page }) => {
+  await page.route(/\/api\/v1\/wiki\/[a-z]{2}\/pages\?/, async (route) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      json: envelope({ pages: [pageSummary('page-1', 'Аккардион')] }),
+    });
+  });
+
+  await page.route(/\/api\/v1\/wiki\/[a-z]{2}\/pages\/[^/?#]+\/graph$/, async (route) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      json: envelope({
+        center: graphNode('Аккардион'),
+        graph: {
+          nodes: [graphNode('Аккардион')],
+          edges: [],
+          adjacency: { Аккардион: [] },
+          backlinks: { Аккардион: [] },
+        },
+        backlinks: [],
+      }),
+    });
+  });
+
+  await page.route(/\/api\/v1\/wiki\/[a-z]{2}\/pages\/[^/?#]+$/, async (route) => {
+    const slug = 'Аккардион';
+    await route.fulfill({
+      contentType: 'application/json',
+      json: envelope({
+        ...pageSummary('page-1', slug),
+        html: '<p>Body text. <a class="missing-link" href="/propose?slug=braur&amp;title=%D0%91%D1%80%D0%B0%D1%83%D1%80">Браур</a>.</p>',
+        markdown: `# ${slug}\n\nBody.`,
+        infobox: { items: [], cover: { title: slug, kicker: 'BLACK HORIZON 1908' } },
+        links: [],
+        headings: [],
+        published_at: '2026-06-20T12:00:00Z',
+      }),
+    });
+  });
+
+  await page.goto('/ru/');
+  await page.getByRole('navigation', { name: 'Список страниц' }).getByRole('link').click();
+
+  await page.locator('.missing-link').click();
+
+  await expect(page).toHaveURL(/\/propose/);
+  await expect(page.getByLabel('Название')).toHaveValue('Браур');
+  await expect(page.getByLabel('Slug')).toHaveValue('braur');
+});
+
 function envelope<T>(data: T) {
   return { ok: true, data };
 }
