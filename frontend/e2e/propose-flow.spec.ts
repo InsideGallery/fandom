@@ -87,30 +87,30 @@ test('logs in, edits a page, uploads media, and submits a pending proposal', asy
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'Войти' }).click();
-  await page.getByLabel('Почта').fill('author@example.com');
-  await page.getByLabel('Пароль').fill('correct horse battery staple');
-  await page.locator('.auth-form').getByRole('button', { name: 'Войти' }).click();
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await page.getByLabel('Email').fill('author@example.com');
+  await page.getByLabel('Password').fill('correct horse battery staple');
+  await page.locator('.auth-form').getByRole('button', { name: 'Log in' }).click();
 
   await expect(page.getByText('author@example.com')).toBeVisible();
-  await page.getByRole('navigation', { name: 'Список страниц' }).getByRole('link').click();
-  await page.getByRole('button', { name: 'Редактировать' }).click();
+  await page.getByRole('navigation', { name: 'Page list' }).getByRole('link').click();
+  await page.getByRole('button', { name: 'Edit' }).click();
 
   await expect(page).toHaveURL(/\/pages\/%D0%90%D0%BA%D0%BA%D0%B0%D1%80%D0%B4%D0%B8%D0%BE%D0%BD\/edit$/);
   await page.getByLabel('Markdown').fill('# Аккардион\n\nОбновленная версия с [[Виренор]].');
 
-  await page.getByLabel('Загрузить изображение').setInputFiles({
+  await page.getByLabel('Upload image').setInputFiles({
     name: 'symbol.png',
     mimeType: 'image/png',
     buffer: Buffer.from('png'),
   });
 
   await expect(page.getByLabel('Markdown')).toHaveValue(/uploaded\.png/);
-  await page.getByLabel('Краткое описание').fill('Уточнил описание и добавил изображение');
-  await page.getByRole('button', { name: 'Отправить предложение' }).click();
+  await page.getByLabel('Brief description').fill('Уточнил описание и добавил изображение');
+  await page.getByRole('button', { name: 'Submit proposal' }).click();
 
-  await expect(page.getByTestId('proposal-status')).toContainText('Ожидает модерации');
-  await expect(page.getByTestId('pending-summary')).toContainText('1 ожидает модерации');
+  await expect(page.getByTestId('proposal-status')).toContainText('Awaiting moderation');
+  await expect(page.getByTestId('pending-summary')).toContainText('1 awaiting moderation');
   expect(uploadAuthorized).toBe(true);
   expect(submittedProposal).toMatchObject({
     kind: 'edit',
@@ -164,12 +164,12 @@ test('clicking a red (missing) link opens a prefilled proposal form', async ({ p
   });
 
   await page.goto('/ru/');
-  await page.getByRole('navigation', { name: 'Список страниц' }).getByRole('link').click();
+  await page.getByRole('navigation', { name: 'Page list' }).getByRole('link').click();
 
   await page.locator('.missing-link').click();
 
   await expect(page).toHaveURL(/\/propose/);
-  await expect(page.getByLabel('Название')).toHaveValue('Браур');
+  await expect(page.getByLabel('Title')).toHaveValue('Браур');
   await expect(page.getByLabel('Slug')).toHaveValue('braur');
 });
 

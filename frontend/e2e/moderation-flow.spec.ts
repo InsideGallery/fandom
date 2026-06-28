@@ -118,27 +118,27 @@ test('moderator reviews seeded proposals and approves or rejects them', async ({
   );
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'Войти' }).click();
-  await page.getByLabel('Почта').fill('moderator@example.com');
-  await page.getByLabel('Пароль').fill('correct horse battery staple');
-  await page.locator('.auth-form').getByRole('button', { name: 'Войти' }).click();
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await page.getByLabel('Email').fill('moderator@example.com');
+  await page.getByLabel('Password').fill('correct horse battery staple');
+  await page.locator('.auth-form').getByRole('button', { name: 'Log in' }).click();
 
   await expect(page.getByText('moderator@example.com')).toBeVisible();
-  await page.getByRole('button', { name: 'Модерация' }).click();
+  await page.getByRole('button', { name: 'Moderation' }).click();
 
   await expect(page).toHaveURL(/\/moderation$/);
-  await expect(page.getByRole('heading', { name: 'Очередь предложений' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Proposal queue' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Расширил описание/ })).toBeVisible();
   await expect(page.getByTestId('proposal-diff')).toContainText('@@ -1,3 +1,3 @@');
   await expect(page.locator('.diff-line.is-insert').first()).toContainText('Новая строка.');
 
   page.once('dialog', async (dialog) => {
-    expect(dialog.message()).toContain('одобрить');
+    expect(dialog.message()).toContain('approve');
     await dialog.accept();
   });
-  await page.getByRole('button', { name: 'Одобрить' }).click();
+  await page.getByRole('button', { name: 'Approve' }).click();
 
-  await expect(page.getByTestId('decision-outcome')).toContainText('Одобрено');
+  await expect(page.getByTestId('decision-outcome')).toContainText('Approved');
   await expect(page).toHaveURL(/\/moderation\/proposals\/proposal-new-1$/);
   expect(approveAuthorized).toBe(true);
 
@@ -148,13 +148,13 @@ test('moderator reviews seeded proposals and approves or rejects them', async ({
   ).toBeVisible();
 
   page.once('dialog', async (dialog) => {
-    expect(dialog.message()).toContain('отклонить');
+    expect(dialog.message()).toContain('reject');
     await dialog.accept();
   });
-  await page.getByRole('button', { name: 'Отклонить' }).click();
+  await page.getByRole('button', { name: 'Reject' }).click();
 
-  await expect(page.getByTestId('decision-outcome')).toContainText('Отклонено');
-  await expect(page.getByText('Нет предложений на модерацию.')).toBeVisible();
+  await expect(page.getByTestId('decision-outcome')).toContainText('Rejected');
+  await expect(page.getByText('No pending proposals.')).toBeVisible();
   expect(rejectAuthorized).toBe(true);
 });
 

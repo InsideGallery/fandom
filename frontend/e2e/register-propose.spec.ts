@@ -71,28 +71,28 @@ test('a freshly registered user can immediately submit a proposal', async ({ pag
   await page.goto('/');
 
   // Click the Register button in the sidebar auth panel.
-  await page.getByRole('button', { name: 'Регистрация' }).click();
+  await page.getByRole('button', { name: 'Register' }).click();
   await expect(page).toHaveURL('/register');
 
   // Fill the registration form.
-  await page.getByLabel('Почта').fill('newuser@example.com');
-  // Use exact match to distinguish "Пароль" from "Повторите пароль".
-  await page.getByLabel('Пароль', { exact: true }).fill('securepassword123');
-  await page.getByLabel('Повторите пароль').fill('securepassword123');
-  await page.locator('.auth-form').getByRole('button', { name: 'Создать аккаунт' }).click();
+  await page.getByLabel('Email').fill('newuser@example.com');
+  // Use exact match to distinguish "Password" from "Confirm password".
+  await page.getByLabel('Password', { exact: true }).fill('securepassword123');
+  await page.getByLabel('Confirm password').fill('securepassword123');
+  await page.locator('.auth-form').getByRole('button', { name: 'Create account' }).click();
 
   // After register + auto-login, RegisterPage.onSuccess navigates to newProposal.
   await expect(page).toHaveURL('/propose');
 
   // The contributor is authenticated — the auth-required block must not appear.
-  await expect(page.getByText('Нужен вход участника.')).not.toBeVisible();
+  await expect(page.getByText('Contributor login required.')).not.toBeVisible();
 
   // Fill and submit the new-page proposal.
-  await page.getByLabel('Название').fill('Тестовая страница');
+  await page.getByLabel('Title').fill('Тестовая страница');
   await page.getByLabel('Markdown').fill('# Тестовая страница\n\nПервый текст.');
-  await page.getByRole('button', { name: 'Отправить предложение' }).click();
+  await page.getByRole('button', { name: 'Submit proposal' }).click();
 
-  await expect(page.getByTestId('proposal-status')).toContainText('Ожидает модерации');
+  await expect(page.getByTestId('proposal-status')).toContainText('Awaiting moderation');
 
   expect(submittedProposal).toMatchObject({
     kind: 'new',
@@ -119,10 +119,10 @@ test('an anonymous user visiting the proposal form cannot submit', async ({ page
   await page.goto('/propose');
 
   // The auth-required block is shown, prompting login or registration.
-  await expect(page.getByText('Нужен вход участника.')).toBeVisible();
+  await expect(page.getByText('Contributor login required.')).toBeVisible();
 
   // The submit button is disabled — an anonymous user cannot send a proposal.
-  await expect(page.getByRole('button', { name: 'Отправить предложение' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Submit proposal' })).toBeDisabled();
 });
 
 function envelope<T>(data: T) {

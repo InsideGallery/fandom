@@ -54,7 +54,7 @@ test('reads a page and searches the sidebar through the public API', async ({ pa
 
   await page.getByRole('searchbox').fill('вир');
 
-  const nav = page.getByRole('navigation', { name: 'Список страниц' });
+  const nav = page.getByRole('navigation', { name: 'Page list' });
   await expect(nav.getByRole('link', { name: /Виренор/ })).toBeVisible();
   expect(searchRequests).toBeGreaterThan(0);
 

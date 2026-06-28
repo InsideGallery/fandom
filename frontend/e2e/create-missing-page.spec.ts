@@ -22,9 +22,9 @@ test('opening a nonexistent slug shows the create-page CTA instead of a generic 
   await page.goto('/ru/pages/belaur');
 
   await expect(page.getByTestId('missing-page-cta')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Предложить страницу' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Propose this page' })).toBeVisible();
   // Generic error message must not appear.
-  await expect(page.getByText(/Не удалось загрузить страницу/)).toHaveCount(0);
+  await expect(page.getByText(/Could not load page/)).toHaveCount(0);
 });
 
 function envelope<T>(data: T) {

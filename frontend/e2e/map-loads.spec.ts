@@ -24,9 +24,9 @@ test('visiting /map shows the canvas and accessible node list', async ({ page })
 
   await page.goto('/map');
 
-  await expect(page.getByRole('heading', { name: 'Карта мира', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'World map', level: 1 })).toBeVisible();
   await expect(page.getByTestId('site-map-canvas')).toBeVisible();
-  await expect(page.getByLabel('Ссылки на страницы карты мира')).toBeAttached();
+  await expect(page.getByLabel('Links to world map pages')).toBeAttached();
   await expect(page.getByRole('link', { name: 'Аккардион' })).toBeVisible();
 });
 
@@ -75,7 +75,7 @@ test('clicking the main-page map preview navigates to /map', async ({ page }) =>
   await page.getByTestId('map-preview-link').click();
 
   await expect(page).toHaveURL('/map');
-  await expect(page.getByRole('heading', { name: 'Карта мира', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'World map', level: 1 })).toBeVisible();
 });
 
 function envelope<T>(data: T) {

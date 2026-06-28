@@ -1123,7 +1123,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: The e2e suite was written against the old Russian default; it will fail under the English default the unit suite uses.
 - References: ACK-075, ADR-0003, `frontend/src/i18n/index.ts` (`detectLocale`).
 - Backward compatibility: Yes (tests only).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-155 (REVIEW, MED): Add the missing repository/handler tests flagged by the review
 
