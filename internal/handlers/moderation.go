@@ -154,6 +154,8 @@ func (h *Handler) ApproveProposal(c fiber.Ctx) error {
 		Summary:    fmt.Sprintf("approved proposal for page %s", result.Proposal.PageID),
 	})
 
+	h.notifyOnApprove(c, result)
+
 	return c.JSON(webserver.GetSuccessResponse(proposalApprovalResponse(result)))
 }
 
@@ -203,6 +205,8 @@ func (h *Handler) RejectProposal(c fiber.Ctx) error {
 		TargetID:   proposal.ID,
 		Summary:    fmt.Sprintf("rejected proposal for page %s", proposal.PageID),
 	})
+
+	h.notifyOnReject(c, proposal)
 
 	return c.JSON(webserver.GetSuccessResponse(proposalResponse(proposal)))
 }

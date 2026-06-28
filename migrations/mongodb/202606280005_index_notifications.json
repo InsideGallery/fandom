@@ -1,0 +1,16 @@
+{
+  "id": "202606280005",
+  "description": "add notifications collection index on account_id, read, created_at for inbox queries",
+  "operations": [
+    {
+      "type": "create_index",
+      "collection": "notifications",
+      "name": "account_id_1_read_1_created_at_-1",
+      "keys": [
+        { "field": "account_id", "order": 1 },
+        { "field": "read",       "order": 1 },
+        { "field": "created_at", "order": -1 }
+      ]
+    }
+  ]
+}

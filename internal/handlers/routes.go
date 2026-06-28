@@ -9,6 +9,7 @@ import (
 	"github.com/InsideGallery/fandom/internal/domain/account"
 	domainaudit "github.com/InsideGallery/fandom/internal/domain/audit"
 	domaingraph "github.com/InsideGallery/fandom/internal/domain/graph"
+	domainnotification "github.com/InsideGallery/fandom/internal/domain/notification"
 	domainpage "github.com/InsideGallery/fandom/internal/domain/page"
 	domainproposal "github.com/InsideGallery/fandom/internal/domain/proposal"
 	domainwatch "github.com/InsideGallery/fandom/internal/domain/watch"
@@ -18,29 +19,30 @@ import (
 )
 
 type Handler struct {
-	app                *fiber.App
-	accountService     *account.AccountService
-	pageService        *domainpage.Service
-	graphService       *domaingraph.Service
-	proposalService    *domainproposal.Service
-	auditService       *domainaudit.Service
-	watchService       *domainwatch.Service
-	objectStore        mediaObjectStore
-	emailSender        email.Sender
-	jwtSecret          string
-	jwtIssuer          string
-	jwtAudience        string
-	jwtTTL             time.Duration
-	corsOrigins        []string
-	publicBaseURL      string
-	mainPageSlug       string
-	siteTitle          string
-	rateDefaultMax     int
-	rateDefaultWindow  time.Duration
-	rateAuthMax        int
-	rateAuthWindow     time.Duration
-	rateProposalMax    int
-	rateProposalWindow time.Duration
+	app                 *fiber.App
+	accountService      *account.AccountService
+	pageService         *domainpage.Service
+	graphService        *domaingraph.Service
+	proposalService     *domainproposal.Service
+	auditService        *domainaudit.Service
+	watchService        *domainwatch.Service
+	notificationService *domainnotification.Service
+	objectStore         mediaObjectStore
+	emailSender         email.Sender
+	jwtSecret           string
+	jwtIssuer           string
+	jwtAudience         string
+	jwtTTL              time.Duration
+	corsOrigins         []string
+	publicBaseURL       string
+	mainPageSlug        string
+	siteTitle           string
+	rateDefaultMax      int
+	rateDefaultWindow   time.Duration
+	rateAuthMax         int
+	rateAuthWindow      time.Duration
+	rateProposalMax     int
+	rateProposalWindow  time.Duration
 }
 
 func New(
@@ -84,6 +86,14 @@ func (h *Handler) SetWatchService(watchService *domainwatch.Service) {
 	}
 
 	h.watchService = watchService
+}
+
+func (h *Handler) SetNotificationService(notificationService *domainnotification.Service) {
+	if h == nil {
+		return
+	}
+
+	h.notificationService = notificationService
 }
 
 func (h *Handler) SetGraphService(graphService *domaingraph.Service) {
@@ -290,6 +300,13 @@ func (h *Handler) InitRoutes() error {
 		watchesGroup.Post("/", h.FollowPage)
 		watchesGroup.Delete("/:page_id", h.UnfollowPage)
 		watchesGroup.Get("/", h.ListWatches)
+	}
+
+	if h.notificationService != nil {
+		notifGroup := wikiRoutes.Public.Group("/notifications", append([]any{noStore}, newWikiWriteScopeChain(h.jwtSecret, h.jwtIssuer, h.jwtAudience)...)...)
+		notifGroup.Get("/", h.GetNotifications)
+		notifGroup.Post("/read-all", h.MarkAllNotificationsRead)
+		notifGroup.Post("/:id/read", h.MarkNotificationRead)
 	}
 
 	wikiRoutes.Moderation.Post("/media", h.UploadMedia)

@@ -20,6 +20,7 @@ import { MapView } from '@/features/map/MapView';
 import { AuditLog } from '@/features/moderation/AuditLog';
 import { ModerationDashboard } from '@/features/moderation/ModerationDashboard';
 import { hasModeratorScope } from '@/features/moderation/permissions';
+import { NotificationsBell } from '@/features/notifications/NotificationsBell';
 import { ProposeEditor } from '@/features/propose/ProposeEditor';
 import { usePendingProposals } from '@/features/propose/pendingProposals';
 import { PageInfoView } from '@/features/reader/PageInfo';
@@ -392,18 +393,21 @@ function AppShell() {
         onQueryChange={setQuery}
         onNavigateHome={navigateHome}
         personalTools={
-          <AuthPanel
-            account={validatedAccount}
-            canModerate={canModerate}
-            pendingProposals={pendingProposals}
-            variant="bar"
-            onLogin={() => navigateToRoute({ kind: 'login' })}
-            onLogout={auth.logout}
-            onModeration={() => navigateToRoute({ kind: 'moderation', proposalID: null })}
-            onPasswordChange={() => navigateToRoute({ kind: 'changePassword' })}
-            onPropose={() => navigateToRoute({ kind: 'newProposal' })}
-            onRegister={() => navigateToRoute({ kind: 'register' })}
-          />
+          <>
+            <NotificationsBell />
+            <AuthPanel
+              account={validatedAccount}
+              canModerate={canModerate}
+              pendingProposals={pendingProposals}
+              variant="bar"
+              onLogin={() => navigateToRoute({ kind: 'login' })}
+              onLogout={auth.logout}
+              onModeration={() => navigateToRoute({ kind: 'moderation', proposalID: null })}
+              onPasswordChange={() => navigateToRoute({ kind: 'changePassword' })}
+              onPropose={() => navigateToRoute({ kind: 'newProposal' })}
+              onRegister={() => navigateToRoute({ kind: 'register' })}
+            />
+          </>
         }
       />
       <div className={`site-shell${showGraph ? ' has-meta' : ''}`} data-testid="site-shell">

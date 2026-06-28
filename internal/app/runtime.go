@@ -11,6 +11,7 @@ import (
 	"github.com/InsideGallery/fandom/internal/domain/account"
 	domainaudit "github.com/InsideGallery/fandom/internal/domain/audit"
 	domaingraph "github.com/InsideGallery/fandom/internal/domain/graph"
+	domainnotification "github.com/InsideGallery/fandom/internal/domain/notification"
 	domainpage "github.com/InsideGallery/fandom/internal/domain/page"
 	domainproposal "github.com/InsideGallery/fandom/internal/domain/proposal"
 	domainwatch "github.com/InsideGallery/fandom/internal/domain/watch"
@@ -78,12 +79,13 @@ func RunInstance(fiberApp *fiber.App, cfg *Config) error {
 	proposals := repository.NewProposals(mongoClient)
 	auditRepo := repository.NewAudit(mongoClient)
 	watchesRepo := repository.NewWatches(mongoClient)
+	notificationsRepo := repository.NewNotifications(mongoClient)
 
 	revisions := repository.NewRevisions(mongoClient)
 	if err := mongomigrate.ApplyCompatibilityEnsureIndexes(
 		ctx,
 		startupPolicy,
-		ensureBaselineIndexes(accounts, roles, pages, revisions, proposals, auditRepo, watchesRepo),
+		ensureBaselineIndexes(accounts, roles, pages, revisions, proposals, auditRepo, watchesRepo, notificationsRepo),
 	); err != nil {
 		return fmt.Errorf("baseline indexes: %w", err)
 	}
@@ -98,6 +100,7 @@ func RunInstance(fiberApp *fiber.App, cfg *Config) error {
 	proposalService := domainproposal.NewService(proposals, pageService)
 	auditService := domainaudit.NewService(auditRepo)
 	watchService := domainwatch.NewService(watchesRepo)
+	notificationService := domainnotification.NewService(notificationsRepo, watchesRepo)
 
 	objectStoreConfig, err := objectstore.GetConfigFromEnv("S3")
 	if err != nil {
@@ -114,6 +117,7 @@ func RunInstance(fiberApp *fiber.App, cfg *Config) error {
 	authHandler.SetProposalService(proposalService)
 	authHandler.SetAuditService(auditService)
 	authHandler.SetWatchService(watchService)
+	authHandler.SetNotificationService(notificationService)
 	authHandler.SetObjectStore(mediaStore)
 	authHandler.SetPublicBaseURL(cfg.PublicBaseURL)
 	authHandler.SetMainPageSlug(cfg.MainPageSlug)

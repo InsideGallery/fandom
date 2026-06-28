@@ -867,7 +867,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Closes the loop for contributors ("your proposal was approved/rejected") and watchers, which is what makes inviting more people work; synchronous + optional-inline-email keeps it within the no-job-queue, no-required-SMTP constraints (ADR-0005).
 - References: `docs/adr/0005-in-app-notifications-synchronous-email-no-job-queue.md`, ACK-110 (watches), ACK-103 (publish events), ACK-064 (email sender), `internal/handlers/moderation.go`, AGENTS.md §5, `CONTEXT.md` (Notification).
 - Backward compatibility: Yes (additive; email only when SMTP configured, best-effort).
-- Status: TODO.
+- Status: DONE.
 
 ---
 

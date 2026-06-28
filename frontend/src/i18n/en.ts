@@ -277,6 +277,15 @@ export const en = {
   watchlist_error_load: 'Could not load watchlist.',
   watch_error_follow: 'Could not follow page.',
   watch_error_unfollow: 'Could not unfollow page.',
+  // notifications
+  notifications_bell_label: 'Notifications',
+  notifications_mark_all_read: 'Mark all read',
+  notifications_empty: 'No notifications.',
+  notifications_loading: 'Loading notifications.',
+  notifications_error_load: 'Could not load notifications.',
+  notification_kind_proposal_approved: 'Proposal approved',
+  notification_kind_proposal_rejected: 'Proposal rejected',
+  notification_kind_page_published: 'Page updated',
   // errors
   error_load_pages: 'Could not load page list.',
   error_load_page: 'Could not load page.',

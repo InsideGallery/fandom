@@ -255,6 +255,21 @@ export type PageInfo = {
   translations: TranslationLink[];
 };
 
+export type Notification = {
+  id: string;
+  kind: string;
+  target_type: string;
+  target_id: string;
+  summary: string;
+  read: boolean;
+  created_at: string;
+};
+
+export type NotificationListResponse = {
+  notifications: Notification[];
+  unread_count: number;
+};
+
 export type WikiApiClient = {
   listPages(lang: string, query?: PageQuery): Promise<PageList>;
   searchPages(lang: string, query: SearchQuery): Promise<PageList>;
@@ -271,6 +286,9 @@ export type WikiApiClient = {
   randomPage(lang: string, query?: { category?: string }): Promise<PageSummary>;
   getPageInfo(lang: string, slug: string): Promise<PageInfo>;
   getStats(): Promise<SiteStats>;
+  getNotifications(token: string): Promise<NotificationListResponse>;
+  markNotificationRead(id: string, token: string): Promise<void>;
+  markAllNotificationsRead(token: string): Promise<void>;
 };
 
 export function createWikiApiClient(baseURL = API.wikiBase): WikiApiClient {
@@ -342,6 +360,32 @@ export function createWikiApiClient(baseURL = API.wikiBase): WikiApiClient {
     },
     getStats() {
       return request<SiteStats>(`${normalizedBaseURL}/stats`);
+    },
+    getNotifications(token) {
+      return request<NotificationListResponse>(`${normalizedBaseURL}/notifications`, {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+    },
+    markNotificationRead(id, token) {
+      return request<void>(`${normalizedBaseURL}/notifications/${encodeURIComponent(id)}/read`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+    },
+    markAllNotificationsRead(token) {
+      return request<void>(`${normalizedBaseURL}/notifications/read-all`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
     },
   };
 }

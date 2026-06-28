@@ -279,6 +279,15 @@ export const uk: DictShape = {
   watchlist_error_load: 'Не вдалося завантажити список відстежуваних сторінок.',
   watch_error_follow: 'Не вдалося підписатися на сторінку.',
   watch_error_unfollow: 'Не вдалося відписатися від сторінки.',
+  // notifications
+  notifications_bell_label: 'Сповіщення',
+  notifications_mark_all_read: 'Позначити всі як прочитані',
+  notifications_empty: 'Немає сповіщень.',
+  notifications_loading: 'Завантаження сповіщень.',
+  notifications_error_load: 'Не вдалося завантажити сповіщення.',
+  notification_kind_proposal_approved: 'Пропозицію схвалено',
+  notification_kind_proposal_rejected: 'Пропозицію відхилено',
+  notification_kind_page_published: 'Сторінку оновлено',
   // errors
   error_load_pages: 'Не вдалося завантажити список сторінок.',
   error_load_page: 'Не вдалося завантажити сторінку.',

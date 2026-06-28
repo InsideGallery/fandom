@@ -279,6 +279,15 @@ export const ru: DictShape = {
   watchlist_error_load: 'Не удалось загрузить список отслеживаемых страниц.',
   watch_error_follow: 'Не удалось подписаться на страницу.',
   watch_error_unfollow: 'Не удалось отписаться от страницы.',
+  // notifications
+  notifications_bell_label: 'Уведомления',
+  notifications_mark_all_read: 'Отметить все как прочитанные',
+  notifications_empty: 'Нет уведомлений.',
+  notifications_loading: 'Загрузка уведомлений.',
+  notifications_error_load: 'Не удалось загрузить уведомления.',
+  notification_kind_proposal_approved: 'Предложение одобрено',
+  notification_kind_proposal_rejected: 'Предложение отклонено',
+  notification_kind_page_published: 'Страница обновлена',
   // errors
   error_load_pages: 'Не удалось загрузить список страниц.',
   error_load_page: 'Не удалось загрузить страницу.',
