@@ -21,6 +21,7 @@ type (
 //	@Summary		Read public wiki link graph
 //	@Description	Return the full wiki link graph with nodes, edges, adjacency, backlinks, and inbound/outbound counts.
 //	@Description	The optional ?lang= query parameter filters nodes to one content language; omit for all languages.
+//	@Description	Each node carries an optional `categories` array (the page's categories) for colour-coding the graph by category.
 //	@Tags			Wiki Public
 //	@Produce		json
 //	@Param			lang	query		string	false	"Content language filter (en, uk, ru)"

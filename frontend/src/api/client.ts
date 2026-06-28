@@ -113,6 +113,7 @@ export type GraphNode = {
   stub: boolean;
   outbound_count: number;
   inbound_count: number;
+  categories?: string[];
 };
 
 export type GraphEdge = {

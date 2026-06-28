@@ -34,6 +34,21 @@ export const GRAPH = {
   missingRadius: 126,
 };
 
+// Legend-friendly palette for category colour-coding on the world map.
+// Colours are chosen to be distinct and readable against the light parchment background.
+export const MAP_PALETTE: string[] = [
+  '#2563eb', // blue
+  '#16a34a', // green
+  '#d97706', // amber
+  '#7c3aed', // violet
+  '#db2777', // pink
+  '#0891b2', // cyan
+  '#ea580c', // orange
+  '#65a30d', // lime
+  '#9333ea', // purple
+  '#0d9488', // teal
+];
+
 export const MAP = {
   defaultWidth: 800,
   defaultHeight: 600,

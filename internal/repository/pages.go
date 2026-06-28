@@ -306,6 +306,7 @@ type pageLinksProjection struct {
 	Title           string           `bson:"title"`
 	CurrentRevision string           `bson:"current_revision,omitempty"`
 	Links           []pageLinkRecord `bson:"links"`
+	Categories      []string         `bson:"categories,omitempty"`
 }
 
 // pageLinkRecord is the bson-tagged shape of a single link sub-document in a page revision.
@@ -569,6 +570,7 @@ func pageOutboundLinksPipeline(lang string) mongo.Pipeline {
 				{Key: "slug", Value: 1},
 				{Key: "title", Value: 1},
 				{Key: "current_revision", Value: 1},
+				{Key: "categories", Value: 1},
 				{Key: "links", Value: bson.D{{Key: "$ifNull", Value: bson.A{"$revision.links", bson.A{}}}}},
 			},
 		}},
@@ -686,6 +688,7 @@ func decodePageLinks(results []interface{}) []domaingraph.PageLinks {
 			Title:           proj.Title,
 			CurrentRevision: proj.CurrentRevision,
 			Links:           links,
+			Categories:      proj.Categories,
 		})
 	}
 

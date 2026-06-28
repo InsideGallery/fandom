@@ -594,7 +594,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Without category colour/filter, a whole-site graph of many countries/characters/cities is an undifferentiated hairball. Categories are the only grouping signal in the chosen model (ADR-0001), so the graph must carry and use them. Keep the backend change a pure additive projection field (no DTO/persistence coupling — honors ACK-062's separation rule).
 - References: `docs/adr/0001-categories-infobox-not-typed-entities.md`, `internal/domain/graph/service.go` (`PageLinks`, `Node`, `build`), `internal/repository/pages.go` (`ListOutboundLinks`), `internal/domain/page/entity.go` (`Categories`), ACK-040 (category model), `docs/aic.md` (R6, derived fields).
 - Backward compatibility: Yes (additive node field; existing graph consumers ignore it).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-075 (NEW): Route the map at /{lang}/map + main-page preview entry
 

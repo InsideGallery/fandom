@@ -23,6 +23,7 @@ type PageLinks struct {
 	Title           string
 	CurrentRevision string
 	Links           []markdown.Link
+	Categories      []string
 }
 
 type Service struct {
@@ -37,14 +38,15 @@ type Graph struct {
 }
 
 type Node struct {
-	ID            string `json:"id"`
-	PageID        string `json:"page_id,omitempty"`
-	Slug          string `json:"slug,omitempty"`
-	Title         string `json:"title"`
-	Missing       bool   `json:"missing"`
-	Stub          bool   `json:"stub"`
-	OutboundCount int    `json:"outbound_count"`
-	InboundCount  int    `json:"inbound_count"`
+	ID            string   `json:"id"`
+	PageID        string   `json:"page_id,omitempty"`
+	Slug          string   `json:"slug,omitempty"`
+	Title         string   `json:"title"`
+	Missing       bool     `json:"missing"`
+	Stub          bool     `json:"stub"`
+	OutboundCount int      `json:"outbound_count"`
+	InboundCount  int      `json:"inbound_count"`
+	Categories    []string `json:"categories,omitempty"`
 }
 
 type Edge struct {
@@ -248,12 +250,13 @@ func buildGraph(projections []PageLinks) builtGraph {
 
 		stub := strings.TrimSpace(projection.CurrentRevision) == ""
 		node := Node{
-			ID:      id,
-			PageID:  strings.TrimSpace(projection.ID),
-			Slug:    strings.TrimSpace(projection.Slug),
-			Title:   pageTitle(projection),
-			Missing: stub,
-			Stub:    stub,
+			ID:         id,
+			PageID:     strings.TrimSpace(projection.ID),
+			Slug:       strings.TrimSpace(projection.Slug),
+			Title:      pageTitle(projection),
+			Missing:    stub,
+			Stub:       stub,
+			Categories: projection.Categories,
 		}
 
 		nodes[id] = node

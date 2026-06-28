@@ -326,6 +326,58 @@ func TestNeighborhoodIncludesRelevantField(t *testing.T) {
 	}
 }
 
+func TestNodesCategoriesPopulatedFromProjection(t *testing.T) {
+	t.Parallel()
+
+	pages := []PageLinks{
+		{
+			ID: "page-alpha", Slug: "alpha", Title: "Alpha", CurrentRevision: "rev-a",
+			Categories: []string{"Персонажи", "Главные"},
+		},
+		{
+			ID: "page-beta", Slug: "beta", Title: "Beta", CurrentRevision: "rev-b",
+			Categories: []string{"Места"},
+		},
+		{
+			ID:    "page-stub",
+			Slug:  "stub",
+			Title: "Stub",
+			// no categories, no revision → stub
+		},
+	}
+
+	service := NewService(&graphTestRepository{pages: pages})
+
+	got, err := service.Full(context.Background(), "")
+	if err != nil {
+		t.Fatalf("Full() error = %v", err)
+	}
+
+	cases := []struct {
+		nodeID   string
+		wantCats []string
+	}{
+		{"alpha", []string{"Персонажи", "Главные"}},
+		{"beta", []string{"Места"}},
+		{"stub", nil},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.nodeID, func(t *testing.T) {
+			node := requireNode(t, got, tc.nodeID)
+			if len(node.Categories) != len(tc.wantCats) {
+				t.Fatalf("%s.Categories = %v, want %v", tc.nodeID, node.Categories, tc.wantCats)
+			}
+
+			for i, cat := range tc.wantCats {
+				if node.Categories[i] != cat {
+					t.Fatalf("%s.Categories[%d] = %q, want %q", tc.nodeID, i, node.Categories[i], cat)
+				}
+			}
+		})
+	}
+}
+
 func graphTestPages() []PageLinks {
 	return []PageLinks{
 		{

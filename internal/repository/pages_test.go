@@ -247,6 +247,88 @@ func TestPageCategoryQueryRejectsEmptyName(t *testing.T) {
 	}
 }
 
+func TestPageOutboundLinksPipelineIncludesCategories(t *testing.T) {
+	t.Parallel()
+
+	pipeline := pageOutboundLinksPipeline("")
+
+	var projectStage bson.D
+	for _, stage := range pipeline {
+		if stage[0].Key == "$project" {
+			projectStage, _ = stage[0].Value.(bson.D)
+			break
+		}
+	}
+
+	if projectStage == nil {
+		t.Fatal("$project stage not found in pipeline")
+	}
+
+	var hasCategories bool
+	for _, field := range projectStage {
+		if field.Key == "categories" {
+			hasCategories = true
+			break
+		}
+	}
+
+	if !hasCategories {
+		t.Fatalf("$project stage = %#v, missing categories field", projectStage)
+	}
+}
+
+func TestDecodePageLinksRoundTripsCategories(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name       string
+		projection pageLinksProjection
+		wantCats   []string
+	}{
+		{
+			name: "two categories",
+			projection: pageLinksProjection{
+				ID:              "page-1",
+				Slug:            "page-one",
+				Title:           "Page One",
+				CurrentRevision: "rev-1",
+				Categories:      []string{"Персонажи", "Герои"},
+			},
+			wantCats: []string{"Персонажи", "Герои"},
+		},
+		{
+			name: "no categories",
+			projection: pageLinksProjection{
+				ID:    "page-2",
+				Slug:  "page-two",
+				Title: "Page Two",
+			},
+			wantCats: nil,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := decodePageLinks([]interface{}{tc.projection})
+			if len(got) != 1 {
+				t.Fatalf("len = %d, want 1", len(got))
+			}
+
+			if len(got[0].Categories) != len(tc.wantCats) {
+				t.Fatalf("Categories = %v, want %v", got[0].Categories, tc.wantCats)
+			}
+
+			for i, cat := range tc.wantCats {
+				if got[0].Categories[i] != cat {
+					t.Fatalf("Categories[%d] = %q, want %q", i, got[0].Categories[i], cat)
+				}
+			}
+		})
+	}
+}
+
 func TestPagesCategoriesAggregationPipelineUnwindsAndGroups(t *testing.T) {
 	t.Parallel()
 

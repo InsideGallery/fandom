@@ -1,10 +1,12 @@
 import type { SimulationLinkDatum, SimulationNodeDatum } from 'd3-force';
 import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation } from 'd3-force';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { GraphNode, WikiGraph } from '@/api/client';
 import { buildPath, defaultLang } from '@/app/routes';
-import { MAP } from '@/config';
+import { MAP, MAP_PALETTE } from '@/config';
+import { CategoryFilter } from './CategoryFilter';
+import { categoryColor, extractCategories, isNodeActive } from './colors';
 import { hitTest } from './hitTest';
 
 export type SiteMapCanvasProps = {
@@ -33,6 +35,29 @@ export function SiteMapCanvas({ graph, lang = defaultLang, onNavigate }: SiteMap
   // Keep latest onNavigate without restarting the effect
   const onNavigateRef = useRef(onNavigate);
   onNavigateRef.current = onNavigate;
+
+  // Category filter state — null means "show all"
+  const allCategories = useMemo(() => extractCategories(graph.nodes), [graph]);
+  const [activeCategories, setActiveCategories] = useState<Set<string> | null>(null);
+
+  // Reset filter when graph identity changes (new fetch)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: graph prop identity is the intended signal
+  useEffect(() => {
+    setActiveCategories(null);
+  }, [graph]);
+
+  // Ref so draw() reads the latest filter without restarting the simulation
+  const activeCategoriesRef = useRef<Set<string> | null>(null);
+  activeCategoriesRef.current = activeCategories;
+
+  // draw function stored in a ref so the filter effect can call it after the simulation settles
+  const drawRef = useRef<(() => void) | null>(null);
+
+  // Redraw when filter changes without restarting the simulation (ref pattern)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: activeCategories change is the intended trigger; draw reads it via ref
+  useEffect(() => {
+    drawRef.current?.();
+  }, [activeCategories]);
 
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -68,32 +93,51 @@ export function SiteMapCanvas({ graph, lang = defaultLang, onNavigate }: SiteMap
     function draw() {
       if (!ctx) return;
 
+      const cats = activeCategoriesRef.current;
+
       ctx.clearRect(0, 0, width, height);
       ctx.save();
       ctx.translate(transform.x, transform.y);
       ctx.scale(transform.k, transform.k);
 
+      // Draw inactive edges (dim)
       ctx.beginPath();
       ctx.strokeStyle = muted;
-      ctx.globalAlpha = 0.4;
       ctx.lineWidth = 1;
+      ctx.globalAlpha = 0.08;
       for (const link of links) {
         const s = link.source;
         const t = link.target;
-        // d3-force resolves string IDs to node objects before first tick
         if (typeof s !== 'object' || s === null || typeof t !== 'object' || t === null) continue;
         if (s.x == null || s.y == null || t.x == null || t.y == null) continue;
+        if (isNodeActive(s, cats) && isNodeActive(t, cats)) continue;
         ctx.moveTo(s.x, s.y);
         ctx.lineTo(t.x, t.y);
       }
       ctx.stroke();
-      ctx.globalAlpha = 1;
 
+      // Draw active edges
+      ctx.beginPath();
+      ctx.globalAlpha = 0.4;
+      for (const link of links) {
+        const s = link.source;
+        const t = link.target;
+        if (typeof s !== 'object' || s === null || typeof t !== 'object' || t === null) continue;
+        if (s.x == null || s.y == null || t.x == null || t.y == null) continue;
+        if (!isNodeActive(s, cats) || !isNodeActive(t, cats)) continue;
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(t.x, t.y);
+      }
+      ctx.stroke();
+
+      // Draw nodes
       for (const node of nodes) {
         if (node.x == null || node.y == null) continue;
         const r = node.radius;
         const missing = isMissingNode(node);
+        const active = isNodeActive(node, cats);
 
+        ctx.globalAlpha = active ? 1 : 0.15;
         ctx.beginPath();
         ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
 
@@ -104,19 +148,22 @@ export function SiteMapCanvas({ graph, lang = defaultLang, onNavigate }: SiteMap
           ctx.stroke();
           ctx.setLineDash([]);
         } else {
-          ctx.fillStyle = crimson;
+          ctx.fillStyle = categoryColor(node.categories?.[0], MAP_PALETTE) ?? crimson;
           ctx.fill();
         }
 
-        if (r >= MAP.labelMinRadius) {
+        if (active && r >= MAP.labelMinRadius) {
           ctx.font = MAP.labelFont;
           ctx.fillStyle = ink;
           ctx.fillText(node.title, node.x + r + 3, node.y + 4);
         }
       }
 
+      ctx.globalAlpha = 1;
       ctx.restore();
     }
+
+    drawRef.current = draw;
 
     function canvasPoint(e: MouseEvent): { x: number; y: number } {
       const rect = canvas.getBoundingClientRect();
@@ -247,6 +294,7 @@ export function SiteMapCanvas({ graph, lang = defaultLang, onNavigate }: SiteMap
     window.addEventListener('mouseup', handleMouseUp);
 
     return () => {
+      drawRef.current = null;
       simulation.stop();
       canvas.removeEventListener('wheel', handleWheel);
       canvas.removeEventListener('mousedown', handleMouseDown);
@@ -261,20 +309,27 @@ export function SiteMapCanvas({ graph, lang = defaultLang, onNavigate }: SiteMap
   );
 
   return (
-    <div className="site-map-canvas-container">
-      <canvas
-        ref={canvasRef}
-        className="site-map-canvas"
-        data-testid="site-map-canvas"
-        aria-label="Карта мира"
+    <>
+      <CategoryFilter
+        categories={allCategories}
+        active={activeCategories}
+        onChange={setActiveCategories}
       />
-      <ul className="site-map-a11y-links" aria-label="Ссылки на страницы карты мира">
-        {navigableNodes.map((node) => (
-          <li key={node.id}>
-            <a href={buildPath({ kind: 'reader', slug: node.slug, lang })}>{node.title}</a>
-          </li>
-        ))}
-      </ul>
-    </div>
+      <div className="site-map-canvas-container">
+        <canvas
+          ref={canvasRef}
+          className="site-map-canvas"
+          data-testid="site-map-canvas"
+          aria-label="Карта мира"
+        />
+        <ul className="site-map-a11y-links" aria-label="Ссылки на страницы карты мира">
+          {navigableNodes.map((node) => (
+            <li key={node.id}>
+              <a href={buildPath({ kind: 'reader', slug: node.slug, lang })}>{node.title}</a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </>
   );
 }
