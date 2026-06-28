@@ -3,7 +3,7 @@ import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation } 
 import { useEffect, useRef } from 'react';
 
 import type { GraphNode, WikiGraph } from '@/api/client';
-import { MAP, MAP_PALETTE, MAP_PREVIEW } from '@/config';
+import { MAP, MAP_PREVIEW } from '@/config';
 import { useT } from '@/i18n/LocaleProvider';
 import { categoryColor } from './colors';
 import { useWikiGraph } from './useWikiGraph';
@@ -41,9 +41,9 @@ function PreviewCanvas({ graph }: PreviewCanvasProps) {
     if (!ctx) return;
 
     const rootStyle = getComputedStyle(document.documentElement);
-    const ink = rootStyle.getPropertyValue('--ink').trim() || '#17221f';
-    const muted = rootStyle.getPropertyValue('--muted').trim() || '#66736f';
-    const crimson = rootStyle.getPropertyValue('--crimson').trim() || '#9b2432';
+    const ink = rootStyle.getPropertyValue('--ink').trim() || MAP.fallbackColors.ink;
+    const muted = rootStyle.getPropertyValue('--muted').trim() || MAP.fallbackColors.muted;
+    const crimson = rootStyle.getPropertyValue('--crimson').trim() || MAP.fallbackColors.crimson;
 
     const w = MAP_PREVIEW.width;
     const h = MAP_PREVIEW.height;
@@ -107,7 +107,7 @@ function PreviewCanvas({ graph }: PreviewCanvasProps) {
         ctx.stroke();
         ctx.setLineDash([]);
       } else {
-        ctx.fillStyle = categoryColor(node.categories?.[0], MAP_PALETTE) ?? crimson;
+        ctx.fillStyle = categoryColor(node.categories?.[0], MAP.palette) ?? crimson;
         ctx.fill();
       }
     }

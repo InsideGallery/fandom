@@ -40,21 +40,6 @@ export const GRAPH = {
   missingRadius: 126,
 };
 
-// Legend-friendly palette for category colour-coding on the world map.
-// Colours are chosen to be distinct and readable against the light parchment background.
-export const MAP_PALETTE: string[] = [
-  '#2563eb', // blue
-  '#16a34a', // green
-  '#d97706', // amber
-  '#7c3aed', // violet
-  '#db2777', // pink
-  '#0891b2', // cyan
-  '#ea580c', // orange
-  '#65a30d', // lime
-  '#9333ea', // purple
-  '#0d9488', // teal
-];
-
 export const MAP = {
   defaultWidth: 800,
   defaultHeight: 600,
@@ -69,6 +54,25 @@ export const MAP = {
   alphaDecay: 0.028,
   zoomMin: 0.1,
   zoomMax: 8,
+  // CSS-token fallbacks used when getComputedStyle returns an empty string (e.g. SSR, test).
+  fallbackColors: {
+    ink: '#17221f',
+    muted: '#66736f',
+    crimson: '#9b2432',
+  },
+  // Legend-friendly palette for category colour-coding; distinct against the parchment background.
+  palette: [
+    '#2563eb', // blue
+    '#16a34a', // green
+    '#d97706', // amber
+    '#7c3aed', // violet
+    '#db2777', // pink
+    '#0891b2', // cyan
+    '#ea580c', // orange
+    '#65a30d', // lime
+    '#9333ea', // purple
+    '#0d9488', // teal
+  ],
 };
 
 export const MAP_PREVIEW = {

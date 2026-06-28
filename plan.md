@@ -1141,7 +1141,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: No-hardcoded-hex rule; copied `.env` should boot.
 - References: ACK-072, ACK-074, ACK-050.
 - Backward compatibility: Yes.
-- Status: TODO.
+- Status: DONE.
 
 ### Review notes (LOW / not yet TODO — promote if they bite)
 

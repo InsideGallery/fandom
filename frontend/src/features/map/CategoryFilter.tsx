@@ -1,4 +1,4 @@
-import { MAP_PALETTE } from '@/config';
+import { MAP } from '@/config';
 import { useT } from '@/i18n/LocaleProvider';
 
 import { categoryColor } from './colors';
@@ -40,7 +40,7 @@ export function CategoryFilter({ categories, active, onChange }: CategoryFilterP
         {t('map_filter_all')}
       </button>
       {categories.map((cat) => {
-        const color = categoryColor(cat, MAP_PALETTE);
+        const color = categoryColor(cat, MAP.palette);
         const isActive = active === null || active.has(cat);
         return (
           <button

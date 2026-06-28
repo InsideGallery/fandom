@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { GraphNode, WikiGraph } from '@/api/client';
 import { buildPath, defaultLang } from '@/app/routes';
-import { MAP, MAP_PALETTE } from '@/config';
+import { MAP } from '@/config';
 import { useT } from '@/i18n/LocaleProvider';
 import { CategoryFilter } from './CategoryFilter';
 import { categoryColor, extractCategories, isNodeActive } from './colors';
@@ -70,9 +70,9 @@ export function SiteMapCanvas({ graph, lang = defaultLang, onNavigate }: SiteMap
     if (!ctx) return;
 
     const rootStyle = getComputedStyle(document.documentElement);
-    const ink = rootStyle.getPropertyValue('--ink').trim() || '#17221f';
-    const muted = rootStyle.getPropertyValue('--muted').trim() || '#66736f';
-    const crimson = rootStyle.getPropertyValue('--crimson').trim() || '#9b2432';
+    const ink = rootStyle.getPropertyValue('--ink').trim() || MAP.fallbackColors.ink;
+    const muted = rootStyle.getPropertyValue('--muted').trim() || MAP.fallbackColors.muted;
+    const crimson = rootStyle.getPropertyValue('--crimson').trim() || MAP.fallbackColors.crimson;
 
     const width = canvas.clientWidth || MAP.defaultWidth;
     const height = canvas.clientHeight || MAP.defaultHeight;
@@ -150,7 +150,7 @@ export function SiteMapCanvas({ graph, lang = defaultLang, onNavigate }: SiteMap
           ctx.stroke();
           ctx.setLineDash([]);
         } else {
-          ctx.fillStyle = categoryColor(node.categories?.[0], MAP_PALETTE) ?? crimson;
+          ctx.fillStyle = categoryColor(node.categories?.[0], MAP.palette) ?? crimson;
           ctx.fill();
         }
 
