@@ -1,4 +1,12 @@
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 
 import { STORAGE_KEYS } from '@/config';
 
@@ -24,6 +32,10 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
       setLocaleState(code);
     }
   }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
 
   const value = useMemo(() => ({ locale, setLocale }), [locale, setLocale]);
 

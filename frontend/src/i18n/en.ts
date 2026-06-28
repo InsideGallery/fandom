@@ -11,6 +11,8 @@ export const en = {
   // sidebar / page list
   sidebar_aria_label: 'Pages',
   sidebar_nav_label: 'Page list',
+  // locale switcher
+  lang_switcher_label: 'UI language',
   // top bar / search
   search_placeholder: 'Search',
   search_no_results: 'No results.',

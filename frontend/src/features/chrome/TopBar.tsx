@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 
 import { SITE } from '@/config';
-import { useT } from '@/i18n/LocaleProvider';
+import { locales } from '@/i18n';
+import { useLocale, useT } from '@/i18n/LocaleProvider';
 
 export type TopBarProps = {
   query: string;
@@ -19,6 +20,7 @@ export function TopBar({
   personalTools,
 }: TopBarProps) {
   const t = useT();
+  const { locale, setLocale } = useLocale();
 
   return (
     <header className="global-bar">
@@ -44,6 +46,19 @@ export function TopBar({
           onChange={(event) => onQueryChange(event.target.value)}
         />
       </label>
+
+      <select
+        aria-label={t('lang_switcher_label')}
+        className="lang-switcher"
+        value={locale}
+        onChange={(event) => setLocale(event.target.value)}
+      >
+        {locales.map((entry) => (
+          <option key={entry.code} value={entry.code}>
+            {entry.label}
+          </option>
+        ))}
+      </select>
 
       {personalTools}
     </header>

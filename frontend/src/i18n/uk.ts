@@ -13,6 +13,8 @@ export const uk: DictShape = {
   // sidebar / page list
   sidebar_aria_label: 'Сторінки',
   sidebar_nav_label: 'Список сторінок',
+  // locale switcher
+  lang_switcher_label: 'Мова інтерфейсу',
   // top bar / search
   search_placeholder: 'Пошук',
   search_no_results: 'Нічого не знайдено.',

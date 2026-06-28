@@ -30,6 +30,10 @@ copy-pasted `InsideGallery/backend-ig` packages — to keep build-and-run cost n
   **whole-site graph map** ("Карта мира", `/map`) — a force-directed, pan/zoom view of every page, colour-coded by
   category, reached from the left nav rail or via the static preview block on the main page.
 - Full-text / title search, Russian-collated page lists.
+- **UI language switcher** in the global top bar: readers can switch the wiki chrome between English, Ukrainian, and
+  Russian without changing the content language they are reading (ADR-0003 — UI locale and content locale are
+  independent). The selection persists in `localStorage` and syncs `<html lang>` for accessibility. Supported locales
+  are driven by the i18n registry (`frontend/src/i18n/index.ts`) — adding a fourth locale requires one registry entry.
 - *(in progress)* **Categories** (the way countries / characters / cities / history are organized — no rigid page types),
   **redirects/aliases**, a **main page that is itself a normal editable wiki page**, and **multi-language** content
   (English-base UI switchable to Ukrainian/Russian; `/{lang}/pages/{slug}` URLs; missing translations invite a proposal,

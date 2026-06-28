@@ -654,7 +654,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Lets readers/contributors use the wiki in English/Ukrainian/Russian (and future locales) regardless of which content language they are reading — the visible payoff of Phase 16. Keeping it chrome-only avoids conflating it with content translation (a frequent source of bugs the ADR guards against).
 - References: `docs/adr/0003-language-url-scheme-and-english-base.md`, `frontend/src/i18n/index.ts` (registry, ACK-080), `frontend/src/features/chrome/TopBar.tsx` (ACK-030), CLAUDE.md §6.
 - Backward compatibility: Yes (additive control; default English preserves ACK-081 behavior).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-083 (NEW): Seed an English main page in the main page's translation group
 
