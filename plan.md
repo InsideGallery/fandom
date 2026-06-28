@@ -556,7 +556,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: `d3-force` is the accepted lock-in (ADR-0002) that makes an Obsidian-grade layout feasible without hand-rolling physics; isolating the dependency add + data fetch in one tiny task keeps the heavier rendering task (ACK-072) focused.
 - References: `docs/adr/0002-full-site-map-graph-d3-force.md`, `frontend/src/api/client.ts:159` (`getWikiGraph`/`/graph`), `internal/handlers/graph.go` (`GetWikiGraph`), CLAUDE.md §6 (config, no scattered literals).
 - Backward compatibility: Yes (additive; nothing renders the graph yet).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-072 (NEW): SiteMapCanvas — d3-force simulation rendered on Canvas (static)
 
