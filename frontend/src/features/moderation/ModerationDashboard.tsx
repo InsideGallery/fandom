@@ -76,6 +76,11 @@ export function ModerationDashboard({
         setNextCursor(result.next_cursor ?? null);
       } catch (error) {
         if (!cancelled) {
+          if (isUnauthorizedError(error)) {
+            auth.onUnauthorized();
+            return;
+          }
+
           setListError(errorMessage(error, 'Не удалось загрузить очередь модерации.'));
         }
       } finally {
@@ -90,7 +95,7 @@ export function ModerationDashboard({
     return () => {
       cancelled = true;
     };
-  }, [api, canModerate]);
+  }, [api, canModerate, auth.onUnauthorized]);
 
   useEffect(() => {
     if (!canModerate || !activeProposalID) {
@@ -115,6 +120,11 @@ export function ModerationDashboard({
         }
       } catch (error) {
         if (!cancelled) {
+          if (isUnauthorizedError(error)) {
+            auth.onUnauthorized();
+            return;
+          }
+
           setDiffError(errorMessage(error, 'Не удалось загрузить diff предложения.'));
         }
       } finally {
@@ -129,7 +139,7 @@ export function ModerationDashboard({
     return () => {
       cancelled = true;
     };
-  }, [activeProposalID, api, canModerate]);
+  }, [activeProposalID, api, canModerate, auth.onUnauthorized]);
 
   async function loadMore() {
     if (!nextCursor || isLoadingMore) {
@@ -148,6 +158,11 @@ export function ModerationDashboard({
       setProposals((current) => appendUniqueProposals(current, result.proposals));
       setNextCursor(result.next_cursor ?? null);
     } catch (error) {
+      if (isUnauthorizedError(error)) {
+        auth.onUnauthorized();
+        return;
+      }
+
       setListError(errorMessage(error, 'Не удалось загрузить следующую страницу.'));
     } finally {
       setIsLoadingMore(false);
@@ -192,6 +207,12 @@ export function ModerationDashboard({
       setProposals((current) => current.filter((proposal) => proposal.id !== activeProposalID));
       onSelectProposal?.(nextProposalID);
     } catch (error) {
+      if (isUnauthorizedError(error)) {
+        setDecisionError('Сессия истекла. Войдите снова.');
+        auth.onUnauthorized();
+        return;
+      }
+
       setDecisionError(errorMessage(error, 'Не удалось сохранить решение.'));
     } finally {
       setDecisionMode(null);
@@ -363,6 +384,15 @@ function ModerationHeader({ action }: { action?: ReactNode }) {
 
       {action ? <div className="editor-header-actions">{action}</div> : null}
     </header>
+  );
+}
+
+function isUnauthorizedError(error: unknown): boolean {
+  return (
+    Boolean(error) &&
+    typeof error === 'object' &&
+    'status' in (error as object) &&
+    (error as { status: number }).status === 401
   );
 }
 

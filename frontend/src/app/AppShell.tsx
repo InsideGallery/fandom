@@ -75,7 +75,9 @@ function AppShell() {
   const recentPages = useMemo(() => sortPagesByUpdatedDesc(pageList), [pageList]);
   const homeSlug = mainPageSlug || sortedPages[0]?.slug;
   const sidebarPages = query.trim() && searchResults ? searchResults : sortedPages;
-  const canModerate = hasModeratorScope(auth.account);
+  // Suppress account until token validation resolves to avoid a flash of stale auth state.
+  const validatedAccount = auth.status !== 'loading' ? auth.account : null;
+  const canModerate = hasModeratorScope(validatedAccount);
   const graphToggleLabel = pageGraph
     ? `Связи ${pageGraph.center.outbound_count}/${pageGraph.center.inbound_count}`
     : 'Связи';
@@ -398,7 +400,7 @@ function AppShell() {
         onNavigateHome={navigateHome}
         personalTools={
           <AuthPanel
-            account={auth.account}
+            account={validatedAccount}
             canModerate={canModerate}
             pendingProposals={pendingProposals}
             variant="bar"

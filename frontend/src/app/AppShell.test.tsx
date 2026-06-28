@@ -9,6 +9,7 @@ import type {
   PageSummary,
   SiteInfo,
 } from '@/api/client';
+import { STORAGE_KEYS } from '@/config';
 import { AuthProvider } from '@/features/auth/AuthContext';
 
 import AppShell from './AppShell';
@@ -16,11 +17,13 @@ import AppShell from './AppShell';
 describe('AppShell', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/');
+    localStorage.clear();
     vi.stubGlobal('fetch', vi.fn(mockWikiFetch));
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    localStorage.clear();
   });
 
   it('renders the API-backed reader shell and searches pages', async () => {
@@ -94,6 +97,76 @@ describe('AppShell', () => {
     );
 
     expect(await screen.findAllByRole('heading', { name: 'Виренор', level: 1 })).toHaveLength(2);
+  });
+
+  it('clears auth and shows login when propose returns 401', async () => {
+    // Seed a stored session so the user appears logged in after validation.
+    localStorage.setItem(STORAGE_KEYS.authToken, 'valid-jwt');
+    localStorage.setItem(
+      STORAGE_KEYS.authAccount,
+      JSON.stringify({ id: 'u1', email: 'user@example.com', role_id: 'contributor' }),
+    );
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: Parameters<typeof fetch>[0]) => {
+        const url = requestURL(input);
+
+        if (url === '/api/v1/auth/me') {
+          // Token validates OK so the user is shown as logged in.
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                ok: true,
+                data: { id: 'u1', email: 'user@example.com', role_id: 'contributor', scopes: [] },
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            ),
+          );
+        }
+
+        if (url === '/api/v1/wiki/proposals') {
+          // Simulate expired token on the proposal endpoint.
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ ok: false, error: { message: 'invalid or expired token' } }),
+              { status: 401, headers: { 'Content-Type': 'application/json' } },
+            ),
+          );
+        }
+
+        return mockWikiFetch(input);
+      }),
+    );
+
+    window.history.replaceState(null, '', '/propose');
+
+    render(
+      <AuthProvider>
+        <AppShell />
+      </AuthProvider>,
+    );
+
+    // Wait for token validation to complete — user email should appear in the global bar.
+    await waitFor(() => {
+      expect(screen.getByText('user@example.com')).toBeInTheDocument();
+    });
+
+    // Fill in and submit the proposal form.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Название' }), {
+      target: { value: 'Test Page' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Markdown' }), {
+      target: { value: '# Test' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить предложение' }));
+
+    // After the 401, auth should be cleared → session expired error shown, storage cleared.
+    await waitFor(() => {
+      expect(screen.getByText('Сессия истекла. Войдите снова.')).toBeInTheDocument();
+    });
+
+    expect(localStorage.getItem(STORAGE_KEYS.authToken)).toBeNull();
   });
 
   it('renders the all pages, categories, and recent changes routes', async () => {

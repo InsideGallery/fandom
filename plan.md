@@ -520,7 +520,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: A logged-in UI backed by an unvalidated token makes a normal, expected condition (8 h expiry, or a dev restart with a changed `WIKI_JWT_SECRET`) look like a broken propose flow — exactly the `invalid or expired token` confusion observed locally. Validating on load and treating 401 as “session expired → re-login” aligns the client with the server's snapshot-at-login, no-revocation model (H5/R5) and is a small, self-contained frontend fix.
 - References: `frontend/src/features/auth/AuthContext.tsx:101-115,25,70-72`, `frontend/src/features/auth/api.ts:63,87` (`me`), `frontend/src/api/client.ts:118-124`, `frontend/src/features/propose/api.ts:95,105-111`, `pkg/middlewares/email_jwt.go:76-89` (the 401 source), `pkg/middlewares/claims.go:37` (8 h TTL), `docs/aic.md` (H5, R5).
 - Backward compatibility: Yes (frontend-only; a valid session behaves exactly as today, an invalid one now self-clears instead of dead-ending).
-- Status: TODO.
+- Status: DONE.
 
 ---
 

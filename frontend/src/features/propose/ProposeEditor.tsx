@@ -108,6 +108,12 @@ export function ProposeEditor({
       setSubmittedProposal(proposal);
       onSubmitted?.(proposal);
     } catch (error) {
+      if (isUnauthorizedError(error)) {
+        setSubmitError('Сессия истекла. Войдите снова.');
+        auth.onUnauthorized();
+        return;
+      }
+
       setSubmitError(errorMessage(error, 'Не удалось отправить предложение.'));
     } finally {
       setIsSubmitting(false);
@@ -130,6 +136,11 @@ export function ProposeEditor({
       setUploadedMedia((current) => [media, ...current]);
       setMarkdown((current) => appendImageMarkdown(current, file.name, media.url));
     } catch (error) {
+      if (isUnauthorizedError(error)) {
+        auth.onUnauthorized();
+        return;
+      }
+
       setUploadError(errorMessage(error, 'Не удалось загрузить изображение.'));
     } finally {
       setIsUploading(false);
@@ -282,6 +293,15 @@ export function ProposeEditor({
         </div>
       </form>
     </section>
+  );
+}
+
+function isUnauthorizedError(error: unknown): boolean {
+  return (
+    Boolean(error) &&
+    typeof error === 'object' &&
+    'status' in (error as object) &&
+    (error as { status: number }).status === 401
   );
 }
 
