@@ -894,7 +894,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Without an image-build workflow there is nothing to deploy; matching the siblings' tag-based GHCR build keeps releases reproducible and version-pinned (no floating `latest`, consistent with ACK-052).
 - References: `../brf.im/.github/workflows/deploy.yml` (docker build/push template), `../backend-ig/.github/workflows/deploy.yml` + `../backend-ig/Makefile` (release-* targets, private-module handling), `fandom/Containerfile`, `fandom/.github/workflows/ci.yml`, `docs/aic.md` (H11).
 - Backward compatibility: Yes (additive workflow; CI gate unchanged).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-131 (NEW): GitHub Actions — autodeploy job that bumps the central k8s repo
 

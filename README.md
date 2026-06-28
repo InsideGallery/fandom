@@ -137,6 +137,19 @@ and no usable secret defaults ship; `.env` is gitignored.
 | `frontend/` | React 19 + Vite SPA. |
 | `deploy/helm/` · `compose.yaml` | Kubernetes chart; local Compose. |
 
+## Deployment
+
+Releases are shipped by pushing a semver tag — no branch merge, no manual workflow dispatch:
+
+```bash
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+`.github/workflows/deploy.yml` then builds the `Containerfile` and pushes a version-pinned image to GHCR (`ghcr.io/insidegallery/fandom-wiki:v1.2.3`). There is no `latest` tag. The image is deployed to Kubernetes via Helm (`deploy/helm/`).
+
+Two repository secrets are required: `GIT_TOKEN` (private Go module auth + fallback GHCR login) and `DEPLOY_GHCR_TOKEN` (preferred GHCR push token). Full setup, rollback, and Helm upgrade instructions are in [`docs/runbook-deploy.md`](docs/runbook-deploy.md).
+
 ## Development
 
 Backend (from `fandom/`): `go build ./...`, `go test ./...`, `go test -race -count=1 ./...`, `golangci-lint run ./...`.
@@ -236,4 +249,4 @@ rendering of notices is introduced, they should move to the locale dictionaries 
 - Agent conventions & engineering rules: [`AGENTS.md`](AGENTS.md), plus house standards
   [`../core/AGENTS.md`](../core/AGENTS.md) and [`../backend-ig/AGENTS.md`](../backend-ig/AGENTS.md).
 - Executable task queue: [`plan.md`](plan.md); task format: [`plan-format.md`](plan-format.md).
-- Operations: [`docs/runbook-backup-restore.md`](docs/runbook-backup-restore.md), [`docs/runbook-secrets.md`](docs/runbook-secrets.md).
+- Operations: [`docs/runbook-deploy.md`](docs/runbook-deploy.md) (release-by-tag procedure + required secrets), [`docs/runbook-backup-restore.md`](docs/runbook-backup-restore.md), [`docs/runbook-secrets.md`](docs/runbook-secrets.md).
