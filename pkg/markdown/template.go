@@ -52,6 +52,15 @@ func NewRegistry(fsys fs.FS) (Registry, error) {
 	return Registry{set: tmpl}, nil
 }
 
+// allowedNotices maps the short notice names used in the `notices:` frontmatter key to
+// their repo-embedded template names. Unknown names are silently ignored to preserve the
+// trusted-template boundary (ADR-0004). This is the single authoritative list.
+var allowedNotices = map[string]string{
+	"stub":           "notice_stub",
+	"needs-citation": "notice_needs_citation",
+	"spoiler":        "notice_spoiler",
+}
+
 // categoryInfoboxTemplates maps a page's primary category name to the infobox template
 // to auto-select when no explicit "infobox:" frontmatter key is set. Keep this map as
 // the single authoritative mapping (ADR-0004 §Selection).
@@ -133,7 +142,12 @@ func ExpandTemplates(source string, registry Registry) (string, error) {
 	}
 
 	for _, name := range toStringSlice(data["notices"]) {
-		out, err := execTemplate(registry.set, name, data)
+		tmplName, ok := allowedNotices[name]
+		if !ok {
+			continue // unknown notice names are silently ignored (ADR-0004 trust boundary)
+		}
+
+		out, err := execTemplate(registry.set, tmplName, data)
 		if err != nil {
 			return "", fmt.Errorf("notice template %q: %w", name, err)
 		}

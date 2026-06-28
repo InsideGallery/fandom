@@ -201,6 +201,32 @@ home: Аккардион
 The `Персонажи` category auto-selects `infobox_character`, which emits fact-grid lines for the recognised fields in
 semantic order. Fields not in the template's list (e.g. custom keys) are shown by the standard frontmatter extraction.
 
+## Notice banners frontmatter reference
+
+Pages can opt in to maintenance banners via the `notices:` frontmatter key. Banners are prepended below the infobox
+(if any) and rendered as styled blockquote callouts. Unknown notice names are silently ignored.
+
+**Allowed values** (`notices:` is a YAML list; any combination is valid):
+
+| Key | Meaning | Template |
+|-----|---------|----------|
+| `stub` | Article is incomplete — needs expansion | `pkg/markdown/templates/notice_stub.tmpl` |
+| `needs-citation` | Claims lack citations | `pkg/markdown/templates/notice_needs_citation.tmpl` |
+| `spoiler` | Article contains spoilers | `pkg/markdown/templates/notice_spoiler.tmpl` |
+
+**Example:**
+
+```yaml
+---
+categories: [Персонажи]
+notices: [stub, needs-citation]
+---
+```
+
+**i18n note:** The notice text strings ("Заготовка.", "Требуются источники.", "Спойлер.") are currently embedded in
+the server-side template files (`pkg/markdown/templates/`). They are a future i18n surface — when client-side
+rendering of notices is introduced, they should move to the locale dictionaries under `frontend/src/i18n/`.
+
 ## Documentation map
 
 - Product overview: this `README.md`.

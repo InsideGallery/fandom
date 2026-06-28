@@ -123,7 +123,7 @@ func writeNodeText(buffer *bytes.Buffer, source []byte, node ast.Node) {
 }
 
 var (
-	allowedClassPattern = regexp.MustCompile(`^(wiki-link|missing-link|fact-grid)$`)
+	allowedClassPattern = regexp.MustCompile(`^(wiki-link|missing-link|fact-grid|wiki-notice--(stub|needs-citation|spoiler))$`)
 	headingIDPattern    = regexp.MustCompile(`^[A-Za-z0-9_\-:.]+$`)
 	lazyLoadingPattern  = regexp.MustCompile(`^lazy$`)
 )

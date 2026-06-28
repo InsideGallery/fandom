@@ -737,7 +737,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Stub/needs-citation/spoiler banners are standard wiki maintenance affordances and a cheap payoff of the ACK-100 engine; keeping the set small and allow-listed preserves the trusted-template boundary (ADR-0004).
 - References: `docs/adr/0004-infoboxes-and-templates-via-trusted-go-templates.md`, ACK-100, `frontend/src/styles/tokens.css`, ACK-081 (i18n).
 - Backward compatibility: Yes (additive; no notices unless frontmatter opts in).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-103 (NEW): Recent changes — read API + "Свежие правки" UI
 

@@ -625,6 +625,21 @@ a {
   border-left: 3px solid var(--gold);
 }
 
+.wiki-notice--stub {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.wiki-notice--needs-citation {
+  color: var(--gold);
+  font-weight: 700;
+}
+
+.wiki-notice--spoiler {
+  color: var(--crimson);
+  font-weight: 700;
+}
+
 .note-body code {
   padding: 0.12em 0.28em;
   background: rgb(21 60 52 / 9%);

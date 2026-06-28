@@ -51,8 +51,8 @@ func TestExpandTemplates(t *testing.T) {
 		{
 			name: "prepends notice templates in declared order",
 			files: map[string]string{
-				"stub.tmpl":    "> stub notice\n",
-				"spoiler.tmpl": "> spoiler notice\n",
+				"notice_stub.tmpl":    "> stub notice\n",
+				"notice_spoiler.tmpl": "> spoiler notice\n",
 			},
 			source: "---\nnotices: [stub, spoiler]\n---\n\n# Body",
 			wantIn: "> stub notice",
@@ -60,10 +60,18 @@ func TestExpandTemplates(t *testing.T) {
 		{
 			name: "notice template output appears before body",
 			files: map[string]string{
-				"warn.tmpl": "> WARNING\n",
+				"notice_stub.tmpl": "> WARNING\n",
 			},
-			source: "---\nnotices: [warn]\n---\n\n# Body",
+			source: "---\nnotices: [stub]\n---\n\n# Body",
 			wantIn: "> WARNING",
+		},
+		{
+			name: "unknown notice name is silently ignored by allowlist",
+			files: map[string]string{
+				"notice_hack.tmpl": "> should not appear\n",
+			},
+			source: "---\nnotices: [hack]\n---\n\n# Body",
+			// "hack" is not in allowedNotices; template must not execute
 		},
 		{
 			name:   "no template keys returns source unchanged",
