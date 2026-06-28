@@ -1,6 +1,7 @@
 package mongomigrate
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"testing"
 
@@ -220,6 +221,103 @@ func TestLoadRepositoryIndexContracts_ContainTTLAndOptionBaseline(t *testing.T) 
 			{Field: "slug", Order: "text"},
 		},
 	})
+
+	redirectContract, found := byCollectionAndName["pages.redirect_target_1"]
+	if !found {
+		t.Fatal("missing index contract pages.redirect_target_1")
+	}
+
+	if len(redirectContract.PartialFilterExpression) == 0 {
+		t.Fatal("pages.redirect_target_1 contract has no PartialFilterExpression")
+	}
+}
+
+func TestBuildIndexContracts_PartialFilterExpressionPreserved(t *testing.T) {
+	t.Parallel()
+
+	partialFilterJSON := json.RawMessage(`{"redirect_target": {"$exists": true}}`)
+
+	migrations := []migrationFile{
+		{
+			migrationSpec: migrationSpec{
+				ID:          "202606300004",
+				Description: "partial index",
+				Operations: []operationSpec{
+					{
+						Type:                    "create_index",
+						Collection:              "pages",
+						Name:                    "redirect_target_1",
+						Keys:                    []indexKeySpec{{Field: "redirect_target", Order: 1}},
+						PartialFilterExpression: partialFilterJSON,
+					},
+				},
+			},
+		},
+	}
+
+	contracts, err := buildIndexContracts(migrations)
+	if err != nil {
+		t.Fatalf("buildIndexContracts() error = %v", err)
+	}
+
+	if len(contracts) != 1 {
+		t.Fatalf("expected 1 contract, got %d", len(contracts))
+	}
+
+	if len(contracts[0].PartialFilterExpression) == 0 {
+		t.Fatal("expected PartialFilterExpression to be populated in IndexContract")
+	}
+}
+
+func TestIndexContractsEqual_PartialFilterExpressionMismatch(t *testing.T) {
+	t.Parallel()
+
+	makeContract := func(filterJSON string) IndexContract {
+		op := operationSpec{
+			Type:                    "create_index",
+			Collection:              "pages",
+			Name:                    "redirect_target_1",
+			Keys:                    []indexKeySpec{{Field: "redirect_target", Order: 1}},
+			PartialFilterExpression: json.RawMessage(filterJSON),
+		}
+
+		m := []migrationFile{
+			{
+				migrationSpec: migrationSpec{
+					ID:          "x",
+					Description: "x",
+					Operations:  []operationSpec{op},
+				},
+			},
+		}
+
+		contracts, err := buildIndexContracts(m)
+		if err != nil {
+			t.Fatalf("buildIndexContracts: %v", err)
+		}
+
+		return contracts[0]
+	}
+
+	same := makeContract(`{"redirect_target": {"$exists": true}}`)
+	differentFilter := makeContract(`{"redirect_target": {"$exists": false}}`)
+	noFilter := IndexContract{
+		Collection: "pages",
+		Name:       "redirect_target_1",
+		Keys:       []IndexKeyContract{{Field: "redirect_target", Order: 1}},
+	}
+
+	if !indexContractsEqual(same, same) {
+		t.Fatal("same contract should be equal to itself")
+	}
+
+	if indexContractsEqual(same, differentFilter) {
+		t.Fatal("contracts with different partial filter expressions should not be equal")
+	}
+
+	if indexContractsEqual(same, noFilter) {
+		t.Fatal("contract with partial filter should not equal contract without")
+	}
 }
 
 func assertIndexContract(t *testing.T, contracts map[string]IndexContract, expected IndexContract) {

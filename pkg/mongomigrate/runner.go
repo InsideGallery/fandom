@@ -85,16 +85,17 @@ type migrationSpec struct {
 }
 
 type operationSpec struct {
-	Type               string          `json:"type"`
-	Collection         string          `json:"collection"`
-	Name               string          `json:"name"`
-	Keys               []indexKeySpec  `json:"keys"`
-	Unique             bool            `json:"unique,omitempty"`
-	Sparse             bool            `json:"sparse,omitempty"`
-	Upsert             bool            `json:"upsert,omitempty"`
-	ExpireAfterSeconds *int32          `json:"expire_after_seconds,omitempty"`
-	Filter             json.RawMessage `json:"filter,omitempty"`
-	Update             json.RawMessage `json:"update,omitempty"`
+	Type                    string          `json:"type"`
+	Collection              string          `json:"collection"`
+	Name                    string          `json:"name"`
+	Keys                    []indexKeySpec  `json:"keys"`
+	Unique                  bool            `json:"unique,omitempty"`
+	Sparse                  bool            `json:"sparse,omitempty"`
+	Upsert                  bool            `json:"upsert,omitempty"`
+	ExpireAfterSeconds      *int32          `json:"expire_after_seconds,omitempty"`
+	PartialFilterExpression json.RawMessage `json:"partial_filter_expression,omitempty"`
+	Filter                  json.RawMessage `json:"filter,omitempty"`
+	Update                  json.RawMessage `json:"update,omitempty"`
 }
 
 type indexKeySpec struct {
@@ -265,6 +266,8 @@ func (r *Runner) applyOperation(ctx context.Context, operation operationSpec) er
 	switch operation.Type {
 	case "create_index":
 		return r.createIndex(ctx, operation)
+	case "drop_index":
+		return r.dropIndex(ctx, operation)
 	case "update_many":
 		return r.updateMany(ctx, operation)
 	case "update_one":
@@ -294,6 +297,15 @@ func (r *Runner) createIndex(ctx context.Context, operation operationSpec) error
 		indexOptions.SetExpireAfterSeconds(*operation.ExpireAfterSeconds)
 	}
 
+	if len(bytes.TrimSpace(operation.PartialFilterExpression)) > 0 {
+		partialFilter, err := decodeBSONDocument(operation.PartialFilterExpression)
+		if err != nil {
+			return fmt.Errorf("decode partial_filter_expression for index %q: %w", operation.Name, err)
+		}
+
+		indexOptions.SetPartialFilterExpression(partialFilter)
+	}
+
 	collection := r.client.Collection(operation.Collection)
 
 	_, err := collection.Indexes().CreateOne(ctx, mongo.IndexModel{
@@ -302,6 +314,21 @@ func (r *Runner) createIndex(ctx context.Context, operation operationSpec) error
 	})
 	if err != nil {
 		return fmt.Errorf("create index %q on %s: %w", operation.Name, operation.Collection, err)
+	}
+
+	return nil
+}
+
+func (r *Runner) dropIndex(ctx context.Context, operation operationSpec) error {
+	collection := r.client.Collection(operation.Collection)
+
+	if _, err := collection.Indexes().DropOne(ctx, operation.Name); err != nil {
+		// Treat "index not found" as a no-op so the operation is idempotent.
+		if strings.Contains(err.Error(), "index not found") {
+			return nil
+		}
+
+		return fmt.Errorf("drop index %q on %s: %w", operation.Name, operation.Collection, err)
 	}
 
 	return nil
@@ -515,6 +542,8 @@ func validateOperation(operation operationSpec) error {
 	switch operation.Type {
 	case "create_index":
 		return validateCreateIndexOperation(operation)
+	case "drop_index":
+		return validateDropIndexOperation(operation)
 	case "update_many":
 		return validateUpdateManyOperation(operation)
 	case "update_one":
@@ -581,6 +610,18 @@ func validateNumericIndexOrder(value int) (int, error) {
 	}
 
 	return 0, fmt.Errorf("must be 1, -1, or text")
+}
+
+func validateDropIndexOperation(operation operationSpec) error {
+	if strings.TrimSpace(operation.Collection) == "" {
+		return fmt.Errorf("collection is required")
+	}
+
+	if strings.TrimSpace(operation.Name) == "" {
+		return fmt.Errorf("name is required")
+	}
+
+	return nil
 }
 
 func validateUpdateManyOperation(operation operationSpec) error {

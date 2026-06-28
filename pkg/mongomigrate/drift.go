@@ -1,6 +1,7 @@
 package mongomigrate
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"sort"
@@ -26,6 +27,10 @@ type IndexContract struct {
 	Unique             bool
 	Sparse             bool
 	ExpireAfterSeconds *int32
+	// PartialFilterExpression holds the raw BSON of the partial index filter, if any.
+	// mongo.IndexSpecification (v1) does not expose this field, so live drift comparison
+	// against MongoDB is not possible; this field is used for contract equality checks only.
+	PartialFilterExpression bson.Raw
 }
 
 // IndexMismatch describes option/key mismatches for an index that exists by name.
@@ -161,6 +166,20 @@ func buildIndexContracts(migrations []migrationFile) ([]IndexContract, error) {
 				contract.ExpireAfterSeconds = &expireAfterSeconds
 			}
 
+			if len(bytes.TrimSpace(operation.PartialFilterExpression)) > 0 {
+				partialFilter, err := decodeBSONDocument(operation.PartialFilterExpression)
+				if err != nil {
+					return nil, fmt.Errorf("decode partial_filter_expression for %s.%s: %w", operation.Collection, operation.Name, err)
+				}
+
+				raw, err := bson.Marshal(partialFilter)
+				if err != nil {
+					return nil, fmt.Errorf("marshal partial_filter_expression for %s.%s: %w", operation.Collection, operation.Name, err)
+				}
+
+				contract.PartialFilterExpression = raw
+			}
+
 			indexKey := key{
 				collection: contract.Collection,
 				name:       contract.Name,
@@ -240,7 +259,7 @@ func indexContractsEqual(left, right IndexContract) bool {
 		}
 	}
 
-	return true
+	return bytes.Equal(left.PartialFilterExpression, right.PartialFilterExpression)
 }
 
 func compareIndexContractAgainstSpecification(

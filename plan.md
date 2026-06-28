@@ -1105,7 +1105,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Fresh installs build the partial index only via `EnsureIndexes`; the migration history is incomplete and the runner can't express partial indexes.
 - References: ACK-044, `internal/repository/pages.go` (`redirect_target_1`), `pkg/mongomigrate/runner.go`.
 - Backward compatibility: Yes (additive).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-153 (REVIEW, MED): Extract the remaining hardcoded UI strings into i18n (ACK-081 gaps)
 

@@ -1,0 +1,18 @@
+{
+  "id": "202606300004",
+  "description": "add pages redirect_target partial index (mirrors EnsureIndexes ACK-044)",
+  "operations": [
+    {
+      "type": "create_index",
+      "collection": "pages",
+      "name": "redirect_target_1",
+      "keys": [
+        {
+          "field": "redirect_target",
+          "order": 1
+        }
+      ],
+      "partial_filter_expression": {"redirect_target": {"$exists": true}}
+    }
+  ]
+}

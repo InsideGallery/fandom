@@ -443,6 +443,87 @@ func TestLoadMigrations_TextIndexValid(t *testing.T) {
 	}
 }
 
+func TestLoadMigrations_PartialFilterExpressionValid(t *testing.T) {
+	t.Parallel()
+
+	directory := t.TempDir()
+
+	writeMigrationFile(t, directory, "202606300004_redirect_target.json", `{
+  "id": "202606300004",
+  "description": "add pages redirect_target partial index",
+  "operations": [
+    {
+      "type": "create_index",
+      "collection": "pages",
+      "name": "redirect_target_1",
+      "keys": [{"field": "redirect_target", "order": 1}],
+      "partial_filter_expression": {"redirect_target": {"$exists": true}}
+    }
+  ]
+}`)
+
+	migrations, err := loadMigrations(directory)
+	if err != nil {
+		t.Fatalf("expected valid partial index migration, got error: %v", err)
+	}
+
+	if len(migrations) != 1 {
+		t.Fatalf("expected 1 migration, got %d", len(migrations))
+	}
+
+	op := migrations[0].Operations[0]
+
+	if len(op.PartialFilterExpression) == 0 {
+		t.Fatal("expected partial_filter_expression to be populated")
+	}
+}
+
+func TestLoadMigrations_RepositoryRedirectTargetIndexMigration(t *testing.T) {
+	t.Parallel()
+
+	migrationsDir := filepath.Clean(filepath.Join("..", "..", DefaultMigrationsDir))
+
+	migrations, err := loadMigrations(migrationsDir)
+	if err != nil {
+		t.Fatalf("load repository migrations: %v", err)
+	}
+
+	m := findMigration(t, migrations, "202606300004")
+
+	if m.fileName != "202606300004_pages_redirect_target_index.json" {
+		t.Fatalf("redirect target migration file = %q, want 202606300004_pages_redirect_target_index.json", m.fileName)
+	}
+
+	if len(m.Operations) != 1 {
+		t.Fatalf("operation count = %d, want 1", len(m.Operations))
+	}
+
+	op := m.Operations[0]
+
+	if op.Type != "create_index" {
+		t.Fatalf("operation type = %q, want create_index", op.Type)
+	}
+
+	if op.Collection != "pages" {
+		t.Fatalf("collection = %q, want pages", op.Collection)
+	}
+
+	if op.Name != "redirect_target_1" {
+		t.Fatalf("index name = %q, want redirect_target_1", op.Name)
+	}
+
+	if len(op.Keys) != 1 || op.Keys[0].Field != "redirect_target" {
+		t.Fatalf("keys = %v, want [{redirect_target 1}]", op.Keys)
+	}
+
+	if len(op.PartialFilterExpression) == 0 {
+		t.Fatal("expected partial_filter_expression to be set")
+	}
+
+	assertRawContains(t, op.PartialFilterExpression, []byte("redirect_target"))
+	assertRawContains(t, op.PartialFilterExpression, []byte("$exists"))
+}
+
 func findMigration(t *testing.T, migrations []migrationFile, id string) migrationFile {
 	t.Helper()
 
