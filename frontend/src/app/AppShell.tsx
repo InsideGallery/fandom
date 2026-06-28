@@ -21,6 +21,7 @@ import { usePendingProposals } from '@/features/propose/pendingProposals';
 import { ReaderArticle } from '@/features/reader/ReaderArticle';
 import { TableOfContents } from '@/features/reader/TableOfContents';
 import { PageListSidebar, sortPagesByTitle } from '@/features/search/PageListSidebar';
+import { LocaleProvider } from '@/i18n/LocaleProvider';
 
 import { buildPath, defaultLang, matchRoute, type Route } from './routes';
 
@@ -375,7 +376,7 @@ function AppShell() {
   }, [query, contentLang]);
 
   return (
-    <>
+    <LocaleProvider>
       <TopBar
         query={query}
         onQueryChange={setQuery}
@@ -583,7 +584,7 @@ function AppShell() {
           />
         ) : null}
       </div>
-    </>
+    </LocaleProvider>
   );
 }
 

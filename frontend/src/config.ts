@@ -9,6 +9,11 @@ export const STORAGE_KEYS = {
   authToken: 'ackordion_auth_token',
   authAccount: 'ackordion_auth_account',
   pendingProposals: 'ackordion_pending_proposals',
+  uiLocale: 'ackordion_ui_locale',
+};
+
+export const LOCALE = {
+  defaultCode: 'en',
 };
 
 export const SITE = {

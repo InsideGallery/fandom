@@ -630,7 +630,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: A typed, registry-driven dictionary with English as the source is the foundation the switcher (ACK-082) and string extraction (ACK-081) build on; doing it as a no-op-visible scaffold keeps the big extraction task mechanical and low-risk for a weaker model. The "more locales later" requirement is met by the registry shape.
 - References: `docs/adr/0003-language-url-scheme-and-english-base.md`, `plan.md` ACK-028 (frontend localization, revised), `frontend/src/app/AppShell.tsx`, CLAUDE.md §6 (i18n is the locale dictionaries, not `config.ts`).
 - Backward compatibility: Yes (additive; no string is switched yet, UI stays Russian until ACK-081).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-081 (NEW): Extract hardcoded UI strings into the dictionaries (en/uk/ru)
 
