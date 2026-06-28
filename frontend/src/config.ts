@@ -34,6 +34,20 @@ export const GRAPH = {
   missingRadius: 126,
 };
 
+export const MAP = {
+  defaultWidth: 800,
+  defaultHeight: 600,
+  minRadius: 4,
+  maxRadius: 18,
+  radiusScale: 1.5,
+  labelMinRadius: 10,
+  labelFont: '11px Inter, sans-serif',
+  linkDistance: 80,
+  charge: -120,
+  collideGap: 4,
+  alphaDecay: 0.028,
+};
+
 export const ROLES = {
   moderator: 'moderator',
   superadmin: 'superadmin',

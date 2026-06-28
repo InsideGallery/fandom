@@ -568,7 +568,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: This is the core of the Obsidian-style map. Splitting the simulation+draw from interaction (ACK-073) keeps each step small enough for a weaker model and independently testable; idling the simulation honors the read-performance quality goal.
 - References: `docs/adr/0002-full-site-map-graph-d3-force.md`, `frontend/src/features/graph/GraphPanel.tsx` (`isMissingNode`, node fields, token usage), `frontend/src/api/client.ts` (`WikiGraph`, `GraphNode` types), `frontend/src/styles/tokens.css`, CLAUDE.md §6.
 - Backward compatibility: Yes (additive component, not yet routed).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-073 (NEW): Map interaction — pan, zoom, drag, click-to-navigate (Canvas hit-testing)
 
