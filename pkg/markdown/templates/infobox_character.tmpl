@@ -1,0 +1,9 @@
+{{- with index . "name" }}## - name: {{ . }}
+{{ end -}}{{- with index . "role" }}## - role: {{ . }}
+{{ end -}}{{- with index . "allegiance" }}## - allegiance: {{ . }}
+{{ end -}}{{- with index . "status" }}## - status: {{ . }}
+{{ end -}}{{- with index . "home" }}## - home: {{ . }}
+{{ end -}}{{- with index . "era" }}## - era: {{ . }}
+{{ end -}}{{- with index . "species" }}## - species: {{ . }}
+{{ end -}}{{- with index . "gender" }}## - gender: {{ . }}
+{{ end -}}

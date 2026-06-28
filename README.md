@@ -165,6 +165,42 @@ Role ladder:
 
 Moderators and admins are promoted by an existing admin (no self-service promotion).
 
+## Infobox frontmatter reference
+
+Page infoboxes are built from YAML frontmatter. Layout templates (repo-embedded Go `text/template` files under
+`pkg/markdown/templates/`) are selected at publish time and generate fact-grid lines for the type-specific fields;
+unknown fields always fall through to the standard key/value list (ADR-0004: presentation, not validation).
+
+**Template selection order:**
+
+1. `infobox: <name>` key in frontmatter — use that template directly (e.g. `infobox: infobox_character`).
+2. Primary category (first entry in `categories:`) — auto-selected via the built-in mapping below.
+3. If the named template is not found in the registry, `infobox_default` is tried as a fallback.
+
+**Category → template defaults:**
+
+| Category | Template | Recognised fields |
+|----------|----------|-------------------|
+| `Персонажи` | `infobox_character` | `name` · `role` · `allegiance` · `status` · `home` · `era` · `species` · `gender` |
+| `Страны` | `infobox_country` | `ruler` · `capital` · `government` · `founded` · `population` · `allegiance` · `status` |
+| `Города` | `infobox_city` | `country` · `ruler` · `region` · `founded` · `population` · `status` |
+| *(any other)* | *(none — standard extraction)* | all non-reserved frontmatter keys |
+
+**Example — character page (no explicit `infobox:` key needed):**
+
+```yaml
+---
+categories: [Персонажи]
+role: Воин
+allegiance: Тёмный Орден
+status: alive
+home: Аккардион
+---
+```
+
+The `Персонажи` category auto-selects `infobox_character`, which emits fact-grid lines for the recognised fields in
+semantic order. Fields not in the template's list (e.g. custom keys) are shown by the standard frontmatter extraction.
+
 ## Documentation map
 
 - Product overview: this `README.md`.

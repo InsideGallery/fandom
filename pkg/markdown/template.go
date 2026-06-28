@@ -52,9 +52,43 @@ func NewRegistry(fsys fs.FS) (Registry, error) {
 	return Registry{set: tmpl}, nil
 }
 
+// categoryInfoboxTemplates maps a page's primary category name to the infobox template
+// to auto-select when no explicit "infobox:" frontmatter key is set. Keep this map as
+// the single authoritative mapping (ADR-0004 §Selection).
+var categoryInfoboxTemplates = map[string]string{
+	"Страны":    "infobox_country",
+	"Персонажи": "infobox_character",
+	"Города":    "infobox_city",
+}
+
+// resolveInfoboxTemplate returns the infobox template name to use for a page:
+//  1. Explicit "infobox: <name>" frontmatter key wins.
+//  2. Otherwise the primary category is checked against categoryInfoboxTemplates.
+//  3. Returns "" when neither applies (no infobox template is run).
+func resolveInfoboxTemplate(data map[string]any) string {
+	if name, ok := data["infobox"].(string); ok {
+		if name = strings.TrimSpace(name); name != "" {
+			return name
+		}
+	}
+
+	cats := ExtractCategories(data)
+	if len(cats) > 0 {
+		if tmpl, ok := categoryInfoboxTemplates[cats[0]]; ok {
+			return tmpl
+		}
+	}
+
+	return ""
+}
+
 // ExpandTemplates applies any infobox/notice templates named in the YAML frontmatter of
 // source, prepending their markdown output to the body (infobox first, then notices in
 // order). Pages without infobox/notices frontmatter keys are returned unchanged.
+//
+// Infobox selection order: (1) explicit "infobox: <name>" frontmatter key; (2) primary
+// category mapped via categoryInfoboxTemplates; (3) if a named template is not found in
+// the registry, "infobox_default" is tried as a fallback.
 //
 // Data passed to each template is a plain map[string]any — never a domain struct,
 // ensuring no method-abuse or accidental field leakage (ADR-0004 trust model).
@@ -68,10 +102,10 @@ func ExpandTemplates(source string, registry Registry) (string, error) {
 		return source, nil
 	}
 
-	_, hasInfobox := data["infobox"]
+	infoboxName := resolveInfoboxTemplate(data)
 	_, hasNotices := data["notices"]
 
-	if !hasInfobox && !hasNotices {
+	if infoboxName == "" && !hasNotices {
 		return source, nil
 	}
 
@@ -79,17 +113,22 @@ func ExpandTemplates(source string, registry Registry) (string, error) {
 
 	var prepended []string
 
-	if name, ok := data["infobox"].(string); ok {
-		name = strings.TrimSpace(name)
-		if name != "" {
-			out, err := execTemplate(registry.set, name, data)
-			if err != nil {
-				return "", fmt.Errorf("infobox template %q: %w", name, err)
-			}
+	if infoboxName != "" {
+		out, err := execTemplate(registry.set, infoboxName, data)
+		if err != nil {
+			return "", fmt.Errorf("infobox template %q: %w", infoboxName, err)
+		}
 
-			if strings.TrimSpace(out) != "" {
-				prepended = append(prepended, strings.TrimRight(out, "\n"))
+		// Named template not found in registry → try infobox_default as fallback.
+		if out == "" && registry.set.Lookup(infoboxName) == nil && registry.set.Lookup(infoboxName+".tmpl") == nil {
+			out, err = execTemplate(registry.set, "infobox_default", data)
+			if err != nil {
+				return "", fmt.Errorf("infobox template %q: %w", "infobox_default", err)
 			}
+		}
+
+		if strings.TrimSpace(out) != "" {
+			prepended = append(prepended, strings.TrimRight(out, "\n"))
 		}
 	}
 

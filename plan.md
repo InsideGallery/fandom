@@ -724,7 +724,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Standardized fact-boxes are the backbone of a worldbuilding wiki (ruler, capital, allegiance, status). Category-derived defaults mean contributors get structure for free without per-type validation — the ADR-0001/0004 reconciliation in practice.
 - References: `docs/adr/0004-infoboxes-and-templates-via-trusted-go-templates.md`, ACK-100 (engine), `pkg/markdown/infobox.go` (existing extraction/shape), `frontend/src/features/reader/`, ACK-040 (categories), `CONTEXT.md` (Infobox).
 - Backward compatibility: Yes (additive templates; pages without frontmatter/categories use the generic fallback).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-102 (NEW): Notice / banner templates (stub, needs-citation, spoiler)
 
