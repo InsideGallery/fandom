@@ -1,4 +1,4 @@
-import { LOCALE, STORAGE_KEYS } from '@/config';
+import { LOCALE } from '@/config';
 
 import { type DictKey, type DictShape, en } from './en';
 import { ru } from './ru';
@@ -20,14 +20,17 @@ export const locales: LocaleEntry[] = [
 export { type DictKey, type DictShape, en };
 
 /**
- * Determine active UI locale from storage → navigator → default.
- * Pure (no side effects): reads localStorage and navigator.language only.
+ * Determine the active UI locale. The route is the single source of truth: the
+ * `/{lang}/` prefix in the current URL wins, so the UI language always matches the
+ * page you are on (no reliance on persisted UI storage, which can drift from the
+ * route). Falls back to navigator.language, then the default, only when the URL has
+ * no language prefix (e.g. a bare `/`, which itself resolves to the default).
  */
 export function detectLocale(): string {
   const codes = locales.map((l) => l.code);
 
-  const stored = localStorage.getItem(STORAGE_KEYS.uiLocale);
-  if (stored && codes.includes(stored)) return stored;
+  const fromRoute = window.location.pathname.match(/^\/([a-z]{2})(?:\/|$)/)?.[1];
+  if (fromRoute && codes.includes(fromRoute)) return fromRoute;
 
   const nav = (navigator.language ?? '').split('-')[0];
   if (nav && codes.includes(nav)) return nav;

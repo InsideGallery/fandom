@@ -177,8 +177,8 @@ func TestCreateNewProposalNormalizesForPendingQueue(t *testing.T) {
 		t.Fatalf("AuthorID = %q, want trimmed author", created.AuthorID)
 	}
 
-	if created.Slug != "akkardion" {
-		t.Fatalf("Slug = %q, want normalized slug", created.Slug)
+	if created.Slug != "Аккардион" {
+		t.Fatalf("Slug = %q, want native-title slug", created.Slug)
 	}
 
 	if created.Title != "Аккардион" {

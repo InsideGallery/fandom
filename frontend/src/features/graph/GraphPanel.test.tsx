@@ -44,7 +44,7 @@ describe('GraphPanel', () => {
 
     render(<GraphPanel pageGraph={pageGraph()} onClose={onClose} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Скрыть связи' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide relations' }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });

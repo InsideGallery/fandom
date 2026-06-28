@@ -41,8 +41,8 @@ describe('routes', () => {
       { path: '/ru/', expected: { kind: 'reader', slug: null, lang: 'ru' } },
       { path: '/ru', expected: { kind: 'reader', slug: null, lang: 'ru' } },
       { path: '/en/', expected: { kind: 'reader', slug: null, lang: 'en' } },
-      { path: '/', expected: { kind: 'reader', slug: null, lang: 'ru' } },
-      { path: '/unknown-path', expected: { kind: 'reader', slug: null, lang: 'ru' } },
+      { path: '/', expected: { kind: 'reader', slug: null, lang: 'en' } },
+      { path: '/unknown-path', expected: { kind: 'reader', slug: null, lang: 'en' } },
     ];
 
     for (const { path, expected } of cases) {

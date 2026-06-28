@@ -2,6 +2,7 @@ package page
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -93,6 +94,11 @@ func (p *Page) NormalizeForCreate() error {
 		return err
 	}
 
+	p.TranslationGroup = NormalizeTranslationKey(p.TranslationGroup)
+	if err := ValidateTranslationKey(p.TranslationGroup); err != nil {
+		return err
+	}
+
 	p.CurrentRevision = strings.TrimSpace(p.CurrentRevision)
 	if p.CurrentRevision != "" {
 		if err := validate.MongoID(p.CurrentRevision); err != nil {
@@ -120,11 +126,44 @@ func (p *Page) IsStub() bool {
 	return p == nil || strings.TrimSpace(p.CurrentRevision) == ""
 }
 
+// NormalizeSlug derives the stored page identifier (the URL form) from the page
+// title, MediaWiki-style: the title is the single source of truth and the slug is
+// just its URL rendering (whitespace→underscores, unsafe characters dropped), with
+// the native script preserved (no transliteration). The explicit slug argument is
+// only a fallback for lookup paths that carry the URL form but no title (title="").
 func NormalizeSlug(slug, title string) string {
-	normalized := markdown.NormalizeTarget(slug)
-	if normalized != "" {
-		return markdown.Slug(normalized)
+	if fromTitle := markdown.NativeSlug(title); fromTitle != "" {
+		return fromTitle
 	}
 
-	return markdown.Slug(title)
+	return markdown.NativeSlug(markdown.NormalizeTarget(slug))
+}
+
+// translationKeyPattern is the allowed shape of a typed cross-language translation
+// key: a lowercase ASCII slug. The key links a page's translations across
+// languages (the "Languages" links + same-page highlight); it is NOT used in the
+// route, only as the shared identifier of a translation group.
+var translationKeyPattern = regexp.MustCompile(`^[a-z0-9]+(?:[-_][a-z0-9]+)*$`)
+
+// NormalizeTranslationKey lower-cases and trims a typed translation key.
+func NormalizeTranslationKey(key string) string {
+	return strings.ToLower(strings.TrimSpace(key))
+}
+
+// ValidateTranslationKey reports an error if a non-empty key is not a valid
+// lowercase ASCII slug. An empty key is allowed (the page has no translations yet).
+func ValidateTranslationKey(key string) error {
+	if key == "" {
+		return nil
+	}
+
+	if len(key) > TranslationGroupMaxLength {
+		return fmt.Errorf("%w: translation key is too long (max %d)", ErrInvalidInput, TranslationGroupMaxLength)
+	}
+
+	if !translationKeyPattern.MatchString(key) {
+		return fmt.Errorf("%w: translation key %q must be a lowercase slug (a-z, 0-9, -, _)", ErrInvalidInput, key)
+	}
+
+	return nil
 }

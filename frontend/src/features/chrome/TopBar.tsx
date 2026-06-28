@@ -10,6 +10,10 @@ export type TopBarProps = {
   brandHref?: string;
   onCreatePage?: () => void;
   onNavigateHome: () => void;
+  // onSelectLanguage switches both the UI locale and the content language and
+  // navigates to the current page's translation. When omitted, the switcher only
+  // changes the UI chrome locale.
+  onSelectLanguage?: (code: string) => void;
   personalTools: ReactNode;
 };
 
@@ -19,10 +23,12 @@ export function TopBar({
   brandHref = '/',
   onCreatePage,
   onNavigateHome,
+  onSelectLanguage,
   personalTools,
 }: TopBarProps) {
   const t = useT();
   const { locale, setLocale } = useLocale();
+  const changeLanguage = onSelectLanguage ?? setLocale;
 
   return (
     <header className="global-bar">
@@ -49,18 +55,26 @@ export function TopBar({
         />
       </label>
 
-      <select
-        aria-label={t('lang_switcher_label')}
-        className="lang-switcher"
-        value={locale}
-        onChange={(event) => setLocale(event.target.value)}
-      >
-        {locales.map((entry) => (
-          <option key={entry.code} value={entry.code}>
-            {entry.label}
-          </option>
-        ))}
-      </select>
+      <div className="lang-switcher">
+        <span className="lang-switcher-icon" aria-hidden="true">
+          🌐
+        </span>
+        <select
+          aria-label={t('lang_switcher_label')}
+          className="lang-switcher-select"
+          value={locale}
+          onChange={(event) => changeLanguage(event.target.value)}
+        >
+          {locales.map((entry) => (
+            <option key={entry.code} value={entry.code}>
+              {entry.label}
+            </option>
+          ))}
+        </select>
+        <span className="lang-switcher-caret" aria-hidden="true">
+          ▾
+        </span>
+      </div>
 
       {onCreatePage ? (
         <button type="button" className="create-page-btn" onClick={onCreatePage}>

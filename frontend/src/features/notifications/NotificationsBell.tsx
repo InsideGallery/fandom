@@ -135,7 +135,7 @@ export function NotificationsBell() {
         onClick={handleToggle}
       >
         <span className="notifications-bell-icon" aria-hidden="true">
-          [N]
+          🔔
         </span>
         {unreadCount > 0 ? (
           <span className="notifications-bell-badge" data-testid="notifications-badge">
@@ -188,7 +188,7 @@ export function NotificationsBell() {
                         aria-label="Mark as read"
                         onClick={() => handleMarkRead(n.id)}
                       >
-                        v
+                        ✓
                       </button>
                     ) : null}
                   </div>

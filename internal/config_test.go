@@ -1,19 +1,19 @@
 package fandom
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
 
 func TestGetConfigFromEnv(t *testing.T) {
 	cases := []struct {
-		name                  string
-		prefix                string
-		env                   map[string]string
-		wantTitle             string
-		wantJWTSecret         string
-		wantBootstrapEmail    string
-		wantBootstrapPassword string
+		name            string
+		prefix          string
+		env             map[string]string
+		wantTitle       string
+		wantJWTSecret   string
+		wantSuperadmins []string
 	}{
 		{
 			name:      "defaults",
@@ -27,17 +27,15 @@ func TestGetConfigFromEnv(t *testing.T) {
 			wantTitle: "BLACK HORIZON 1908",
 		},
 		{
-			name:   "bootstrap admin vars",
-			prefix: "TEST_WIKI_BOOTSTRAP",
+			name:   "superadmin allowlist",
+			prefix: "TEST_WIKI_SUPERADMIN",
 			env: map[string]string{
-				"TEST_WIKI_BOOTSTRAP_JWT_SECRET":               "local-dev-secret",
-				"TEST_WIKI_BOOTSTRAP_BOOTSTRAP_ADMIN_EMAIL":    "admin@example.test",
-				"TEST_WIKI_BOOTSTRAP_BOOTSTRAP_ADMIN_PASSWORD": "correct horse",
+				"TEST_WIKI_SUPERADMIN_JWT_SECRET":        "local-dev-secret",
+				"TEST_WIKI_SUPERADMIN_SUPERADMIN_EMAILS": "boss@example.test,admin@example.test",
 			},
-			wantTitle:             "Ackordion Wiki",
-			wantJWTSecret:         "local-dev-secret",
-			wantBootstrapEmail:    "admin@example.test",
-			wantBootstrapPassword: "correct horse",
+			wantTitle:       "Ackordion Wiki",
+			wantJWTSecret:   "local-dev-secret",
+			wantSuperadmins: []string{"boss@example.test", "admin@example.test"},
 		},
 	}
 
@@ -61,19 +59,11 @@ func TestGetConfigFromEnv(t *testing.T) {
 				t.Fatalf("JWTSecret = %q, want %q", cfg.JWTSecret, testCase.wantJWTSecret)
 			}
 
-			if cfg.BootstrapAdminEmail != testCase.wantBootstrapEmail {
+			if strings.Join(cfg.SuperadminEmails, ",") != strings.Join(testCase.wantSuperadmins, ",") {
 				t.Fatalf(
-					"BootstrapAdminEmail = %q, want %q",
-					cfg.BootstrapAdminEmail,
-					testCase.wantBootstrapEmail,
-				)
-			}
-
-			if cfg.BootstrapAdminPassword != testCase.wantBootstrapPassword {
-				t.Fatalf(
-					"BootstrapAdminPassword = %q, want %q",
-					cfg.BootstrapAdminPassword,
-					testCase.wantBootstrapPassword,
+					"SuperadminEmails = %v, want %v",
+					cfg.SuperadminEmails,
+					testCase.wantSuperadmins,
 				)
 			}
 		})

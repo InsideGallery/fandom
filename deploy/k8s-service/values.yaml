@@ -1,4 +1,6 @@
 service:
+  name: fandom
+
   image:
     repository: ghcr.io/insidegallery/fandom-wiki
     # Bumped automatically by update_version.sh on each semver tag push.
@@ -7,64 +9,90 @@ service:
   replicas: 2
 
   ports:
-    http: 8080
-    monitor: 8011
+    http:
+      containerPort: 8080
+    monitor:
+      containerPort: 8011
 
+  service:
+    targetPort: 8080
+
+  # Wiki probes live on the monitor port (these match the shared chart defaults,
+  # listed explicitly for clarity).
   probes:
     startup:
-      port: monitor
       path: /startupz
+      port: monitor
       failureThreshold: 30
       periodSeconds: 2
-      timeoutSeconds: 1
     liveness:
-      port: monitor
       path: /livez
-      periodSeconds: 10
-      timeoutSeconds: 1
-    readiness:
       port: monitor
+      periodSeconds: 10
+    readiness:
       path: /readyz
+      port: monitor
       periodSeconds: 5
-      timeoutSeconds: 1
+
+  # envFrom sources — the Secret must be pre-created in the fandom namespace with keys:
+  # WIKI_JWT_SECRET, MONGO_USER, MONGO_PASS, S3_ACCESS_KEY, S3_SECRET_KEY.
+  secrets:
+    - wiki-secrets
 
   ingress:
     host: fandom.weavers.team
-    className: nginx
-    annotations:
-      cert-manager.io/cluster-issuer: letsencrypt-prod
-      kubernetes.io/tls-acme: "true"
+    externalDNS: false
+    # className nginx + cert-manager cluster-issuer come from the shared chart defaults.
     tls:
       secretName: fandom-weavers-team-tls
+    paths:
+      - path: /
+        pathType: Prefix
 
-  # envFrom sources — Secret must be pre-created in the fandom namespace.
-  secrets:
-    - wiki-secrets
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 300m
+      memory: 256Mi
 
   configmap:
     APP_ADDR: ":8080"
     APP_MONITOR_ADDR: ":8011"
     WIKI_PUBLIC_BASE_URL: "https://fandom.weavers.team"
     WIKI_CORS_ORIGINS: "https://fandom.weavers.team"
-    OTEL_SERVICE_NAME: wiki
+    # Superadmin allowlist (comma-separated emails). Non-secret: any account that
+    # registers/logs in with a listed email is granted superadmin. Set the real
+    # owner email(s) here before first launch.
+    WIKI_SUPERADMIN_EMAILS: ""
+    GOMEMLIMIT: "256MiB"
+    LOG_OUTPUTS: "otel:json,stderr:json"
+    LOG_LEVEL: "INFO"
+    LOG_CALLER: "true"
+    LOG_ERROR_FORMATING: "false"
+    OTEL_SERVICE_NAME: "fandom"
     # Bumped automatically by update_version.sh alongside image.tag.
-    OTEL_SERVICE_VERSION: v0.1.0
-    # Grafana Alloy collector — adjust if the monitoring namespace differs.
-    OTEL_EXPORTER_OTLP_ENDPOINT: "http://alloy.monitoring.svc.cluster.local:4317"
-    OTEL_EXPORTER_OTLP_PROTOCOL: grpc
-    DEPLOYMENT_ENVIRONMENT: production
+    OTEL_SERVICE_VERSION: "v0.1.0"
+    OTEL_NAMESPACE: "fandom"
+    OTEL_LEVEL: "INFO"
+    OTEL_EXPORTER_OTLP_ENDPOINT: "http://grafana-k8s-monitoring-alloy-receiver.grafana.svc.cluster.local:4317"
+    OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+    OTEL_EXPORTER_OTLP_COMPRESSION: "gzip"
+    OTEL_PREFIX: "fd"
+    DEPLOYMENT_ENVIRONMENT: "production"
     # MongoDB — non-secret connection parameters (credentials come from wiki-secrets).
     MONGO_HOSTS: "mongo.fandom.svc.cluster.local:27017"
-    MONGO_DATABASE: fandom
-    MONGO_SCHEME: mongodb
-    MONGO_AUTH_SOURCE: admin
-    MONGO_AUTH_MECHANISM: SCRAM-SHA-256
+    MONGO_DATABASE: "fandom"
+    MONGO_SCHEME: "mongodb"
+    MONGO_AUTH_SOURCE: "admin"
+    MONGO_AUTH_MECHANISM: "SCRAM-SHA-256"
     MONGO_RETRY_WRITES: "false"
-    MONGO_MODE_PREFERENCE: secondarypreferred
+    MONGO_MODE_PREFERENCE: "secondarypreferred"
     # MinIO/S3 — non-secret parameters (access key + secret come from wiki-secrets).
-    S3_ENDPOINT: "minio.fandom.svc.cluster.local:9000"
-    S3_REGION: us-east-1
-    S3_BUCKET: wiki-media
+    S3_ENDPOINT: "minio.aistor.svc.cluster.local:9000"
+    S3_REGION: "us-east-1"
+    S3_BUCKET: "wiki-media"
     S3_USE_SSL: "false"
     # Media served same-origin via the ingress reverse-proxy.
     S3_PUBLIC_BASE_URL: "https://fandom.weavers.team/wiki-media"

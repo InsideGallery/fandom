@@ -47,6 +47,7 @@ const (
 type ListAccountsInput struct {
 	Page  int
 	Limit int
+	Role  string
 }
 
 type ListAccountsResult struct {
@@ -279,12 +280,12 @@ func (s *AccountService) ListAccounts(ctx context.Context, input ListAccountsInp
 	offset := int64((normalized.Page - 1) * normalized.Limit)
 	limit := int64(normalized.Limit)
 
-	accounts, err := s.repo.ListAccounts(ctx, offset, limit)
+	accounts, err := s.repo.ListAccounts(ctx, offset, limit, normalized.Role)
 	if err != nil {
 		return ListAccountsResult{}, err
 	}
 
-	total, err := s.repo.CountAccounts(ctx)
+	total, err := s.repo.CountAccounts(ctx, normalized.Role)
 	if err != nil {
 		return ListAccountsResult{}, err
 	}
@@ -557,6 +558,8 @@ func normalizeListAccountsInput(input ListAccountsInput) (ListAccountsInput, err
 	if input.Limit > ListAccountsMaxLimit {
 		return ListAccountsInput{}, fmt.Errorf("%w: limit must be at most %d", ErrInvalidInput, ListAccountsMaxLimit)
 	}
+
+	input.Role = strings.TrimSpace(input.Role)
 
 	return input, nil
 }

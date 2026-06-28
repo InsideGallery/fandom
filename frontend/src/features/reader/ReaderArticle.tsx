@@ -1,7 +1,7 @@
 // biome-ignore-all lint/security/noDangerouslySetInnerHtml: Page bodies are sanitized by the public read API before storage.
 import { type ReactNode, useEffect, useRef } from 'react';
-
 import type { GraphNode, InfoboxItem, PageRead, TranslationLink, WikiLink } from '@/api/client';
+import { defaultLang } from '@/app/routes';
 import { SITE } from '@/config';
 import { locales } from '@/i18n';
 import { useT } from '@/i18n/LocaleProvider';
@@ -128,7 +128,7 @@ export function ReaderArticle({
               <div className="redirect-banner" role="note">
                 {t('reader_redirected_from')}{' '}
                 <a
-                  href={`/pages/${encodeURIComponent(page.redirected_from)}?redirect=no`}
+                  href={`${pageHref(currentLang, page.redirected_from)}?redirect=no`}
                   onClick={(event) => {
                     event.preventDefault();
                     const from = page.redirected_from;
@@ -202,6 +202,7 @@ export function ReaderArticle({
               <FactGrid
                 items={page.infobox.items}
                 links={page.links}
+                lang={currentLang}
                 onNavigate={onNavigate}
                 onProposeMissing={onProposeMissing}
               />
@@ -243,6 +244,7 @@ export function ReaderArticle({
               backlinks={backlinks}
               outboundIds={outboundIds}
               relevant={relevant}
+              lang={currentLang}
               onNavigate={onNavigate}
             />
 
@@ -275,6 +277,7 @@ type RelevantLinksTableProps = {
   backlinks: GraphNode[];
   outboundIds: string[];
   relevant: GraphNode[];
+  lang?: string;
   onNavigate?: (slug: string) => void;
 };
 
@@ -282,6 +285,7 @@ function RelevantLinksTable({
   backlinks,
   outboundIds,
   relevant,
+  lang,
   onNavigate,
 }: RelevantLinksTableProps) {
   const t = useT();
@@ -320,7 +324,7 @@ function RelevantLinksTable({
                 <td>
                   {slug ? (
                     <a
-                      href={`/pages/${encodeURIComponent(slug)}`}
+                      href={pageHref(lang, slug)}
                       onClick={(event) => {
                         event.preventDefault();
                         onNavigate?.(slug);
@@ -345,17 +349,18 @@ function RelevantLinksTable({
 type FactGridProps = {
   items: InfoboxItem[];
   links: WikiLink[];
+  lang?: string;
   onNavigate?: (slug: string) => void;
   onProposeMissing?: (defaults: MissingProposalDefaults) => void;
 };
 
-function FactGrid({ items, links, onNavigate, onProposeMissing }: FactGridProps) {
+function FactGrid({ items, links, lang, onNavigate, onProposeMissing }: FactGridProps) {
   return (
     <dl className="fact-grid" data-testid="fact-grid">
       {items.map((item) => (
         <div className="fact-row" key={item.key}>
           <dt>{item.key}</dt>
-          <dd>{renderInfoboxValue(item.value, links, onNavigate, onProposeMissing)}</dd>
+          <dd>{renderInfoboxValue(item.value, links, onNavigate, onProposeMissing, lang)}</dd>
         </div>
       ))}
     </dl>
@@ -367,6 +372,7 @@ export function renderInfoboxValue(
   links: WikiLink[],
   onNavigate?: (slug: string) => void,
   onProposeMissing?: (defaults: MissingProposalDefaults) => void,
+  lang?: string,
 ): ReactNode[] {
   const nodes: ReactNode[] = [];
   let cursor = 0;
@@ -394,7 +400,7 @@ export function renderInfoboxValue(
       nodes.push(
         <a
           className="wiki-link"
-          href={`/pages/${encodeURIComponent(slug)}`}
+          href={pageHref(lang, slug)}
           key={`${target}-${index}`}
           onClick={(event) => {
             event.preventDefault();
@@ -548,6 +554,12 @@ function proposalHref(defaults: MissingProposalDefaults): string {
   const query = params.toString();
 
   return query ? `/propose?${query}` : '/propose';
+}
+
+// pageHref builds a language-prefixed page URL (the only canonical content URL form,
+// ADR-0003). Slugs are native-script titles, kept verbatim via encodeURIComponent.
+function pageHref(lang: string | undefined, slug: string): string {
+  return `/${lang ?? defaultLang}/pages/${encodeURIComponent(slug)}`;
 }
 
 function categoryHref(category: string): string {

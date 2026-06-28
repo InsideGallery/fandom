@@ -11,8 +11,8 @@ type AccountRepository interface {
 	CreateAccount(ctx context.Context, account *Account) error
 	GetByEmail(ctx context.Context, email string) (*Account, error)
 	GetByID(ctx context.Context, id string) (*Account, error)
-	ListAccounts(ctx context.Context, offset, limit int64) ([]*Account, error)
-	CountAccounts(ctx context.Context) (int64, error)
+	ListAccounts(ctx context.Context, offset, limit int64, role string) ([]*Account, error)
+	CountAccounts(ctx context.Context, role string) (int64, error)
 	UpdateRole(ctx context.Context, id, roleID string) error
 	SetExtraScopes(ctx context.Context, id string, scopes []string) error
 	UpdatePassword(ctx context.Context, id, passwordHash string) error

@@ -61,6 +61,8 @@ type CategoryPageRepository interface {
 type RecentCursor struct {
 	Before time.Time
 	Limit  int
+	// Language, when set, restricts the feed to a single content language.
+	Language string
 }
 
 // RecentRevisionRepository is the optional capability for listing all published

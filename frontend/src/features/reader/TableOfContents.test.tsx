@@ -53,20 +53,20 @@ describe('TableOfContents', () => {
   it('toggles nested heading links', () => {
     render(<TableOfContents headings={tocHeadings()} />);
 
-    const toc = screen.getByRole('navigation', { name: 'Содержание' });
+    const toc = screen.getByRole('navigation', { name: 'Contents' });
 
     expect(within(toc).getByRole('link', { name: 'Мир' })).toHaveAttribute('href', '#world');
     expect(within(toc).getByRole('link', { name: 'Столица' })).toBeInTheDocument();
 
-    fireEvent.click(within(toc).getByRole('button', { name: '[скрыть]' }));
+    fireEvent.click(within(toc).getByRole('button', { name: '[hide]' }));
 
     expect(within(toc).queryByRole('link', { name: 'Мир' })).not.toBeInTheDocument();
-    expect(within(toc).getByRole('button', { name: '[показать]' })).toHaveAttribute(
+    expect(within(toc).getByRole('button', { name: '[show]' })).toHaveAttribute(
       'aria-expanded',
       'false',
     );
 
-    fireEvent.click(within(toc).getByRole('button', { name: '[показать]' }));
+    fireEvent.click(within(toc).getByRole('button', { name: '[show]' }));
 
     expect(within(toc).getByRole('link', { name: 'Мир' })).toBeInTheDocument();
   });

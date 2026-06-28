@@ -82,6 +82,247 @@ a {
   clip: rect(0 0 0 0);
 }
 
+.lang-switcher {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 26px 0 30px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.lang-switcher:hover {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: var(--gold);
+}
+
+.lang-switcher-icon {
+  position: absolute;
+  left: 10px;
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+
+.lang-switcher-caret {
+  position: absolute;
+  right: 10px;
+  font-size: 0.7rem;
+  pointer-events: none;
+}
+
+.lang-switcher-select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  outline: none;
+}
+
+.lang-switcher-select option {
+  color: var(--ink, #17221f);
+}
+
+.lang-switcher:focus-within {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.45);
+}
+
+/* Personal-tools controls in the global bar: create-page button + notifications bell.
+   Styled as pill controls on the green bar so they read as part of the site chrome. */
+.global-bar .create-page-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--green);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 0.15s ease,
+    transform 0.05s ease;
+}
+
+.global-bar .create-page-btn::before {
+  content: '＋';
+  font-weight: 900;
+}
+
+.global-bar .create-page-btn:hover {
+  background: #e6c45a;
+}
+
+.global-bar .create-page-btn:active {
+  transform: translateY(1px);
+}
+
+.notifications-bell {
+  position: relative;
+  display: inline-flex;
+}
+
+.notifications-bell-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.notifications-bell-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: var(--gold);
+}
+
+.notifications-bell-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--crimson);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  border: 2px solid var(--green);
+}
+
+.notifications-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  width: min(360px, calc(100vw - 24px));
+  max-height: 70vh;
+  overflow-y: auto;
+  background: #fff;
+  color: var(--ink, #17221f);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+}
+
+.notifications-dropdown-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--green);
+}
+
+.notifications-mark-all {
+  border: 0;
+  background: none;
+  color: var(--crimson);
+  font-weight: 700;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.notifications-mark-all:hover {
+  text-decoration: underline;
+}
+
+.notifications-state {
+  padding: 16px 14px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.notifications-error {
+  color: var(--crimson);
+}
+
+.notifications-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.notifications-item:last-child {
+  border-bottom: 0;
+}
+
+.notifications-item--read {
+  opacity: 0.6;
+}
+
+.notifications-item-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.notifications-item-kind {
+  font-weight: 700;
+  color: var(--green);
+  font-size: 0.82rem;
+}
+
+.notifications-item-summary {
+  font-size: 0.9rem;
+}
+
+.notifications-item-read-btn {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--green);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.notifications-item-read-btn:hover {
+  background: var(--green);
+  color: #fff;
+}
+
 .global-bar .sidebar-auth {
   display: flex;
   align-items: center;

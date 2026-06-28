@@ -29,7 +29,7 @@ describe('CategoryView', () => {
       expect(screen.getByRole('link', { name: /Город два/ })).toBeInTheDocument();
     });
 
-    expect(screen.queryByRole('button', { name: 'Ещё' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument();
   });
 
   it('calls onNavigate when a page link is clicked', async () => {
@@ -65,7 +65,7 @@ describe('CategoryView', () => {
 
     render(<CategoryView lang="ru" name="Города" onNavigate={vi.fn()} />);
 
-    const loadMore = await screen.findByRole('button', { name: 'Ещё' });
+    const loadMore = await screen.findByRole('button', { name: 'More' });
     fireEvent.click(loadMore);
 
     await waitFor(() => {
@@ -73,7 +73,7 @@ describe('CategoryView', () => {
       expect(screen.getByRole('link', { name: /Город два/ })).toBeInTheDocument();
     });
 
-    expect(screen.queryByRole('button', { name: 'Ещё' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument();
   });
 
   it('shows empty state when category has no pages', async () => {
@@ -85,7 +85,7 @@ describe('CategoryView', () => {
     render(<CategoryView lang="ru" name="Пусто" onNavigate={vi.fn()} />);
 
     await waitFor(() => {
-      expect(screen.getByText('В этой категории пока нет страниц.')).toBeInTheDocument();
+      expect(screen.getByText('No pages in this category yet.')).toBeInTheDocument();
     });
   });
 });

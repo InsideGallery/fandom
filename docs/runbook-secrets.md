@@ -9,8 +9,7 @@ The current migrations no longer create admin credentials. Migration `2026062100
 Required runtime environment:
 
 - `WIKI_JWT_SECRET`: strong random JWT signing secret; empty and `change-me*` placeholders are rejected.
-- `WIKI_BOOTSTRAP_ADMIN_EMAIL`: deployment-owned superadmin email address.
-- `WIKI_BOOTSTRAP_ADMIN_PASSWORD`: newly generated superadmin password, never reused from old seed values.
+- `WIKI_SUPERADMIN_EMAILS` (non-secret, may live in the ConfigMap): comma-separated allowlist of emails. Any account that registers OR logs in with a listed email is granted the superadmin role. No password is stored and no account is created from config — the owner self-registers, then is promoted automatically.
 
 ## Kubernetes Helm secret contract
 
@@ -45,10 +44,10 @@ helm install ackordion-wiki ./deploy/helm \
 
 Rotation procedure for the next deploy:
 
-1. Generate a new `WIKI_JWT_SECRET` and a new `WIKI_BOOTSTRAP_ADMIN_PASSWORD`.
-2. Store `WIKI_JWT_SECRET`, `WIKI_BOOTSTRAP_ADMIN_EMAIL`, and `WIKI_BOOTSTRAP_ADMIN_PASSWORD` in the deployment secret manager.
+1. Generate a new `WIKI_JWT_SECRET`.
+2. Store `WIKI_JWT_SECRET` in the deployment secret manager; set `WIKI_SUPERADMIN_EMAILS` (non-secret) to the owner email(s).
 3. Run Mongo migrations before starting the app so the legacy seeded account IDs are inert.
-4. Start the app with the bootstrap env set; startup creates or updates the configured superadmin.
+4. Start the app; the owner self-registers (or logs in) with an allowlisted email and is granted superadmin automatically.
 5. Verify login with the bootstrap account, then remove any old seeded-account access paths from operational docs or password stores.
 
 ## System-author sentinel account

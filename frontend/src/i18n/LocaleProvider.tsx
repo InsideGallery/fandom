@@ -8,8 +8,6 @@ import {
   useState,
 } from 'react';
 
-import { STORAGE_KEYS } from '@/config';
-
 import type { DictKey, DictShape } from './en';
 import { detectLocale, locales, resolveKey } from './index';
 
@@ -26,9 +24,11 @@ const LocaleContext = createContext<LocaleContextValue>({
 export function LocaleProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<string>(() => detectLocale());
 
+  // The route is the source of truth for the UI language (see detectLocale): the
+  // active locale is driven by the current `/{lang}/` URL, not persisted UI storage,
+  // so the switcher can never drift from the page you are on.
   const setLocale = useCallback((code: string) => {
     if (locales.some((l) => l.code === code)) {
-      localStorage.setItem(STORAGE_KEYS.uiLocale, code);
       setLocaleState(code);
     }
   }, []);

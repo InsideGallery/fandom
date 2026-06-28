@@ -78,8 +78,9 @@ func (h *Handler) GetRecentChanges(c fiber.Ctx) error {
 	}
 
 	result, err := h.pageService.RecentRevisions(c.Context(), domainpage.RecentCursor{
-		Before: before,
-		Limit:  limit,
+		Before:   before,
+		Limit:    limit,
+		Language: strings.TrimSpace(c.Query("lang")),
 	})
 	if err != nil {
 		slog.Error("recent changes failed", "err", err)

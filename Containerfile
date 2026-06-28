@@ -5,8 +5,12 @@ FROM docker.io/library/node:22-alpine AS spa
 WORKDIR /src/fandom/frontend
 
 COPY frontend/package.json frontend/package-lock.json ./
+# Prefer the fast, reproducible `npm ci`; self-heal to `npm install` when the lockfile
+# can't satisfy this image's platform (e.g. musl-only optional native deps such as
+# @rolldown/binding-linux-x64-musl → @emnapi/* that a glibc-generated lock omits).
 RUN --mount=type=cache,target=/root/.npm \
-    npm ci --cache /root/.npm --prefer-offline --no-audit --no-fund
+    npm ci --cache /root/.npm --prefer-offline --no-audit --no-fund \
+    || npm install --cache /root/.npm --prefer-offline --no-audit --no-fund
 
 COPY frontend/index.html frontend/tsconfig*.json frontend/vite.config.ts frontend/playwright.config.ts ./
 COPY frontend/src ./src

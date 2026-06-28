@@ -51,9 +51,9 @@ describe('ReaderArticle', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: 'Читать' })).toHaveClass('is-active');
-    fireEvent.click(screen.getByRole('button', { name: 'Править' }));
-    fireEvent.click(screen.getByRole('button', { name: 'История' }));
+    expect(screen.getByRole('button', { name: 'Read' })).toHaveClass('is-active');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'History' }));
 
     expect(onEdit).toHaveBeenCalledWith(page);
     expect(onHistory).toHaveBeenCalledWith(page);
@@ -71,7 +71,7 @@ describe('ReaderArticle', () => {
       />,
     );
 
-    const footer = screen.getByText('Категории:').closest('footer');
+    const footer = screen.getByText('Categories:').closest('footer');
     expect(footer).toHaveClass('page-categories');
     fireEvent.click(screen.getByRole('link', { name: 'Города' }));
 
@@ -86,7 +86,7 @@ describe('ReaderArticle', () => {
       />,
     );
 
-    expect(screen.queryByText('Категории:')).not.toBeInTheDocument();
+    expect(screen.queryByText('Categories:')).not.toBeInTheDocument();
   });
 
   it('shows the cover only for the home page by default', () => {
@@ -128,7 +128,7 @@ describe('ReaderArticle', () => {
       />,
     );
 
-    const section = screen.getByRole('region', { name: 'Связанные страницы' });
+    const section = screen.getByRole('region', { name: 'Related pages' });
     expect(section).toBeInTheDocument();
     expect(section).toHaveTextContent('Башня');
     expect(section).toHaveTextContent('Архив');
@@ -154,7 +154,7 @@ describe('ReaderArticle', () => {
       />,
     );
 
-    expect(screen.queryByRole('region', { name: 'Связанные страницы' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Related pages' })).not.toBeInTheDocument();
   });
 
   it('shows inbound-only marker for backlink not in outbound', () => {
@@ -172,9 +172,7 @@ describe('ReaderArticle', () => {
       />,
     );
 
-    const rows = screen
-      .getByRole('region', { name: 'Связанные страницы' })
-      .querySelectorAll('tbody tr');
+    const rows = screen.getByRole('region', { name: 'Related pages' }).querySelectorAll('tbody tr');
     expect(rows[0]).toHaveTextContent('←');
   });
 
@@ -192,7 +190,7 @@ describe('ReaderArticle', () => {
 
     const banner = screen.getByRole('note');
     expect(banner).toHaveClass('redirect-banner');
-    expect(banner).toHaveTextContent('Перенаправлено с');
+    expect(banner).toHaveTextContent('Redirected from');
     expect(banner).toHaveTextContent('СтарыйСлаг');
 
     fireEvent.click(screen.getByRole('link', { name: 'СтарыйСлаг' }));
@@ -212,7 +210,7 @@ describe('ReaderArticle', () => {
     const banner = screen.getByRole('alert');
     expect(banner).toHaveClass('redirect-banner');
     expect(banner).toHaveClass('is-loop');
-    expect(banner).toHaveTextContent('Эта страница образует цикл перенаправлений.');
+    expect(banner).toHaveTextContent('This page forms a redirect loop.');
   });
 });
 

@@ -156,6 +156,9 @@ export type ReportResponse = {
 
 export type SiteInfo = {
   main_page_slug: string;
+  // main_pages maps a content language to that language's main page slug (from the
+  // main page translation group), so the SPA can resolve the home page per language.
+  main_pages?: Record<string, string>;
   site_title: string;
 };
 
@@ -205,6 +208,7 @@ export type RecentChangesResponse = {
 export type RecentChangesQuery = {
   limit?: number;
   before?: string;
+  lang?: string;
 };
 
 export type PageQuery = {

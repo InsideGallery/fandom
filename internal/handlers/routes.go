@@ -36,7 +36,9 @@ type Handler struct {
 	corsOrigins         []string
 	publicBaseURL       string
 	mainPageSlug        string
+	mainPageTransKey    string
 	siteTitle           string
+	superadminEmails    map[string]struct{}
 	rateDefaultMax      int
 	rateDefaultWindow   time.Duration
 	rateAuthMax         int
@@ -142,6 +144,43 @@ func (h *Handler) SetSiteTitle(title string) {
 	}
 
 	h.siteTitle = strings.TrimSpace(title)
+}
+
+func (h *Handler) SetMainPageTranslationKey(key string) {
+	if h == nil {
+		return
+	}
+
+	h.mainPageTransKey = strings.TrimSpace(key)
+}
+
+// SetSuperadminEmails registers the superadmin allowlist. An account whose
+// (normalized) email is listed is granted the superadmin role on register/login.
+func (h *Handler) SetSuperadminEmails(emails []string) {
+	if h == nil {
+		return
+	}
+
+	set := make(map[string]struct{}, len(emails))
+	for _, email := range emails {
+		normalized := account.NormalizeEmail(email)
+		if normalized != "" {
+			set[normalized] = struct{}{}
+		}
+	}
+
+	h.superadminEmails = set
+}
+
+// isSuperadminEmail reports whether a normalized email is on the superadmin allowlist.
+func (h *Handler) isSuperadminEmail(email string) bool {
+	if h == nil || len(h.superadminEmails) == 0 {
+		return false
+	}
+
+	_, ok := h.superadminEmails[account.NormalizeEmail(email)]
+
+	return ok
 }
 
 func (h *Handler) SetJWTIssuer(issuer string) {
@@ -312,9 +351,10 @@ func (h *Handler) InitRoutes() error {
 	wikiRoutes.Moderation.Post("/media", h.UploadMedia)
 	wikiRoutes.Moderation.Delete("/media", h.DeleteMedia)
 
-	wikiRoutes.Admin.Get("/users", h.AdminListUsers)
-	wikiRoutes.Admin.Patch("/users/:id/role", h.AdminUpdateUserRole)
-	wikiRoutes.Admin.Patch("/users/:id/scopes", h.AdminSetUserExtraScopes)
+	superadminOnly := requireSuperadmin()
+	wikiRoutes.Admin.Get("/users", superadminOnly, h.AdminListUsers)
+	wikiRoutes.Admin.Patch("/users/:id/role", superadminOnly, h.AdminUpdateUserRole)
+	wikiRoutes.Admin.Patch("/users/:id/scopes", superadminOnly, h.AdminSetUserExtraScopes)
 
 	// /feed.atom is a root (non-API) route; register before RegisterSPA so the SPA catch-all
 	// does not swallow it (§5.6). Gated on pageService matching the other page routes.

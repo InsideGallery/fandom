@@ -149,14 +149,14 @@ func TestAccountsValidationRejectsInvalidInputsBeforeDB(t *testing.T) {
 		{
 			name: "negative list offset",
 			run: func() error {
-				_, err := store.ListAccounts(ctx, -1, 10)
+				_, err := store.ListAccounts(ctx, -1, 10, "")
 				return err
 			},
 		},
 		{
 			name: "zero list limit",
 			run: func() error {
-				_, err := store.ListAccounts(ctx, 0, 0)
+				_, err := store.ListAccounts(ctx, 0, 0, "")
 				return err
 			},
 		},

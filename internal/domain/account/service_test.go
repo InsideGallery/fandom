@@ -53,10 +53,12 @@ func (r *fakeAccountRepository) GetByID(_ context.Context, id string) (*Account,
 	return account, nil
 }
 
-func (r *fakeAccountRepository) ListAccounts(_ context.Context, offset, limit int64) ([]*Account, error) {
+func (r *fakeAccountRepository) ListAccounts(_ context.Context, offset, limit int64, role string) ([]*Account, error) {
 	accounts := make([]*Account, 0, len(r.accounts))
 	for _, account := range r.accounts {
-		accounts = append(accounts, account)
+		if role == "" || account.RoleID == role {
+			accounts = append(accounts, account)
+		}
 	}
 
 	sort.Slice(accounts, func(i, j int) bool {
@@ -75,8 +77,19 @@ func (r *fakeAccountRepository) ListAccounts(_ context.Context, offset, limit in
 	return accounts[offset:end], nil
 }
 
-func (r *fakeAccountRepository) CountAccounts(_ context.Context) (int64, error) {
-	return int64(len(r.accounts)), nil
+func (r *fakeAccountRepository) CountAccounts(_ context.Context, role string) (int64, error) {
+	if role == "" {
+		return int64(len(r.accounts)), nil
+	}
+
+	count := int64(0)
+	for _, acc := range r.accounts {
+		if acc.RoleID == role {
+			count++
+		}
+	}
+
+	return count, nil
 }
 
 func (r *fakeAccountRepository) UpdateRole(_ context.Context, id, roleID string) error {

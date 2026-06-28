@@ -25,7 +25,8 @@ export type Route =
   | { kind: 'stats' }
   | { kind: 'watchedPages' };
 
-export const defaultLang = 'ru';
+// English is the base content language (ADR-0003): an unprefixed URL resolves to /en/.
+export const defaultLang = 'en';
 
 type RouteTableEntry = {
   kind: Route['kind'];

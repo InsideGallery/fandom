@@ -769,7 +769,11 @@ func (s *Service) RecentRevisions(ctx context.Context, cursor RecentCursor) (Rec
 		return RecentRevisionListResult{}, fmt.Errorf("%w: recent revision repository is required", ErrInvalidInput)
 	}
 
-	revisions, err := recentRepo.ListRecent(ctx, RecentCursor{Before: cursor.Before, Limit: limit})
+	revisions, err := recentRepo.ListRecent(ctx, RecentCursor{
+		Before:   cursor.Before,
+		Limit:    limit,
+		Language: strings.TrimSpace(cursor.Language),
+	})
 	if err != nil {
 		return RecentRevisionListResult{}, err
 	}

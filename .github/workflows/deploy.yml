@@ -86,11 +86,11 @@ jobs:
       - name: Bump image tag
         run: |
           cd k8s
-          ./update_version.sh --no-commit "${RELEASE_VERSION}" wiki
+          ./update_version.sh --no-commit "${RELEASE_VERSION}" fandom
 
       - name: Commit and push
         run: |
           cd k8s
-          git add services/Fandom/wiki/values.yaml
-          git commit -m "Update fandom wiki to ${RELEASE_VERSION}"
+          git add services/Weavers/fandom/values.yaml
+          git commit -m "Update fandom to ${RELEASE_VERSION}"
           git push

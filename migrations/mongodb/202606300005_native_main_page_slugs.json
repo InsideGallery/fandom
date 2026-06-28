@@ -1,0 +1,30 @@
+{
+  "id": "202606300005",
+  "description": "convert the seeded main pages to native-title slugs (Wikipedia-style: /ru/Главная, /en/Main_Page) so the home pages match the native-title model used by every other page; the SPA resolves the home per language via the main-page translation group",
+  "operations": [
+    {
+      "type": "update_one",
+      "collection": "pages",
+      "filter": { "_id": "6a3f128000000000000000a1" },
+      "update": { "$set": { "slug": "Главная" } }
+    },
+    {
+      "type": "update_one",
+      "collection": "page_revisions",
+      "filter": { "_id": "6a3f128000000000000000a2" },
+      "update": { "$set": { "slug": "Главная" } }
+    },
+    {
+      "type": "update_one",
+      "collection": "pages",
+      "filter": { "_id": "6a3f128000000000000000a3" },
+      "update": { "$set": { "slug": "Main_Page" } }
+    },
+    {
+      "type": "update_one",
+      "collection": "page_revisions",
+      "filter": { "_id": "6a3f128000000000000000a4" },
+      "update": { "$set": { "slug": "Main_Page" } }
+    }
+  ]
+}

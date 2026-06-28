@@ -18,16 +18,17 @@ import (
 // AdminListUsers godoc
 //
 //	@Summary		List wiki accounts
-//	@Description	List accounts with page/limit pagination. Requires admin write scope.
+//	@Description	List accounts with page/limit pagination. Optional ?role= filter (e.g. moderator). Superadmin only.
 //	@Tags			Wiki Admin
 //	@Produce		json
 //	@Security		BearerAuth
-//	@Param			page	query		int	false	"Page number, starting at 1"
-//	@Param			limit	query		int	false	"Page size, maximum 100"
+//	@Param			page	query		int		false	"Page number, starting at 1"
+//	@Param			limit	query		int		false	"Page size, maximum 100"
+//	@Param			role	query		string	false	"Filter by role ID (e.g. moderator)"
 //	@Success		200		{object}	dto.AccountListResponse	"Accounts"
 //	@Failure		400		{object}	map[string]interface{}	"Invalid pagination"
 //	@Failure		401		{object}	map[string]interface{}	"Unauthorized"
-//	@Failure		403		{object}	map[string]interface{}	"Forbidden"
+//	@Failure		403		{object}	map[string]interface{}	"Forbidden — superadmin only"
 //	@Failure		500		{object}	map[string]interface{}	"Internal error"
 //	@Router			/api/v1/wiki/admin/users [get]
 func (h *Handler) AdminListUsers(c fiber.Ctx) error {
@@ -41,9 +42,12 @@ func (h *Handler) AdminListUsers(c fiber.Ctx) error {
 		return jsonError(c, fiber.StatusBadRequest, err.Error())
 	}
 
+	role := strings.TrimSpace(c.Query("role"))
+
 	result, err := h.accountService.ListAccounts(c.Context(), account.ListAccountsInput{
 		Page:  page,
 		Limit: limit,
+		Role:  role,
 	})
 	if err != nil {
 		if errors.Is(err, account.ErrInvalidInput) {
@@ -68,7 +72,7 @@ func (h *Handler) AdminListUsers(c fiber.Ctx) error {
 // AdminUpdateUserRole godoc
 //
 //	@Summary		Change wiki account role
-//	@Description	Changes an account role_id. The role must exist. Requires admin write scope.
+//	@Description	Changes an account role_id. The role must exist. Superadmin only.
 //	@Tags			Wiki Admin
 //	@Accept			json
 //	@Produce		json

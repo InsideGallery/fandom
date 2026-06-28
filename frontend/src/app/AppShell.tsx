@@ -30,12 +30,13 @@ import { Reports } from '@/features/reports/Reports';
 import { PageListSidebar } from '@/features/search/PageListSidebar';
 import { WatchedPages } from '@/features/watch/WatchedPages';
 import { WatchToggle } from '@/features/watch/WatchToggle';
-import { useT } from '@/i18n/LocaleProvider';
+import { useLocale, useT } from '@/i18n/LocaleProvider';
 
 import { buildPath, defaultLang, matchRoute, type Route } from './routes';
 
 function AppShell() {
   const t = useT();
+  const { setLocale } = useLocale();
   const initialRoute = readCurrentRoute();
   const auth = useAuthContext();
   const { proposals: pendingProposals, rememberProposal } = usePendingProposals(auth.account?.id);
@@ -57,9 +58,12 @@ function AppShell() {
   const [isSearching, setIsSearching] = useState(false);
   const [showGraph, setShowGraph] = useState(false);
   const [mainPageSlug, setMainPageSlug] = useState<string>('');
+  const [mainPages, setMainPages] = useState<Record<string, string>>({});
   const redirectNoRef = useRef(false);
 
-  const homeSlug = mainPageSlug;
+  // The home page is per content language (e.g. /en/ → the English main page),
+  // falling back to the single configured slug when a language's home is unknown.
+  const homeSlug = mainPages[contentLang] ?? mainPageSlug;
   const sidebarPages = query.trim() && searchResults ? searchResults : recentPages;
   // Suppress account until token validation resolves to avoid a flash of stale auth state.
   const validatedAccount = auth.status !== 'loading' ? auth.account : null;
@@ -144,6 +148,46 @@ function AppShell() {
     [navigateTo],
   );
 
+  // selectLanguage switches BOTH the UI chrome locale and the content language,
+  // then navigates to the current page's version in the chosen language: an existing
+  // translation is opened directly; a missing one opens the "create translation"
+  // proposal (carrying the shared translation key); otherwise it lands on that
+  // language's home.
+  const selectLanguage = useCallback(
+    (code: string) => {
+      setLocale(code);
+
+      if (route.kind === 'reader' && activePage) {
+        const translation = activePage.translations?.find((entry) => entry.language === code);
+        if (translation) {
+          navigateLang(code, translation.slug);
+          return;
+        }
+
+        if (activePage.translation_group) {
+          setContentLang(code);
+          navigateToRoute({
+            kind: 'newProposal',
+            language: code,
+            translationGroup: activePage.translation_group,
+            title: activePage.title,
+          });
+          return;
+        }
+      }
+
+      setContentLang(code);
+      const languageHome = mainPages[code];
+      if (languageHome) {
+        navigateLang(code, languageHome);
+        return;
+      }
+
+      navigateToRoute({ kind: 'reader', slug: null, lang: code });
+    },
+    [route, activePage, mainPages, navigateLang, navigateToRoute, setLocale],
+  );
+
   useEffect(() => {
     let cancelled = false;
 
@@ -153,6 +197,7 @@ function AppShell() {
       try {
         const result = await wikiApiClient.getRecentChanges({
           limit: LIMITS.sidebarRecentLimit,
+          lang: contentLang,
         });
 
         if (cancelled) {
@@ -174,7 +219,7 @@ function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [contentLang]);
 
   useEffect(() => {
     let cancelled = false;
@@ -188,13 +233,18 @@ function AppShell() {
         }
 
         const slug = info.main_page_slug.trim();
+        const perLanguage = info.main_pages ?? {};
+        setMainPages(perLanguage);
 
         if (slug) {
           setMainPageSlug(slug);
+        }
 
-          if (!routeSlug(matchRoute(window.location.pathname))) {
-            setActiveSlug(slug);
-          }
+        const matched = matchRoute(window.location.pathname);
+        const langForHome = routeLang(matched) ?? defaultLang;
+        const homeForLang = perLanguage[langForHome] ?? slug;
+        if (homeForLang && !routeSlug(matched)) {
+          setActiveSlug(homeForLang);
         }
       } catch {
         /* homeSlug stays empty; navigateHome falls back to null-slug reader */
@@ -223,6 +273,13 @@ function AppShell() {
 
     return () => window.removeEventListener('popstate', handlePopState);
   }, [homeSlug]);
+
+  // The route is the source of truth for the UI language: whenever the content
+  // language (from the URL's /{lang}/ prefix) changes — via navigation, the language
+  // switcher, or browser back/forward — the UI chrome locale follows it.
+  useEffect(() => {
+    setLocale(contentLang);
+  }, [contentLang, setLocale]);
 
   useEffect(() => {
     if (!activeSlug && homeSlug) {
@@ -377,6 +434,7 @@ function AppShell() {
         query={query}
         onQueryChange={setQuery}
         onNavigateHome={navigateHome}
+        onSelectLanguage={selectLanguage}
         onCreatePage={validatedAccount ? () => navigateToRoute({ kind: 'newProposal' }) : undefined}
         personalTools={
           <>

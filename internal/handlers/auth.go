@@ -41,10 +41,15 @@ func (h *Handler) Register(c fiber.Ctx) error {
 		return jsonError(c, fiber.StatusBadRequest, "password confirmation does not match")
 	}
 
+	roleID := account.DefaultRegisteredRoleID
+	if h.isSuperadminEmail(req.Email) {
+		roleID = account.RoleIDSuperadmin
+	}
+
 	acc, err := h.accountService.CreateAccount(c.Context(), account.CreateAccountInput{
 		Email:    req.Email,
 		Password: req.Password,
-		RoleID:   account.DefaultRegisteredRoleID,
+		RoleID:   roleID,
 	})
 	if err != nil {
 		switch {
@@ -101,6 +106,18 @@ func (h *Handler) Login(c fiber.Ctx) error {
 		slog.Error("authentication failed", "err", err)
 
 		return jsonError(c, fiber.StatusInternalServerError, "authentication failed")
+	}
+
+	// Reconcile the superadmin allowlist on login so an account whose email was added
+	// to WIKI_SUPERADMIN_EMAILS after it registered is promoted (and the issued JWT
+	// already carries superadmin scopes). Best-effort: a promotion failure must not
+	// block a valid login.
+	if h.isSuperadminEmail(acc.Email) && acc.RoleID != account.RoleIDSuperadmin {
+		if promoted, roleErr := h.accountService.UpdateRole(c.Context(), acc.ID, account.RoleIDSuperadmin); roleErr != nil {
+			slog.Error("superadmin allowlist promotion failed", "account_id", acc.ID, "err", roleErr)
+		} else {
+			acc = promoted
+		}
 	}
 
 	tokenScopes, tokenCapabilities, err := h.accountService.ResolveScopes(c.Context(), acc)

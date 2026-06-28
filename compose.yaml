@@ -17,6 +17,7 @@ x-wiki-env: &wiki-env
   MONGO_RETRYWRITES: "${MONGO_RETRYWRITES:-false}"
   WIKI_SITE_TITLE: "${WIKI_SITE_TITLE:-Ackordion Wiki}"
   WIKI_JWT_SECRET: "${WIKI_JWT_SECRET:-dev-change-me-use-a-long-random-secret}"
+  WIKI_PUBLIC_BASE_URL: "${WIKI_PUBLIC_BASE_URL:-http://localhost:8080}"
   S3_ENDPOINT: "${S3_ENDPOINT:-minio:9000}"
   S3_REGION: "${S3_REGION:-us-east-1}"
   S3_BUCKET: "${S3_BUCKET:-wiki-media}"
@@ -24,6 +25,7 @@ x-wiki-env: &wiki-env
   S3_SECRET_KEY: "${S3_SECRET_KEY:-minioadmin}"
   S3_USE_SSL: "${S3_USE_SSL:-false}"
   S3_PUBLIC_BASE_URL: "${S3_PUBLIC_BASE_URL:-http://localhost:9000/wiki-media}"
+  WIKI_SUPERADMIN_EMAILS: "maxim@weavers.team"
 
 x-wiki-image: &wiki-image
   image: fandom-wiki:local

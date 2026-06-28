@@ -24,6 +24,7 @@ const authTestJWTSecret = "auth-test-jwt-secret" //nolint:gosec // test-only key
 
 type authTestFixture struct {
 	app      *fiber.App
+	handler  *Handler
 	service  *account.AccountService
 	accounts *authTestAccountRepository
 	roles    *authTestRoleRepository
@@ -71,10 +72,12 @@ func (r *authTestAccountRepository) GetByID(_ context.Context, id string) (*acco
 	return acc, nil
 }
 
-func (r *authTestAccountRepository) ListAccounts(_ context.Context, offset, limit int64) ([]*account.Account, error) {
+func (r *authTestAccountRepository) ListAccounts(_ context.Context, offset, limit int64, role string) ([]*account.Account, error) {
 	accounts := make([]*account.Account, 0, len(r.accounts))
 	for _, acc := range r.accounts {
-		accounts = append(accounts, acc)
+		if role == "" || acc.RoleID == role {
+			accounts = append(accounts, acc)
+		}
 	}
 
 	sort.Slice(accounts, func(i, j int) bool {
@@ -93,8 +96,19 @@ func (r *authTestAccountRepository) ListAccounts(_ context.Context, offset, limi
 	return accounts[offset:end], nil
 }
 
-func (r *authTestAccountRepository) CountAccounts(_ context.Context) (int64, error) {
-	return int64(len(r.accounts)), nil
+func (r *authTestAccountRepository) CountAccounts(_ context.Context, role string) (int64, error) {
+	if role == "" {
+		return int64(len(r.accounts)), nil
+	}
+
+	count := int64(0)
+	for _, acc := range r.accounts {
+		if acc.RoleID == role {
+			count++
+		}
+	}
+
+	return count, nil
 }
 
 func (r *authTestAccountRepository) UpdateRole(_ context.Context, id, roleID string) error {
@@ -220,6 +234,7 @@ func newAuthTestFixture(t *testing.T) *authTestFixture {
 
 	return &authTestFixture{
 		app:      app,
+		handler:  handler,
 		service:  service,
 		accounts: accounts,
 		roles:    roles,
@@ -276,6 +291,50 @@ func TestRegisterCreatesContributorAccount(t *testing.T) {
 
 	if err = bcrypt.CompareHashAndPassword([]byte(stored.Password), []byte("correct horse")); err != nil {
 		t.Fatalf("stored hash does not match password: %v", err)
+	}
+}
+
+func TestRegisterWithAllowlistedEmailGrantsSuperadmin(t *testing.T) {
+	fixture := newAuthTestFixture(t)
+	fixture.handler.SetSuperadminEmails([]string{"Boss@Example.com"})
+
+	resp, body := authPostJSON(t, fixture.app, "/api/v1/auth/register", dto.RegisterRequest{
+		Email:           "boss@example.com",
+		Password:        "correct horse",
+		ConfirmPassword: "correct horse",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
+	}
+
+	var got dto.RegisterResponse
+	decodeJSON(t, body, &got)
+
+	if got.Account.RoleID != account.RoleIDSuperadmin {
+		t.Fatalf("role_id = %q, want %q (allowlisted email)", got.Account.RoleID, account.RoleIDSuperadmin)
+	}
+}
+
+func TestLoginPromotesAllowlistedExistingAccountToSuperadmin(t *testing.T) {
+	fixture := newAuthTestFixture(t)
+	fixture.seedAccount(t, "boss@example.com", "correct horse", account.DefaultRegisteredRoleID, nil)
+	fixture.handler.SetSuperadminEmails([]string{"boss@example.com"})
+
+	resp, body := authPostJSON(t, fixture.app, "/api/v1/auth/login", dto.LoginRequest{
+		Email:    "boss@example.com",
+		Password: "correct horse",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
+	}
+
+	stored, err := fixture.accounts.GetByEmail(context.Background(), "boss@example.com")
+	if err != nil {
+		t.Fatalf("stored account lookup: %v", err)
+	}
+
+	if stored.RoleID != account.RoleIDSuperadmin {
+		t.Fatalf("role_id = %q, want %q after login promotion", stored.RoleID, account.RoleIDSuperadmin)
 	}
 }
 

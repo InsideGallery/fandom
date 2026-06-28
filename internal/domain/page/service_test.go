@@ -250,8 +250,8 @@ func TestPublishRevisionRendersSanitizedHTMLAndStoresMarkdown(t *testing.T) {
 		t.Fatalf("expected current revision = %q, want revision-1", revisions.expectedCurrent)
 	}
 
-	if published.Slug != "akkardion" {
-		t.Fatalf("Slug = %q, want normalized target", published.Slug)
+	if published.Slug != "Аккардион" {
+		t.Fatalf("Slug = %q, want native-title slug", published.Slug)
 	}
 
 	if published.Title != "Аккардион" {
@@ -323,15 +323,15 @@ func TestCreateStubNormalizesPageForFirstRevisionTarget(t *testing.T) {
 		t.Fatal("expected generated page id")
 	}
 
-	if created.Slug != "akkardion" || created.Title != "Аккардион" {
-		t.Fatalf("created slug/title = %q/%q, want normalized page", created.Slug, created.Title)
+	if created.Slug != "Аккардион" || created.Title != "Аккардион" {
+		t.Fatalf("created slug/title = %q/%q, want native-title page", created.Slug, created.Title)
 	}
 
 	if !created.IsStub() {
 		t.Fatalf("CurrentRevision = %q, want stub", created.CurrentRevision)
 	}
 
-	if pages.pages["akkardion"] != created {
+	if pages.pages["Аккардион"] != created {
 		t.Fatal("expected repository to store created stub")
 	}
 }
@@ -340,9 +340,9 @@ func TestEnsureStubBySlugRejectsPublishedPage(t *testing.T) {
 	t.Parallel()
 
 	pages := newFakePageRepository()
-	pages.pages["akkardion"] = &Page{
+	pages.pages["Аккардион"] = &Page{
 		ID:              "page-1",
-		Slug:            "akkardion",
+		Slug:            "Аккардион",
 		Title:           "Аккардион",
 		CurrentRevision: "revision-1",
 	}
@@ -418,7 +418,7 @@ func TestGetBySlugReturnsStoredCurrentRevision(t *testing.T) {
 
 	service := NewService(pages, revisions)
 
-	result, err := service.GetBySlug(context.Background(), "Аккардион")
+	result, err := service.GetBySlug(context.Background(), "akkardion")
 	if err != nil {
 		t.Fatalf("GetBySlug() error = %v", err)
 	}
@@ -444,7 +444,7 @@ func TestGetBySlugReturnsStubWithoutRevisionLookup(t *testing.T) {
 
 	service := NewService(pages, newFakeRevisionRepository())
 
-	result, err := service.GetBySlug(context.Background(), "Виренор")
+	result, err := service.GetBySlug(context.Background(), "virenor")
 	if err != nil {
 		t.Fatalf("GetBySlug() error = %v", err)
 	}
@@ -487,7 +487,7 @@ func TestGetBySlugFollowsOneHopRedirect(t *testing.T) {
 
 	service := NewService(pages, revisions)
 
-	result, err := service.GetBySlug(context.Background(), "Аккардион")
+	result, err := service.GetBySlug(context.Background(), "akkardion")
 	if err != nil {
 		t.Fatalf("GetBySlug() error = %v", err)
 	}
@@ -524,7 +524,7 @@ func TestGetBySlugDetectsRedirectLoop(t *testing.T) {
 
 	service := NewService(pages, newFakeRevisionRepository())
 
-	result, err := service.GetBySlug(context.Background(), "Аккардион")
+	result, err := service.GetBySlug(context.Background(), "akkardion")
 	if err != nil {
 		t.Fatalf("GetBySlug() error = %v", err)
 	}
@@ -594,7 +594,7 @@ func TestGetBySlugDirectSkipsRedirect(t *testing.T) {
 
 	service := NewService(pages, newFakeRevisionRepository())
 
-	result, err := service.GetBySlugDirect(context.Background(), "Аккардион")
+	result, err := service.GetBySlugDirect(context.Background(), "akkardion")
 	if err != nil {
 		t.Fatalf("GetBySlugDirect() error = %v", err)
 	}
@@ -634,7 +634,7 @@ func TestGetByLangSlugNoFallback(t *testing.T) {
 	service := NewService(pages, revisions)
 
 	// ru/akkardion exists → should be returned
-	result, err := service.GetByLangSlug(context.Background(), "ru", "Аккардион")
+	result, err := service.GetByLangSlug(context.Background(), "ru", "akkardion")
 	if err != nil {
 		t.Fatalf("GetByLangSlug(ru) error = %v", err)
 	}
@@ -644,7 +644,7 @@ func TestGetByLangSlugNoFallback(t *testing.T) {
 	}
 
 	// uk/akkardion does not exist → must return ErrPageNotFound, not ru page
-	_, err = service.GetByLangSlug(context.Background(), "uk", "Аккардион")
+	_, err = service.GetByLangSlug(context.Background(), "uk", "akkardion")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("GetByLangSlug(uk) error = %v, want ErrPageNotFound (no cross-language fallback)", err)
 	}

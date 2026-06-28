@@ -15,13 +15,13 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
-func TestAdminListUsersRequiresAdminScopeAndPaginates(t *testing.T) {
+func TestAdminListUsersSuperadminPaginates(t *testing.T) {
 	fixture := newAuthTestFixture(t)
 	first := fixture.seedAccount(t, "first@example.com", "correct horse", account.RoleIDContributor, nil)
 	second := fixture.seedAccount(t, "second@example.com", "correct horse", account.RoleIDModerator, nil)
 
-	adminToken := adminUsersToken(t, account.RoleIDAdmin)
-	resp, body := adminUsersRequest(t, fixture.app, http.MethodGet, "/api/v1/wiki/admin/users?page=1&limit=1", adminToken, nil)
+	superadminToken := adminUsersToken(t, account.RoleIDSuperadmin)
+	resp, body := adminUsersRequest(t, fixture.app, http.MethodGet, "/api/v1/wiki/admin/users?page=1&limit=1", superadminToken, nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
 	}
@@ -50,12 +50,6 @@ func TestAdminListUsersRequiresAdminScopeAndPaginates(t *testing.T) {
 		t.Fatalf("listed account id = %q, want one of %q or %q", got.Accounts[0].ID, first.ID, second.ID)
 	}
 
-	superadminToken := adminUsersToken(t, account.RoleIDSuperadmin)
-	resp, body = adminUsersRequest(t, fixture.app, http.MethodGet, "/api/v1/wiki/admin/users", superadminToken, nil)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("superadmin status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
-	}
-
 	contributorToken := adminUsersToken(t, account.RoleIDContributor)
 	resp, body = adminUsersRequest(t, fixture.app, http.MethodGet, "/api/v1/wiki/admin/users", contributorToken, nil)
 	if resp.StatusCode != http.StatusForbidden {
@@ -68,16 +62,65 @@ func TestAdminListUsersRequiresAdminScopeAndPaginates(t *testing.T) {
 	}
 }
 
+func TestAdminListUsersRoleFilter(t *testing.T) {
+	fixture := newAuthTestFixture(t)
+	fixture.seedAccount(t, "contrib@example.com", "correct horse", account.RoleIDContributor, nil)
+	mod := fixture.seedAccount(t, "mod@example.com", "correct horse", account.RoleIDModerator, nil)
+
+	superadminToken := adminUsersToken(t, account.RoleIDSuperadmin)
+	resp, body := adminUsersRequest(t, fixture.app, http.MethodGet, "/api/v1/wiki/admin/users?role=moderator", superadminToken, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", resp.StatusCode, http.StatusOK, body)
+	}
+
+	var got dto.AccountListResponse
+	decodeJSON(t, body, &got)
+
+	if got.Pagination.Total != 1 {
+		t.Fatalf("filtered total = %d, want 1", got.Pagination.Total)
+	}
+
+	if len(got.Accounts) != 1 || got.Accounts[0].ID != mod.ID {
+		t.Fatalf("filtered accounts = %v, want only moderator %q", got.Accounts, mod.ID)
+	}
+}
+
+func TestAdminEndpointsRequireSuperadminRole(t *testing.T) {
+	fixture := newAuthTestFixture(t)
+	target := fixture.seedAccount(t, "target@example.com", "correct horse", account.RoleIDContributor, nil)
+
+	adminToken := adminUsersToken(t, account.RoleIDAdmin)
+
+	endpoints := []struct {
+		method string
+		path   string
+		body   interface{}
+	}{
+		{http.MethodGet, "/api/v1/wiki/admin/users", nil},
+		{http.MethodPatch, "/api/v1/wiki/admin/users/" + target.ID + "/role", dto.UpdateRoleRequest{RoleID: account.RoleIDModerator}},
+		{http.MethodPatch, "/api/v1/wiki/admin/users/" + target.ID + "/scopes", dto.SetExtraScopesRequest{ExtraScopes: []string{}}},
+	}
+
+	for _, ep := range endpoints {
+		resp, body := adminUsersRequest(t, fixture.app, ep.method, ep.path, adminToken, ep.body)
+		if resp.StatusCode != http.StatusForbidden {
+			t.Errorf("admin on %s %s: status = %d, want %d; body = %s", ep.method, ep.path, resp.StatusCode, http.StatusForbidden, body)
+		}
+	}
+}
+
 func TestAdminUpdateUserRoleChangesRoleID(t *testing.T) {
 	fixture := newAuthTestFixture(t)
 	target := fixture.seedAccount(t, "target@example.com", "correct horse", account.RoleIDContributor, nil)
+
+	superadminToken := adminUsersToken(t, account.RoleIDSuperadmin)
 
 	resp, body := adminUsersRequest(
 		t,
 		fixture.app,
 		http.MethodPatch,
 		"/api/v1/wiki/admin/users/"+target.ID+"/role",
-		adminUsersToken(t, account.RoleIDAdmin),
+		superadminToken,
 		dto.UpdateRoleRequest{RoleID: account.RoleIDModerator},
 	)
 	if resp.StatusCode != http.StatusOK {
@@ -109,7 +152,7 @@ func TestAdminUpdateUserRoleChangesRoleID(t *testing.T) {
 		fixture.app,
 		http.MethodPatch,
 		"/api/v1/wiki/admin/users/"+target.ID+"/role",
-		adminUsersToken(t, account.RoleIDAdmin),
+		superadminToken,
 		dto.UpdateRoleRequest{RoleID: "missing-role"},
 	)
 	if resp.StatusCode != http.StatusNotFound {
@@ -121,13 +164,15 @@ func TestAdminSetUserExtraScopesReplacesScopes(t *testing.T) {
 	fixture := newAuthTestFixture(t)
 	target := fixture.seedAccount(t, "target@example.com", "correct horse", account.RoleIDContributor, nil)
 
+	superadminToken := adminUsersToken(t, account.RoleIDSuperadmin)
+
 	scopes := []string{" write:admin:/api/v1/wiki/moderation/reports "}
 	resp, body := adminUsersRequest(
 		t,
 		fixture.app,
 		http.MethodPatch,
 		"/api/v1/wiki/admin/users/"+target.ID+"/scopes",
-		adminUsersToken(t, account.RoleIDAdmin),
+		superadminToken,
 		dto.SetExtraScopesRequest{ExtraScopes: scopes},
 	)
 	if resp.StatusCode != http.StatusOK {
@@ -155,7 +200,7 @@ func TestAdminSetUserExtraScopesReplacesScopes(t *testing.T) {
 		fixture.app,
 		http.MethodPatch,
 		"/api/v1/wiki/admin/users/"+target.ID+"/scopes",
-		adminUsersToken(t, account.RoleIDAdmin),
+		superadminToken,
 		dto.SetExtraScopesRequest{ExtraScopes: []string{""}},
 	)
 	if resp.StatusCode != http.StatusBadRequest {

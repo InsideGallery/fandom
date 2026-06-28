@@ -46,7 +46,7 @@ describe('MapView', () => {
     render(<MapView />);
 
     expect(screen.getByTestId('map-view')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Карта мира', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'World map', level: 1 })).toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByTestId('site-map-canvas')).toBeInTheDocument();
@@ -61,7 +61,7 @@ describe('MapView', () => {
 
     render(<MapView />);
 
-    expect(screen.getByText('Загрузка карты.')).toBeInTheDocument();
+    expect(screen.getByText('Loading map.')).toBeInTheDocument();
     expect(screen.queryByTestId('site-map-canvas')).not.toBeInTheDocument();
   });
 
@@ -91,9 +91,7 @@ describe('MapView', () => {
     render(<MapView />);
 
     await waitFor(() => {
-      expect(
-        screen.getByRole('list', { name: 'Ссылки на страницы карты мира' }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole('list', { name: 'Links to world map pages' })).toBeInTheDocument();
     });
 
     expect(screen.getByRole('link', { name: 'Аккардион' })).toBeInTheDocument();

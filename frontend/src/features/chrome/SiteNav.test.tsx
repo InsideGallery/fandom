@@ -30,14 +30,14 @@ describe('SiteNav', () => {
       </SiteNav>,
     );
 
-    const nav = screen.getByRole('navigation', { name: 'Навигация' });
+    const nav = screen.getByRole('navigation', { name: 'Navigation' });
 
-    fireEvent.click(within(nav).getByRole('link', { name: 'Главная' }));
-    fireEvent.click(within(nav).getByRole('link', { name: 'Все страницы' }));
-    fireEvent.click(within(nav).getByRole('link', { name: 'Категории' }));
-    fireEvent.click(within(nav).getByRole('link', { name: 'Случайная страница' }));
-    fireEvent.click(within(nav).getByRole('link', { name: 'Свежие правки' }));
-    fireEvent.click(within(nav).getByRole('button', { name: 'Связи' }));
+    fireEvent.click(within(nav).getByRole('link', { name: 'Home' }));
+    fireEvent.click(within(nav).getByRole('link', { name: 'All pages' }));
+    fireEvent.click(within(nav).getByRole('link', { name: 'Categories' }));
+    fireEvent.click(within(nav).getByRole('link', { name: 'Random page' }));
+    fireEvent.click(within(nav).getByRole('link', { name: 'Recent changes' }));
+    fireEvent.click(within(nav).getByRole('button', { name: 'Relations' }));
 
     expect(onNavigateHome).toHaveBeenCalledTimes(1);
     expect(onAllPages).toHaveBeenCalledTimes(1);
@@ -52,7 +52,7 @@ describe('SiteNav', () => {
   it('reflects the controlled graph toggle state in aria-pressed', () => {
     render(<ControlledSiteNav />);
 
-    const toggle = screen.getByRole('button', { name: 'Связи' });
+    const toggle = screen.getByRole('button', { name: 'Relations' });
 
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(toggle);

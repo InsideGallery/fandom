@@ -6,7 +6,11 @@ import { LocaleProvider } from '@/i18n/LocaleProvider';
 
 import { TopBar } from './TopBar';
 
-function renderTopBar(props?: { personalTools?: React.ReactNode; onCreatePage?: () => void }) {
+function renderTopBar(props?: {
+  personalTools?: React.ReactNode;
+  onCreatePage?: () => void;
+  onSelectLanguage?: (code: string) => void;
+}) {
   const onNavigateHome = vi.fn();
   const onQueryChange = vi.fn();
 
@@ -17,6 +21,7 @@ function renderTopBar(props?: { personalTools?: React.ReactNode; onCreatePage?: 
         onNavigateHome={onNavigateHome}
         onQueryChange={onQueryChange}
         onCreatePage={props?.onCreatePage}
+        onSelectLanguage={props?.onSelectLanguage}
         personalTools={props?.personalTools ?? null}
       />
     </LocaleProvider>,
@@ -63,14 +68,16 @@ describe('TopBar', () => {
     expect(switcher.value).toBe('en');
   });
 
-  it('persists the chosen locale to localStorage on change', () => {
-    localStorage.clear();
-    renderTopBar();
+  it('calls onSelectLanguage on change so the route (not UI storage) drives the language', () => {
+    const onSelectLanguage = vi.fn();
+    renderTopBar({ onSelectLanguage });
 
     const switcher = screen.getByRole('combobox', { name: 'UI language' });
     fireEvent.change(switcher, { target: { value: 'ru' } });
 
-    expect(localStorage.getItem('ackordion_ui_locale')).toBe('ru');
+    expect(onSelectLanguage).toHaveBeenCalledWith('ru');
+    // The locale must not be persisted to UI storage — the route is the source of truth.
+    expect(localStorage.getItem('ackordion_ui_locale')).toBeNull();
   });
 
   it('updates rendered chrome strings when locale switches', () => {

@@ -42,12 +42,12 @@ GitHub Actions "Deploy" workflow (triggered by semver tag)
        │
        └── Job: deploy  (needs: push-image)
              Clones InsideGallery/k8s
-             Runs update_version.sh --no-commit v1.2.3 wiki
-               → writes new image.tag into services/Fandom/wiki/values.yaml
+             Runs update_version.sh --no-commit v1.2.3 fandom
+               → writes new image.tag into services/Weavers/fandom/values.yaml
              git commit + git push → InsideGallery/k8s main
                     │
                     ▼
-             ArgoCD ApplicationSet detects drift in services/Fandom/wiki/
+             ArgoCD ApplicationSet detects drift in services/Weavers/fandom/
              ArgoCD syncs: applies Deployment with updated image tag
                     │
                     ▼
@@ -55,7 +55,7 @@ GitHub Actions "Deploy" workflow (triggered by semver tag)
              Rolling update completes — no kubectl required
 ```
 
-**No manual kubectl or helm commands are needed.** ArgoCD continuously watches `InsideGallery/k8s` and applies any committed change to `services/Fandom/wiki/values.yaml` automatically.
+**No manual kubectl or helm commands are needed.** ArgoCD continuously watches `InsideGallery/k8s` and applies any committed change to `services/Weavers/fandom/values.yaml` automatically.
 
 ## What the workflow does
 
@@ -77,7 +77,7 @@ Runs after `push-image` succeeds, only on tag builds.
 
 1. Clones `InsideGallery/k8s` using `DEPLOY_K8S_REPO_TOKEN` (falls back to `GIT_TOKEN`).
 2. Configures the bot git identity (`github-actions[bot]`).
-3. Runs `./update_version.sh --no-commit v1.2.3 wiki` — updates `services/Fandom/wiki/values.yaml` with the new image tag.
+3. Runs `./update_version.sh --no-commit v1.2.3 fandom` — updates `services/Weavers/fandom/values.yaml` with the new image tag.
 4. Commits with message `Update fandom wiki to v1.2.3` and pushes to `InsideGallery/k8s`.
 5. ArgoCD detects the diff and syncs the cluster automatically.
 
@@ -106,7 +106,7 @@ git push
 
 # Option B: re-run update_version.sh with the older tag.
 ./update_version.sh --no-commit v1.2.2 wiki
-git add services/Fandom/wiki/values.yaml
+git add services/Weavers/fandom/values.yaml
 git commit -m "Rollback fandom wiki to v1.2.2"
 git push
 ```
@@ -115,7 +115,7 @@ ArgoCD detects the revert within its sync interval and performs the rollout.
 
 ## k8s GitOps service chart (InsideGallery/k8s)
 
-ArgoCD's ApplicationSet auto-discovers `services/*/*/` directories and creates one Application per folder, deploying into the namespace mapped for that org prefix. The wiki lives under the `Fandom` org prefix → `fandom` namespace.
+ArgoCD's ApplicationSet auto-discovers `services/*/*/` directories and creates one Application per folder, deploying into the namespace mapped for that org prefix. The wiki lives under the `Weavers` org prefix → `fandom` namespace.
 
 ### Repository layout (InsideGallery/k8s)
 
@@ -124,14 +124,14 @@ k8s/
 ├── charts/
 │   └── service/            # shared chart (Deployment + Service + Ingress + ConfigMap)
 ├── services/
-│   └── Fandom/
+│   └── Weavers/
 │       └── wiki/
 │           ├── Chart.yaml         # thin wrapper: dependency on file://../../../charts/service
 │           ├── values.yaml        # production values (image, probes, ingress, configmap, secrets)
 │           ├── migrate-job.yaml   # ArgoCD PreSync hook Job — runs migrations before every sync
 │           └── backup-cronjob.yaml# MongoDB backup CronJob + bucket-setup PostSync hook
 └── argocd/
-    ├── services-applicationset.yaml   # add Fandom → fandom namespace entry
+    ├── services-applicationset.yaml   # add Weavers → fandom namespace entry
     └── project.yaml                   # add fandom namespace to destinations
 ```
 
@@ -139,7 +139,7 @@ Reference copies of all four files are kept at `deploy/k8s-service/` in *this* r
 
 ### What to add to `InsideGallery/k8s`
 
-**`services/Fandom/wiki/Chart.yaml`** — same as `deploy/k8s-service/Chart.yaml` but with the correct dependency repository path:
+**`services/Weavers/fandom/Chart.yaml`** — same as `deploy/k8s-service/Chart.yaml` but with the correct dependency repository path:
 
 ```yaml
 dependencies:
@@ -148,17 +148,17 @@ dependencies:
     repository: "file://../../../charts/service"
 ```
 
-**`services/Fandom/wiki/values.yaml`** — identical to `deploy/k8s-service/values.yaml`.
+**`services/Weavers/fandom/values.yaml`** — identical to `deploy/k8s-service/values.yaml`.
 
-**`services/Fandom/wiki/migrate-job.yaml`** — identical to `deploy/k8s-service/migrate-job.yaml`. ArgoCD applies this before the Deployment because of the `argocd.argoproj.io/hook: PreSync` annotation. The image tag must match `values.yaml`; see the image-tag sync note below.
+**`services/Weavers/fandom/migrate-job.yaml`** — identical to `deploy/k8s-service/migrate-job.yaml`. ArgoCD applies this before the Deployment because of the `argocd.argoproj.io/hook: PreSync` annotation. The image tag must match `values.yaml`; see the image-tag sync note below.
 
-**`services/Fandom/wiki/backup-cronjob.yaml`** — identical to `deploy/k8s-service/backup-cronjob.yaml`. Contains the ServiceAccount, lifecycle ConfigMap, bucket-setup PostSync hook Job, and the MongoDB backup CronJob (shipped `suspend: true`).
+**`services/Weavers/fandom/backup-cronjob.yaml`** — identical to `deploy/k8s-service/backup-cronjob.yaml`. Contains the ServiceAccount, lifecycle ConfigMap, bucket-setup PostSync hook Job, and the MongoDB backup CronJob (shipped `suspend: true`).
 
-**`argocd/services-applicationset.yaml`** — add a namespace mapping for the `Fandom` org folder:
+**`argocd/services-applicationset.yaml`** — add a namespace mapping for the `Weavers` org folder:
 
 ```yaml
 # inside the generators[0].git.directories entries or namespace matrix:
-- path: services/Fandom/*/*
+- path: services/Weavers/*/*
   namespace: fandom
 ```
 
@@ -177,8 +177,8 @@ spec:
 
 ```bash
 sed -i "s|fandom-wiki:v[0-9][0-9.]*|fandom-wiki:${VERSION}|" \
-  services/Fandom/wiki/values.yaml \
-  services/Fandom/wiki/migrate-job.yaml
+  services/Weavers/fandom/values.yaml \
+  services/Weavers/fandom/migrate-job.yaml
 ```
 
 ### Validating the wrapper locally
@@ -226,10 +226,12 @@ kubectl -n fandom create secret generic wiki-secrets \
   --from-literal=MONGO_USER="$MONGO_USER" \
   --from-literal=MONGO_PASS="$MONGO_PASS" \
   --from-literal=S3_ACCESS_KEY="$S3_ACCESS_KEY" \
-  --from-literal=S3_SECRET_KEY="$S3_SECRET_KEY" \
-  --from-literal=WIKI_BOOTSTRAP_ADMIN_EMAIL="$WIKI_BOOTSTRAP_ADMIN_EMAIL" \
-  --from-literal=WIKI_BOOTSTRAP_ADMIN_PASSWORD="$WIKI_BOOTSTRAP_ADMIN_PASSWORD"
+  --from-literal=S3_SECRET_KEY="$S3_SECRET_KEY"
 ```
+
+Grant the owner superadmin via the non-secret allowlist in the ConfigMap (no password is
+stored, no account is pre-created): set `WIKI_SUPERADMIN_EMAILS` to the owner email(s). The
+owner self-registers (or logs in) with that email and is promoted to superadmin automatically.
 
 Required key reference:
 
@@ -247,7 +249,7 @@ See [`runbook-secrets.md`](runbook-secrets.md) for rotation procedure.
 
 ### 4 — Register the ArgoCD Application
 
-Add the Fandom namespace mapping to `argocd/services-applicationset.yaml` and the `fandom` destination to `argocd/project.yaml` as shown in the section above, then commit and push to `InsideGallery/k8s`. ArgoCD detects the new Application automatically.
+Add the Weavers namespace mapping to `argocd/services-applicationset.yaml` and the `fandom` destination to `argocd/project.yaml` as shown in the section above, then commit and push to `InsideGallery/k8s`. ArgoCD detects the new Application automatically.
 
 ### 5 — First sync (migrations run automatically)
 

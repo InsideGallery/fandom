@@ -3,6 +3,7 @@ package handlers
 import (
 	"log/slog"
 
+	"github.com/InsideGallery/fandom/internal/domain/account"
 	"github.com/InsideGallery/fandom/pkg/middlewares"
 	"github.com/InsideGallery/fandom/pkg/scope"
 	"github.com/gofiber/fiber/v3"
@@ -58,6 +59,22 @@ func newWikiWriteScopeChain(jwtSecret, jwtIssuer, jwtAudience string) []any {
 	return []any{
 		middlewares.NewEmailAuthMiddleware(jwtSecret, jwtIssuer, jwtAudience),
 		newWikiWriteScopeMiddleware(),
+	}
+}
+
+// requireSuperadmin returns a handler that rejects requests from accounts that do not have
+// the superadmin role. It must be placed after the JWT auth middleware (which sets claims).
+func requireSuperadmin() fiber.Handler {
+	return func(c fiber.Ctx) error {
+		claims := middlewares.GetAccountClaims(c)
+		if claims == nil || claims.RoleID != account.RoleIDSuperadmin {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+				"ok":    false,
+				"error": "superadmin role required",
+			})
+		}
+
+		return c.Next()
 	}
 }
 

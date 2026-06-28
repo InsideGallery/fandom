@@ -70,15 +70,17 @@ describe('detectLocale', () => {
     expect(detectLocale()).toBe('ru');
   });
 
-  it('prefers localStorage over navigator.language', () => {
+  it('prefers the route language prefix over navigator.language (route is source of truth)', () => {
     vi.stubGlobal('navigator', { language: 'uk' });
-    localStorage.setItem('ackordion_ui_locale', 'ru');
+    window.history.replaceState(null, '', '/ru/pages/Аккардион');
     expect(detectLocale()).toBe('ru');
+    window.history.replaceState(null, '', '/');
   });
 
-  it('ignores an unrecognised locale stored in localStorage and falls back', () => {
+  it('ignores an unrecognised route language prefix and falls back', () => {
     vi.stubGlobal('navigator', { language: '' });
-    localStorage.setItem('ackordion_ui_locale', 'fr');
+    window.history.replaceState(null, '', '/fr/pages/x');
     expect(detectLocale()).toBe('en');
+    window.history.replaceState(null, '', '/');
   });
 });

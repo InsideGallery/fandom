@@ -122,7 +122,7 @@ func (s *Accounts) GetByID(ctx context.Context, id string) (*account.Account, er
 	return acc, nil
 }
 
-func (s *Accounts) ListAccounts(ctx context.Context, offset, limit int64) ([]*account.Account, error) {
+func (s *Accounts) ListAccounts(ctx context.Context, offset, limit int64, role string) ([]*account.Account, error) {
 	if offset < 0 {
 		return nil, fmt.Errorf("%w: offset must not be negative", account.ErrInvalidInput)
 	}
@@ -141,7 +141,9 @@ func (s *Accounts) ListAccounts(ctx context.Context, offset, limit int64) ([]*ac
 		SetLimit(limit).
 		SetSort(bson.D{{Key: "_id", Value: 1}})
 
-	results, err := db.Find(ctx, collectionAccounts, new(account.Account), bson.D{}, findOptions)
+	filter := listAccountsFilter(role)
+
+	results, err := db.Find(ctx, collectionAccounts, new(account.Account), filter, findOptions)
 	if err != nil {
 		return nil, fmt.Errorf("list accounts: %w", err)
 	}
@@ -160,18 +162,28 @@ func (s *Accounts) ListAccounts(ctx context.Context, offset, limit int64) ([]*ac
 	return accounts, nil
 }
 
-func (s *Accounts) CountAccounts(ctx context.Context) (int64, error) {
+func (s *Accounts) CountAccounts(ctx context.Context, role string) (int64, error) {
 	db, err := s.requireDB()
 	if err != nil {
 		return 0, err
 	}
 
-	total, err := db.CountDocuments(ctx, collectionAccounts, bson.D{})
+	filter := listAccountsFilter(role)
+
+	total, err := db.CountDocuments(ctx, collectionAccounts, filter)
 	if err != nil {
 		return 0, fmt.Errorf("count accounts: %w", err)
 	}
 
 	return total, nil
+}
+
+func listAccountsFilter(role string) bson.D {
+	if role == "" {
+		return bson.D{}
+	}
+
+	return bson.D{{Key: "role_id", Value: role}}
 }
 
 func (s *Accounts) UpdateRole(ctx context.Context, id, roleID string) error {

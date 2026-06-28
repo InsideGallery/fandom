@@ -77,9 +77,9 @@ describe('RevisionHistory', () => {
     });
 
     expect(screen.getByTestId('old-version-banner')).toHaveTextContent(
-      'Это старая версия страницы.',
+      'This is an old version of the page.',
     );
-    expect(screen.getByRole('button', { name: 'Сравнить с текущей' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Compare with current' })).toBeInTheDocument();
   });
 
   it('shows the compare button and toggles diff view', async () => {
@@ -110,14 +110,14 @@ describe('RevisionHistory', () => {
       />,
     );
 
-    const compareButton = await screen.findByRole('button', { name: 'Сравнить с текущей' });
+    const compareButton = await screen.findByRole('button', { name: 'Compare with current' });
     fireEvent.click(compareButton);
 
     await waitFor(() => {
       expect(screen.getByTestId('proposal-diff')).toBeInTheDocument();
     });
 
-    expect(screen.getByRole('button', { name: 'Скрыть сравнение' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hide comparison' })).toBeInTheDocument();
   });
 
   it('shows empty state when revision list is empty', async () => {
@@ -129,7 +129,7 @@ describe('RevisionHistory', () => {
     render(<RevisionHistory lang="ru" slug="Аккардион" />);
 
     await waitFor(() => {
-      expect(screen.getByText('Нет ревизий.')).toBeInTheDocument();
+      expect(screen.getByText('No revisions.')).toBeInTheDocument();
     });
   });
 
@@ -183,10 +183,10 @@ describe('RevisionHistory', () => {
     render(<RevisionHistory lang="ru" slug="Аккардион" onBack={onBack} />);
 
     await waitFor(() => {
-      expect(screen.getByText('Нет ревизий.')).toBeInTheDocument();
+      expect(screen.getByText('No revisions.')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Читать/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Read/ }));
 
     expect(onBack).toHaveBeenCalled();
   });

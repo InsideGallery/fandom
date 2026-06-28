@@ -45,7 +45,7 @@ func TestImportVaultCreatesRevisionStubsInfoboxAndCoverMedia(t *testing.T) {
 		t.Fatalf("media uploaded/attached = %d/%d, want 1/1", result.MediaUploaded, result.MediaAttached)
 	}
 
-	ackordion := pages.bySlug["akkardion"]
+	ackordion := pages.bySlug["Аккардион"]
 	if ackordion == nil {
 		t.Fatal("expected Аккардион page")
 	}
@@ -54,7 +54,7 @@ func TestImportVaultCreatesRevisionStubsInfoboxAndCoverMedia(t *testing.T) {
 		t.Fatal("Аккардион is stub, want published page")
 	}
 
-	for _, slug := range []string{"arktur-kassii", "velikaia-voina", "virenor", "deviatimost-e", "rokkara", "pranskaia-konfederatsiia"} {
+	for _, slug := range []string{"Арктур_Кассий", "Великая_война", "Виренор", "Девятимостье", "Роккара", "Пранская_Конфедерация"} {
 		page := pages.bySlug[slug]
 		if page == nil {
 			t.Fatalf("expected stub page %q", slug)

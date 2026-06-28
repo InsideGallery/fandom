@@ -1,5 +1,5 @@
 # ArgoCD PreSync hook: runs the migrate binary before every Deployment sync.
-# Place this file alongside Chart.yaml and values.yaml in InsideGallery/k8s services/Fandom/wiki/.
+# Place this file alongside Chart.yaml and values.yaml in InsideGallery/k8s services/Weavers/fandom/.
 # ArgoCD applies it first; migrations must succeed before the Deployment rolls out.
 #
 # Image tag: keep in sync with service.image.tag in values.yaml.

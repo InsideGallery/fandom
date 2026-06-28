@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	wiki "github.com/InsideGallery/fandom/internal"
@@ -91,9 +90,6 @@ func RunInstance(fiberApp *fiber.App, cfg *Config) error {
 	}
 
 	accountService := account.NewAccountService(accounts, account.WithRoleRepository(roles))
-	if err = bootstrapSuperadmin(ctx, accountService, cfg); err != nil {
-		return err
-	}
 
 	pageService := domainpage.NewService(pages, revisions)
 	graphService := domaingraph.NewService(pages)
@@ -121,8 +117,10 @@ func RunInstance(fiberApp *fiber.App, cfg *Config) error {
 	authHandler.SetObjectStore(mediaStore)
 	authHandler.SetPublicBaseURL(cfg.PublicBaseURL)
 	authHandler.SetMainPageSlug(cfg.MainPageSlug)
+	authHandler.SetMainPageTranslationKey(cfg.MainPageTranslationKey)
 	authHandler.SetSiteTitle(cfg.SiteTitle)
 	authHandler.SetCORSOrigins(cfg.CORSOrigins)
+	authHandler.SetSuperadminEmails(cfg.SuperadminEmails)
 	authHandler.SetJWTIssuer(cfg.JWTIssuer)
 	authHandler.SetJWTAudience(cfg.JWTAudience)
 	authHandler.SetJWTTTL(cfg.JWTTTL)
@@ -144,26 +142,6 @@ func RunInstance(fiberApp *fiber.App, cfg *Config) error {
 
 	if err := authHandler.InitRoutes(); err != nil {
 		return fmt.Errorf("init auth routes: %w", err)
-	}
-
-	return nil
-}
-
-func bootstrapSuperadmin(ctx context.Context, accountService *account.AccountService, cfg *Config) error {
-	if cfg == nil {
-		return nil
-	}
-
-	if strings.TrimSpace(cfg.BootstrapAdminEmail) == "" || cfg.BootstrapAdminPassword == "" {
-		return nil
-	}
-
-	_, err := accountService.BootstrapSuperadmin(ctx, account.BootstrapSuperadminInput{
-		Email:    cfg.BootstrapAdminEmail,
-		Password: cfg.BootstrapAdminPassword,
-	})
-	if err != nil {
-		return fmt.Errorf("bootstrap superadmin: %w", err)
 	}
 
 	return nil

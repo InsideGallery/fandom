@@ -1,5 +1,5 @@
 # Ported from deploy/helm/templates/backup-cronjob.yaml with concrete production values.
-# Place this file alongside Chart.yaml and values.yaml in InsideGallery/k8s services/Fandom/wiki/.
+# Place this file alongside Chart.yaml and values.yaml in InsideGallery/k8s services/Weavers/fandom/.
 #
 # Contains four resources (all namespaced to fandom):
 #   1. ServiceAccount  wiki-backup
