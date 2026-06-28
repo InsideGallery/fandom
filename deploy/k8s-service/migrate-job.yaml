@@ -1,0 +1,52 @@
+# ArgoCD PreSync hook: runs the migrate binary before every Deployment sync.
+# Place this file alongside Chart.yaml and values.yaml in InsideGallery/k8s services/Fandom/wiki/.
+# ArgoCD applies it first; migrations must succeed before the Deployment rolls out.
+#
+# Image tag: keep in sync with service.image.tag in values.yaml.
+# update_version.sh (or the GitHub Actions deploy job) must patch both files on each release:
+#   sed -i "s|fandom-wiki:v[0-9.]*|fandom-wiki:${VERSION}|" migrate-job.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wiki-migrate
+  namespace: fandom
+  labels:
+    app.kubernetes.io/name: wiki
+    app.kubernetes.io/component: migration
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: wiki
+        app.kubernetes.io/component: migration
+    spec:
+      restartPolicy: OnFailure
+      imagePullSecrets:
+        - name: ghcr-login-secret
+      containers:
+        - name: migrate
+          image: ghcr.io/insidegallery/fandom-wiki:v0.1.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - /usr/local/bin/migrate
+          args:
+            - --apply
+            - --path
+            - migrations/mongodb
+          envFrom:
+            - configMapRef:
+                name: wiki
+            - secretRef:
+                name: wiki-secrets
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi

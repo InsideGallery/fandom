@@ -1,0 +1,336 @@
+# Ported from deploy/helm/templates/backup-cronjob.yaml with concrete production values.
+# Place this file alongside Chart.yaml and values.yaml in InsideGallery/k8s services/Fandom/wiki/.
+#
+# Contains four resources (all namespaced to fandom):
+#   1. ServiceAccount  wiki-backup
+#   2. ConfigMap       wiki-backup-lifecycle  (S3 lifecycle policies)
+#   3. Job             wiki-backup-bucket-setup  (ArgoCD PostSync hook — runs once per sync)
+#   4. CronJob         wiki-mongodb-backup  (suspended by default — enable explicitly)
+#
+# To enable scheduled backups after verifying bucket setup:
+#   kubectl -n fandom patch cronjob wiki-mongodb-backup -p '{"spec":{"suspend":false}}'
+# To disable:
+#   kubectl -n fandom patch cronjob wiki-mongodb-backup -p '{"spec":{"suspend":true}}'
+#
+# Credentials consumed from wiki-secrets:
+#   MONGO_USER, MONGO_PASS   — MongoDB authentication
+#   S3_ACCESS_KEY            — mapped to AWS_ACCESS_KEY_ID
+#   S3_SECRET_KEY            — mapped to AWS_SECRET_ACCESS_KEY
+#
+# Non-secret connection parameters come from the ConfigMap named "wiki" (created by the service chart).
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: wiki-backup
+  namespace: fandom
+  labels:
+    app.kubernetes.io/name: wiki
+    app.kubernetes.io/component: backup
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: wiki-backup-lifecycle
+  namespace: fandom
+  labels:
+    app.kubernetes.io/name: wiki
+    app.kubernetes.io/component: backup
+data:
+  backup-lifecycle.json: |-
+    {
+      "Rules": [
+        {
+          "ID": "ackordion-mongodb-backup-retention",
+          "Status": "Enabled",
+          "Filter": {
+            "Prefix": "ackordion-wiki/mongodb/"
+          },
+          "Expiration": {
+            "Days": 30
+          },
+          "AbortIncompleteMultipartUpload": {
+            "DaysAfterInitiation": 7
+          }
+        }
+      ]
+    }
+  media-lifecycle.json: |-
+    {
+      "Rules": [
+        {
+          "ID": "ackordion-media-noncurrent-retention",
+          "Status": "Enabled",
+          "Filter": {
+            "Prefix": ""
+          },
+          "NoncurrentVersionExpiration": {
+            "NoncurrentDays": 180
+          },
+          "AbortIncompleteMultipartUpload": {
+            "DaysAfterInitiation": 7
+          }
+        },
+        {
+          "ID": "ackordion-media-delete-marker-retention",
+          "Status": "Enabled",
+          "Filter": {
+            "Prefix": ""
+          },
+          "Expiration": {
+            "ExpiredObjectDeleteMarker": true
+          }
+        }
+      ]
+    }
+---
+# ArgoCD PostSync hook: creates buckets and applies lifecycle/versioning policies.
+# Runs after each sync; idempotent (head-bucket before create-bucket).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wiki-backup-bucket-setup
+  namespace: fandom
+  labels:
+    app.kubernetes.io/name: wiki
+    app.kubernetes.io/component: backup
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: wiki
+        app.kubernetes.io/component: backup
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: wiki-backup
+      containers:
+        - name: configure-buckets
+          image: public.ecr.aws/aws-cli/aws-cli:2
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              aws configure set default.s3.addressing_style path
+
+              aws_s3api() {
+                aws --endpoint-url "${S3_ENDPOINT_URL}" s3api "$@"
+              }
+
+              ensure_bucket() {
+                bucket="$1"
+                if aws_s3api head-bucket --bucket "${bucket}" >/dev/null 2>&1; then
+                  return
+                fi
+                if [ -z "${AWS_DEFAULT_REGION}" ] || [ "${AWS_DEFAULT_REGION}" = "us-east-1" ]; then
+                  aws_s3api create-bucket --bucket "${bucket}"
+                else
+                  aws_s3api create-bucket --bucket "${bucket}" \
+                    --create-bucket-configuration "LocationConstraint=${AWS_DEFAULT_REGION}"
+                fi
+              }
+
+              ensure_bucket "${BACKUP_S3_BUCKET}"
+              ensure_bucket "${MEDIA_BUCKET}"
+
+              aws_s3api put-bucket-lifecycle-configuration \
+                --bucket "${BACKUP_S3_BUCKET}" \
+                --lifecycle-configuration file:///etc/backup-lifecycle/backup-lifecycle.json
+
+              aws_s3api put-bucket-versioning \
+                --bucket "${MEDIA_BUCKET}" \
+                --versioning-configuration Status=Enabled
+
+              aws_s3api put-bucket-lifecycle-configuration \
+                --bucket "${MEDIA_BUCKET}" \
+                --lifecycle-configuration file:///etc/backup-lifecycle/media-lifecycle.json
+          env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: wiki-secrets
+                  key: S3_ACCESS_KEY
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: wiki-secrets
+                  key: S3_SECRET_KEY
+            - name: AWS_DEFAULT_REGION
+              value: "us-east-1"
+            - name: AWS_EC2_METADATA_DISABLED
+              value: "true"
+            - name: S3_ENDPOINT_URL
+              value: "http://minio.fandom.svc.cluster.local:9000"
+            - name: BACKUP_S3_BUCKET
+              value: "wiki-backups"
+            - name: MEDIA_BUCKET
+              value: "wiki-media"
+          volumeMounts:
+            - name: lifecycle
+              mountPath: /etc/backup-lifecycle
+              readOnly: true
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+      volumes:
+        - name: lifecycle
+          configMap:
+            name: wiki-backup-lifecycle
+---
+# MongoDB backup CronJob.
+# Shipped suspended; enable after confirming bucket setup succeeded.
+# See the operational checklist in docs/runbook-backup-restore.md.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: wiki-mongodb-backup
+  namespace: fandom
+  labels:
+    app.kubernetes.io/name: wiki
+    app.kubernetes.io/component: backup
+spec:
+  schedule: "17 3 * * *"
+  concurrencyPolicy: Forbid
+  failedJobsHistoryLimit: 3
+  successfulJobsHistoryLimit: 3
+  suspend: true
+  startingDeadlineSeconds: 3600
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 86400
+      activeDeadlineSeconds: 7200
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: wiki
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: Never
+          serviceAccountName: wiki-backup
+          volumes:
+            - name: dump
+              emptyDir: {}
+          initContainers:
+            - name: dump-mongodb
+              image: docker.io/mongodb/mongodb-community-server:7.0-ubuntu2204
+              imagePullPolicy: IfNotPresent
+              command:
+                - /bin/sh
+                - -ec
+              args:
+                - |
+                  timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
+                  archive="/backup/${MONGO_DATABASE}-${timestamp}.archive.gz"
+                  query="authSource=${MONGO_AUTH_SOURCE}&authMechanism=${MONGO_AUTH_MECHANISM}&retryWrites=${MONGO_RETRY_WRITES}"
+                  uri="${MONGO_SCHEME}://${MONGO_HOSTS}/?${query}"
+
+                  mongodump \
+                    --uri "${uri}" \
+                    --db "${MONGO_DATABASE}" \
+                    --archive="${archive}" \
+                    --gzip \
+                    --username "${MONGO_USER}" \
+                    --password "${MONGO_PASS}"
+
+                  (cd /backup && sha256sum "$(basename "${archive}")") > "${archive}.sha256"
+                  printf '%s\n' "${timestamp}" > /backup/timestamp
+              envFrom:
+                - configMapRef:
+                    name: wiki
+                - secretRef:
+                    name: wiki-secrets
+              volumeMounts:
+                - name: dump
+                  mountPath: /backup
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+          containers:
+            - name: upload-backup
+              image: public.ecr.aws/aws-cli/aws-cli:2
+              imagePullPolicy: IfNotPresent
+              command:
+                - /bin/sh
+                - -ec
+              args:
+                - |
+                  aws configure set default.s3.addressing_style path
+
+                  aws_s3api() {
+                    aws --endpoint-url "${S3_ENDPOINT_URL}" s3api "$@"
+                  }
+
+                  aws_s3() {
+                    aws --endpoint-url "${S3_ENDPOINT_URL}" s3 "$@"
+                  }
+
+                  ensure_bucket() {
+                    bucket="$1"
+                    if aws_s3api head-bucket --bucket "${bucket}" >/dev/null 2>&1; then
+                      return
+                    fi
+                    if [ -z "${AWS_DEFAULT_REGION}" ] || [ "${AWS_DEFAULT_REGION}" = "us-east-1" ]; then
+                      aws_s3api create-bucket --bucket "${bucket}"
+                    else
+                      aws_s3api create-bucket --bucket "${bucket}" \
+                        --create-bucket-configuration "LocationConstraint=${AWS_DEFAULT_REGION}"
+                    fi
+                  }
+
+                  timestamp="$(cat /backup/timestamp)"
+                  archive="/backup/${MONGO_DATABASE}-${timestamp}.archive.gz"
+                  checksum="${archive}.sha256"
+                  object_name="$(basename "${archive}")"
+                  prefix="ackordion-wiki/mongodb"
+                  key="${prefix}/${object_name}"
+
+                  ensure_bucket "${BACKUP_S3_BUCKET}"
+                  aws_s3 cp "${archive}" "s3://${BACKUP_S3_BUCKET}/${key}"
+                  aws_s3 cp "${checksum}" "s3://${BACKUP_S3_BUCKET}/${key}.sha256"
+              env:
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: wiki-secrets
+                      key: S3_ACCESS_KEY
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: wiki-secrets
+                      key: S3_SECRET_KEY
+                - name: AWS_DEFAULT_REGION
+                  value: "us-east-1"
+                - name: AWS_EC2_METADATA_DISABLED
+                  value: "true"
+                - name: S3_ENDPOINT_URL
+                  value: "http://minio.fandom.svc.cluster.local:9000"
+                - name: BACKUP_S3_BUCKET
+                  value: "wiki-backups"
+              envFrom:
+                - configMapRef:
+                    name: wiki
+              volumeMounts:
+                - name: dump
+                  mountPath: /backup
+              resources:
+                requests:
+                  cpu: 25m
+                  memory: 64Mi
+                limits:
+                  cpu: 250m
+                  memory: 256Mi

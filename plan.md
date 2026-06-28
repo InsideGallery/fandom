@@ -931,7 +931,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: A deploy that applies the Deployment but never runs migrations, or that drops the existing automated backups, is a regression hidden by "it deployed". Making migrations a PreSync hook and keeping backups preserves the operational guarantees `deploy/helm` already had while still using the native thin chart.
 - References: `fandom/deploy/helm/templates/{migrate-job.yaml,backup-cronjob.yaml,secret.yaml}`, `../k8s/charts/service/templates/`, `fandom/Containerfile` (`SERVICE=migrate`), `fandom/docs/runbook-backup-restore.md`, ACK-025, ACK-052.
 - Backward compatibility: Yes (additive cluster manifests; preserves existing migrate/backup behavior).
-- Status: TODO.
+- Status: DONE.
 
 ---
 

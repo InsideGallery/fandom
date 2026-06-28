@@ -126,14 +126,16 @@ k8s/
 ├── services/
 │   └── Fandom/
 │       └── wiki/
-│           ├── Chart.yaml  # thin wrapper: dependency on file://../../../charts/service
-│           └── values.yaml # production values (image, probes, ingress, configmap, secrets)
+│           ├── Chart.yaml         # thin wrapper: dependency on file://../../../charts/service
+│           ├── values.yaml        # production values (image, probes, ingress, configmap, secrets)
+│           ├── migrate-job.yaml   # ArgoCD PreSync hook Job — runs migrations before every sync
+│           └── backup-cronjob.yaml# MongoDB backup CronJob + bucket-setup PostSync hook
 └── argocd/
     ├── services-applicationset.yaml   # add Fandom → fandom namespace entry
     └── project.yaml                   # add fandom namespace to destinations
 ```
 
-A reference copy of `Chart.yaml` and `values.yaml` is kept at `deploy/k8s-service/` in *this* repo so the intended manifest can be reviewed without cloning `InsideGallery/k8s`.
+Reference copies of all four files are kept at `deploy/k8s-service/` in *this* repo so the intended manifests can be reviewed without cloning `InsideGallery/k8s`.
 
 ### What to add to `InsideGallery/k8s`
 
@@ -147,6 +149,10 @@ dependencies:
 ```
 
 **`services/Fandom/wiki/values.yaml`** — identical to `deploy/k8s-service/values.yaml`.
+
+**`services/Fandom/wiki/migrate-job.yaml`** — identical to `deploy/k8s-service/migrate-job.yaml`. ArgoCD applies this before the Deployment because of the `argocd.argoproj.io/hook: PreSync` annotation. The image tag must match `values.yaml`; see the image-tag sync note below.
+
+**`services/Fandom/wiki/backup-cronjob.yaml`** — identical to `deploy/k8s-service/backup-cronjob.yaml`. Contains the ServiceAccount, lifecycle ConfigMap, bucket-setup PostSync hook Job, and the MongoDB backup CronJob (shipped `suspend: true`).
 
 **`argocd/services-applicationset.yaml`** — add a namespace mapping for the `Fandom` org folder:
 
@@ -165,6 +171,16 @@ spec:
       server: https://kubernetes.default.svc
 ```
 
+### Image-tag sync between values.yaml and migrate-job.yaml
+
+`update_version.sh` currently patches only `values.yaml`. Extend it (or the GitHub Actions `deploy` job) to also patch `migrate-job.yaml` so both files stay on the same image version:
+
+```bash
+sed -i "s|fandom-wiki:v[0-9][0-9.]*|fandom-wiki:${VERSION}|" \
+  services/Fandom/wiki/values.yaml \
+  services/Fandom/wiki/migrate-job.yaml
+```
+
 ### Validating the wrapper locally
 
 ```bash
@@ -173,7 +189,121 @@ helm dependency build .
 helm template wiki .
 # Assertions: image ghcr.io/insidegallery/fandom-wiki, probes /startupz /livez /readyz,
 # ingress host fandom.weavers.team, TLS secret fandom-weavers-team-tls.
+
+# Validate plain manifests (requires a reachable cluster or --dry-run=client)
+kubectl apply --dry-run=client -f migrate-job.yaml
+kubectl apply --dry-run=client -f backup-cronjob.yaml
 ```
+
+## First-time cluster bring-up
+
+This section covers everything needed before ArgoCD can sync the wiki application successfully. Perform these steps once per environment (cluster + namespace).
+
+### 1 — Create the namespace
+
+```bash
+kubectl create namespace fandom
+```
+
+### 2 — Create the image-pull secret
+
+The wiki image is hosted on GHCR as a private package. Create an image-pull secret from a GitHub PAT with `read:packages` scope:
+
+```bash
+kubectl -n fandom create secret docker-registry ghcr-login-secret \
+  --docker-server=ghcr.io \
+  --docker-username=<github-username> \
+  --docker-password=<ghcr-pat-read-packages>
+```
+
+### 3 — Create the runtime secrets
+
+The Secret `wiki-secrets` must exist before ArgoCD syncs. The PreSync migration hook and the Deployment both reference it. Create it from values held in your secrets manager or vault — never commit real credentials:
+
+```bash
+kubectl -n fandom create secret generic wiki-secrets \
+  --from-literal=WIKI_JWT_SECRET="$(openssl rand -base64 48)" \
+  --from-literal=MONGO_USER="$MONGO_USER" \
+  --from-literal=MONGO_PASS="$MONGO_PASS" \
+  --from-literal=S3_ACCESS_KEY="$S3_ACCESS_KEY" \
+  --from-literal=S3_SECRET_KEY="$S3_SECRET_KEY" \
+  --from-literal=WIKI_BOOTSTRAP_ADMIN_EMAIL="$WIKI_BOOTSTRAP_ADMIN_EMAIL" \
+  --from-literal=WIKI_BOOTSTRAP_ADMIN_PASSWORD="$WIKI_BOOTSTRAP_ADMIN_PASSWORD"
+```
+
+Required key reference:
+
+| Key | Purpose |
+|-----|---------|
+| `WIKI_JWT_SECRET` | JWT signing secret — generate with `openssl rand -base64 48`; empty/placeholder values are rejected at startup. |
+| `MONGO_USER` | MongoDB user for the `fandom` database. |
+| `MONGO_PASS` | MongoDB password. |
+| `S3_ACCESS_KEY` | MinIO/S3 access key for media and backups. |
+| `S3_SECRET_KEY` | MinIO/S3 secret key. |
+| `WIKI_BOOTSTRAP_ADMIN_EMAIL` | Email of the first superadmin; provisioned on first startup. |
+| `WIKI_BOOTSTRAP_ADMIN_PASSWORD` | Password for the bootstrap superadmin; must be strong and unique per environment. |
+
+See [`runbook-secrets.md`](runbook-secrets.md) for rotation procedure.
+
+### 4 — Register the ArgoCD Application
+
+Add the Fandom namespace mapping to `argocd/services-applicationset.yaml` and the `fandom` destination to `argocd/project.yaml` as shown in the section above, then commit and push to `InsideGallery/k8s`. ArgoCD detects the new Application automatically.
+
+### 5 — First sync (migrations run automatically)
+
+Trigger the first sync from the ArgoCD UI or CLI:
+
+```bash
+argocd app sync wiki --prune
+```
+
+ArgoCD applies resources in this order:
+
+1. **PreSync** — `wiki-migrate` Job runs `/usr/local/bin/migrate --apply --path migrations/mongodb`. Ensure it succeeds before proceeding (`argocd app wait wiki --operation`).
+2. **Sync** — Deployment, Service, Ingress, ConfigMap are applied; the rolling update pulls the image.
+3. **PostSync** — `wiki-backup-bucket-setup` Job creates the `wiki-backups` and `wiki-media` MinIO buckets and applies lifecycle/versioning policies.
+
+Verify migrations succeeded:
+
+```bash
+kubectl -n fandom get job wiki-migrate
+kubectl -n fandom logs job/wiki-migrate
+```
+
+### 6 — Verify the application
+
+```bash
+# Check Deployment is healthy
+kubectl -n fandom rollout status deployment/wiki
+
+# Check startup/liveness via the monitor port
+kubectl -n fandom port-forward svc/wiki 8011:8011 &
+curl -s http://localhost:8011/healthz
+
+# Verify the bootstrap superadmin was created
+# (check app logs for "bootstrap account created" or similar)
+kubectl -n fandom logs deployment/wiki | grep -i bootstrap
+```
+
+### 7 — Enable scheduled backups
+
+The backup CronJob ships `suspend: true`. After confirming the bucket setup Job succeeded, enable it:
+
+```bash
+# Confirm the bucket setup Job completed
+kubectl -n fandom get job wiki-backup-bucket-setup
+
+# Enable the scheduled MongoDB backup
+kubectl -n fandom patch cronjob wiki-mongodb-backup \
+  -p '{"spec":{"suspend":false}}'
+
+# Verify the first run (trigger manually to confirm before leaving it on schedule)
+kubectl -n fandom create job --from=cronjob/wiki-mongodb-backup wiki-backup-manual-verify
+kubectl -n fandom logs job/wiki-backup-manual-verify -c dump-mongodb --follow
+kubectl -n fandom logs job/wiki-backup-manual-verify -c upload-backup --follow
+```
+
+See [`runbook-backup-restore.md`](runbook-backup-restore.md) for the full backup/restore procedure and operational checklist.
 
 ## Related runbooks
 
