@@ -460,6 +460,7 @@ func (s *Accounts) NamesByIDs(ctx context.Context, ids []string) (map[string]acc
 		options.Find().SetProjection(bson.D{
 			{Key: "_id", Value: 1},
 			{Key: "email", Value: 1},
+			{Key: "name", Value: 1},
 		}),
 	)
 	if err != nil {
@@ -475,9 +476,14 @@ func (s *Accounts) NamesByIDs(ctx context.Context, ids []string) (map[string]acc
 			continue
 		}
 
+		displayName := acc.Email
+		if acc.Name != "" {
+			displayName = acc.Name
+		}
+
 		result[acc.ID] = account.AuthorRef{
 			ID:    acc.ID,
-			Name:  acc.Email,
+			Name:  displayName,
 			Email: acc.Email,
 		}
 	}

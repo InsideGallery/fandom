@@ -107,6 +107,23 @@ func TestSeedMainPageEn_BothMainPagesShareTranslationGroupAndHaveDistinctSlugs(t
 	}
 }
 
+func TestSeedSystemAuthorAccount_ExistsIsInertAndHasReaderRole(t *testing.T) {
+	t.Parallel()
+
+	raw := readTestMigrationFile(t, "202606300003_seed_system_author_account.json")
+
+	for _, want := range []string{
+		`"system-author"`,
+		`"role_id": "reader"`,
+		`"name": "Система"`,
+		`"password": null`,
+	} {
+		if !strings.Contains(raw, want) {
+			t.Fatalf("migration 202606300003_seed_system_author_account.json does not contain %q", want)
+		}
+	}
+}
+
 func readTestMigrationFile(t *testing.T, name string) string {
 	t.Helper()
 

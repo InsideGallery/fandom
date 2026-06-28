@@ -1087,7 +1087,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: The exact dangling-`published_by` bug Phase 9.6 was created to prevent; author resolution (ACK-063) and revision history show an unresolvable author.
 - References: ACK-060, `internal/domain/account/entity.go`, `internal/repository/accounts.go`, the three seed migrations.
 - Backward compatibility: Yes (additive seed + field).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-151 (REVIEW, MED): Delete the inherited gallery role set (ACK-054 clause 4 missed)
 

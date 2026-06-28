@@ -1,0 +1,27 @@
+{
+  "id": "202606300003",
+  "description": "seed inert system-author sentinel account (published_by reference for seeded revisions)",
+  "operations": [
+    {
+      "type": "update_one",
+      "collection": "accounts",
+      "upsert": true,
+      "filter": {
+        "_id": "system-author"
+      },
+      "update": {
+        "$set": {
+          "role_id": "reader",
+          "name": "Система",
+          "updated_at": {"$date": "2026-06-30T00:00:00Z"}
+        },
+        "$setOnInsert": {
+          "_id": "system-author",
+          "email": "system-author@system.internal",
+          "password": null,
+          "created_at": {"$date": "2026-06-30T00:00:00Z"}
+        }
+      }
+    }
+  ]
+}

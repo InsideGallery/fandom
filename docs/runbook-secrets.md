@@ -51,4 +51,6 @@ Rotation procedure for the next deploy:
 4. Start the app with the bootstrap env set; startup creates or updates the configured superadmin.
 5. Verify login with the bootstrap account, then remove any old seeded-account access paths from operational docs or password stores.
 
-The seeded article revision uses `system-author` as a neutral publisher sentinel. It is not a login account and does not grant access.
+## System-author sentinel account
+
+Migration `202606300003_seed_system_author_account` upserts a permanent `system-author` account used as the `published_by` reference on all seeded wiki revisions. It is intentionally inert: `password` is null (login disabled), `role_id` is `reader` (no write scopes), and `name` is `"Система"` for display in revision history. This account must never be granted any elevated role or a valid password hash.
