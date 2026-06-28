@@ -1053,7 +1053,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Consistency of the native-title model across revisions and red links; the owner specifically wants red links to invite creating the page at its native title.
 - References: `migrations/mongodb/202606300001_native_title_slugs_language_backfill.json`, `pkg/markdown/wikilink.go` (`resolver`, `Slug`), `internal/domain/page/entity.go` (`NormalizeSlug`/`NativeSlug`).
 - Backward compatibility: Yes (additive migration; slug field already exists).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-162 (REVIEW): Update ADR-0003 + CONTEXT.md for the native-title model
 

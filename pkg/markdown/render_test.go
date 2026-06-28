@@ -149,6 +149,53 @@ func TestRenderSanitizesHTMLAndKeepsTables(t *testing.T) {
 	}
 }
 
+func TestUnresolvedWikilinkSlugUsesNativeTitle(t *testing.T) {
+	cases := []struct {
+		name       string
+		source     string
+		wantTarget string
+		wantSlug   string
+	}{
+		{
+			name:       "cyrillic red link",
+			source:     "See [[Браур]] for details.",
+			wantTarget: "Браур",
+			wantSlug:   "Браур",
+		},
+		{
+			name:       "cyrillic red link with spaces",
+			source:     "See [[Арктур Кассий]] for details.",
+			wantTarget: "Арктур Кассий",
+			wantSlug:   "Арктур_Кассий",
+		},
+		{
+			name:       "ascii red link unchanged",
+			source:     "See [[braur]] for details.",
+			wantTarget: "braur",
+			wantSlug:   "braur",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, links, _, _ := Render(tc.source)
+			if len(links) != 1 {
+				t.Fatalf("want 1 link, got %d: %#v", len(links), links)
+			}
+			link := links[0]
+			if link.Resolved {
+				t.Fatalf("expected unresolved link, got resolved: %#v", link)
+			}
+			if link.Target != tc.wantTarget {
+				t.Fatalf("Target = %q, want %q", link.Target, tc.wantTarget)
+			}
+			if link.Slug != tc.wantSlug {
+				t.Fatalf("Slug = %q, want %q (must use NativeSlug, not transliteration)", link.Slug, tc.wantSlug)
+			}
+		})
+	}
+}
+
 func TestSlugUsesGosimpleTransliteration(t *testing.T) {
 	cases := map[string]string{
 		" Аккардионская Империя ": "akkardionskaia-imperiia",

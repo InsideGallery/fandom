@@ -157,6 +157,7 @@ func (r *pageResolver) linkFor(rawTarget, label, fragment string) Link {
 		Label:   strings.TrimSpace(label),
 		Heading: strings.TrimSpace(fragment),
 		Title:   displayTarget(target),
+		Slug:    NativeSlug(displayTarget(target)),
 	}
 
 	if link.Label == "" {
