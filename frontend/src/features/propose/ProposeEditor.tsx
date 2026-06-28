@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import type { PageRead } from '@/api/client';
 import { LIMITS } from '@/config';
 import { useAuthContext } from '@/features/auth/AuthContext';
+import { useT } from '@/i18n/LocaleProvider';
 import { slugify } from '@/lib/slug';
 
 import { createProposeApiClient, type MediaUploadResponse, type ProposalResponse } from './api';
@@ -35,6 +36,7 @@ export function ProposeEditor({
   onRegister,
   onSubmitted,
 }: ProposeEditorProps) {
+  const t = useT();
   const auth = useAuthContext();
   const api = useMemo(() => createProposeApiClient(() => auth.token), [auth.token]);
   const [title, setTitle] = useState('');
@@ -76,7 +78,7 @@ export function ProposeEditor({
     event.preventDefault();
 
     if (!auth.isAuthenticated) {
-      setSubmitError('Войдите, чтобы отправить предложение.');
+      setSubmitError(t('propose_login_required'));
       return;
     }
 
@@ -109,12 +111,12 @@ export function ProposeEditor({
       onSubmitted?.(proposal);
     } catch (error) {
       if (isUnauthorizedError(error)) {
-        setSubmitError('Сессия истекла. Войдите снова.');
+        setSubmitError(t('error_session_expired'));
         auth.onUnauthorized();
         return;
       }
 
-      setSubmitError(errorMessage(error, 'Не удалось отправить предложение.'));
+      setSubmitError(errorMessage(error, t('propose_error_submit')));
     } finally {
       setIsSubmitting(false);
     }
@@ -141,7 +143,7 @@ export function ProposeEditor({
         return;
       }
 
-      setUploadError(errorMessage(error, 'Не удалось загрузить изображение.'));
+      setUploadError(errorMessage(error, t('propose_error_upload')));
     } finally {
       setIsUploading(false);
     }
@@ -156,41 +158,44 @@ export function ProposeEditor({
     markdown.trim() !== '' &&
     (mode === 'edit' || title.trim() !== '');
 
+  const headingText =
+    mode === 'new'
+      ? t('propose_new_title')
+      : t('propose_edit_title', { title: page?.title ?? slug });
+
   return (
     <section className="editor-workspace" aria-labelledby="proposal-title">
       <header className="editor-header">
         <div>
-          <p>{mode === 'new' ? 'New proposal' : 'Edit proposal'}</p>
-          <h1 id="proposal-title">
-            {mode === 'new' ? 'Новая страница' : `Правка: ${page?.title ?? slug}`}
-          </h1>
+          <p>{mode === 'new' ? t('propose_new_label') : t('propose_edit_label')}</p>
+          <h1 id="proposal-title">{headingText}</h1>
         </div>
 
         <div className="editor-header-actions">
           <button type="button" onClick={onCancel}>
-            Отмена
+            {t('propose_cancel')}
           </button>
         </div>
       </header>
 
       {!auth.isAuthenticated ? (
         <div className="auth-required">
-          <strong>Нужен вход участника.</strong>
-          <span>Правки сохраняются как предложения и ждут модерации.</span>
+          <strong>{t('auth_contributor_required')}</strong>
+          <span>{t('propose_hint')}</span>
           <div className="form-actions">
             <button className="primary-action" type="button" onClick={onLogin}>
-              Войти
+              {t('auth_login')}
             </button>
             <button className="text-action" type="button" onClick={onRegister}>
-              Регистрация
+              {t('auth_register')}
             </button>
           </div>
         </div>
       ) : null}
 
-      {isPageLoading ? <div className="empty-note">Загрузка страницы для правки.</div> : null}
+      {isPageLoading ? <div className="empty-note">{t('propose_page_loading')}</div> : null}
       {isEditUnavailable && !isPageLoading ? (
-        <div className="empty-note">Страница для правки не найдена.</div>
+        <div className="empty-note">{t('propose_page_not_found')}</div>
       ) : null}
 
       <form className="proposal-editor" onSubmit={handleSubmit}>
@@ -198,7 +203,7 @@ export function ProposeEditor({
           {mode === 'new' ? (
             <div className="proposal-meta-grid">
               <label>
-                <span>Название</span>
+                <span>{t('propose_title_label')}</span>
                 <input
                   value={title}
                   onChange={(event) => {
@@ -210,32 +215,32 @@ export function ProposeEditor({
               </label>
 
               <label>
-                <span>Slug</span>
+                <span>{t('propose_slug_label')}</span>
                 <input value={slug} onChange={(event) => setSlug(event.target.value)} />
               </label>
             </div>
           ) : (
             <div className="proposal-target" data-testid="proposal-target">
-              <span>Целевая страница</span>
+              <span>{t('propose_target_page')}</span>
               <strong>{page?.title ?? slug}</strong>
               {page?.current_revision ? <small>{page.current_revision}</small> : null}
             </div>
           )}
 
           <label>
-            <span>Краткое описание</span>
+            <span>{t('propose_summary_label')}</span>
             <input
               value={summary}
               maxLength={LIMITS.titleMaxLength}
               onChange={(event) => setSummary(event.target.value)}
-              placeholder="Что изменилось"
+              placeholder={t('propose_summary_placeholder')}
             />
           </label>
 
           <label className="markdown-field">
-            <span>Markdown</span>
+            <span>{t('propose_markdown_label')}</span>
             <textarea
-              aria-label="Markdown"
+              aria-label={t('propose_markdown_label')}
               value={markdown}
               onChange={(event) => setMarkdown(event.target.value)}
               spellCheck={false}
@@ -245,10 +250,10 @@ export function ProposeEditor({
 
           <div className="media-widget">
             <label>
-              <span>Изображение</span>
+              <span>{t('propose_image_label')}</span>
               <input
                 accept="image/jpeg,image/png,image/webp"
-                aria-label="Загрузить изображение"
+                aria-label={t('propose_upload_label')}
                 type="file"
                 onChange={(event) => {
                   void handleUpload(event.target.files?.[0]);
@@ -256,7 +261,7 @@ export function ProposeEditor({
                 }}
               />
             </label>
-            <span>{isUploading ? 'Загрузка изображения' : 'JPEG, PNG или WebP до 10 MB'}</span>
+            <span>{isUploading ? t('propose_uploading') : t('propose_image_hint')}</span>
             {uploadError ? <div className="form-error">{uploadError}</div> : null}
             {uploadedMedia.length > 0 ? (
               <ul className="uploaded-media-list">
@@ -270,9 +275,9 @@ export function ProposeEditor({
           </div>
         </div>
 
-        <section className="proposal-preview" aria-label="Предпросмотр">
+        <section className="proposal-preview" aria-label={t('propose_preview_label')}>
           <div className="proposal-preview-header">
-            <span>Предпросмотр</span>
+            <span>{t('propose_preview_label')}</span>
           </div>
           <MarkdownPreview markdown={markdown} />
         </section>
@@ -281,14 +286,14 @@ export function ProposeEditor({
 
         {submittedProposal ? (
           <div className="proposal-status" data-testid="proposal-status">
-            <strong>Ожидает модерации</strong>
+            <strong>{t('propose_awaiting')}</strong>
             <span>{submittedProposal.id}</span>
           </div>
         ) : null}
 
         <div className="proposal-submit-row">
           <button className="primary-action" type="submit" disabled={!canSubmit}>
-            {isSubmitting ? 'Отправляем' : 'Отправить предложение'}
+            {isSubmitting ? t('propose_submitting') : t('propose_submit')}
           </button>
         </div>
       </form>

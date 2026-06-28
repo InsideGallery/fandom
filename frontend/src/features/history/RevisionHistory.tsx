@@ -5,6 +5,7 @@ import type { RevisionListResponse, RevisionRead, RevisionSummary } from '@/api/
 import { wikiApiClient } from '@/api/client';
 import type { DiffHunk, DiffLine } from '@/features/diff/UnifiedDiffView';
 import { UnifiedDiffView } from '@/features/diff/UnifiedDiffView';
+import { useT } from '@/i18n/LocaleProvider';
 
 export type RevisionHistoryProps = {
   lang: string;
@@ -28,6 +29,7 @@ export function RevisionHistory({
   onBack,
   onSelectRevision,
 }: RevisionHistoryProps) {
+  const t = useT();
   const [revisions, setRevisions] = useState<RevisionSummary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [selectedRevision, setSelectedRevision] = useState<RevisionRead | null>(null);
@@ -50,7 +52,7 @@ export function RevisionHistory({
         setNextCursor(result.next_cursor ?? null);
       })
       .catch((error: unknown) => {
-        if (!cancelled) setListError(errorMessage(error, 'Не удалось загрузить историю.'));
+        if (!cancelled) setListError(errorMessage(error, t('history_error_load')));
       })
       .finally(() => {
         if (!cancelled) setIsLoadingList(false);
@@ -59,7 +61,7 @@ export function RevisionHistory({
     return () => {
       cancelled = true;
     };
-  }, [lang, slug]);
+  }, [lang, slug, t]);
 
   useEffect(() => {
     if (!revisionID) {
@@ -79,7 +81,7 @@ export function RevisionHistory({
         if (!cancelled) setSelectedRevision(rev);
       })
       .catch((error: unknown) => {
-        if (!cancelled) setRevisionError(errorMessage(error, 'Не удалось загрузить ревизию.'));
+        if (!cancelled) setRevisionError(errorMessage(error, t('history_error_revision')));
       })
       .finally(() => {
         if (!cancelled) setIsLoadingRevision(false);
@@ -88,7 +90,7 @@ export function RevisionHistory({
     return () => {
       cancelled = true;
     };
-  }, [revisionID]);
+  }, [revisionID, t]);
 
   const diffHunks =
     showDiff && selectedRevision
@@ -100,18 +102,18 @@ export function RevisionHistory({
       <header className="note-header">
         <div className="note-kicker">
           <button type="button" onClick={onBack}>
-            ← Читать
+            {t('history_back')}
           </button>
         </div>
-        <h1>История: {slug}</h1>
+        <h1>{t('history_title', { slug })}</h1>
       </header>
 
       {listError ? <div className="empty-note">{listError}</div> : null}
       {isLoadingList && revisions.length === 0 ? (
-        <div className="empty-note">Загрузка истории.</div>
+        <div className="empty-note">{t('history_loading_list')}</div>
       ) : null}
       {!isLoadingList && !listError && revisions.length === 0 ? (
-        <div className="empty-note">Нет ревизий.</div>
+        <div className="empty-note">{t('history_no_revisions')}</div>
       ) : null}
 
       {revisions.length > 0 ? (
@@ -136,19 +138,21 @@ export function RevisionHistory({
         </ul>
       ) : null}
 
-      {nextCursor ? <div className="empty-note">Показаны не все ревизии.</div> : null}
+      {nextCursor ? <div className="empty-note">{t('history_not_all')}</div> : null}
 
       {revisionID ? (
         <section className="note-body revision-detail" data-testid="revision-detail">
-          {isLoadingRevision ? <div className="empty-note">Загрузка ревизии.</div> : null}
+          {isLoadingRevision ? (
+            <div className="empty-note">{t('history_loading_revision')}</div>
+          ) : null}
           {revisionError ? <div className="empty-note">{revisionError}</div> : null}
 
           {selectedRevision ? (
             <>
               <div className="old-version-banner" role="alert" data-testid="old-version-banner">
-                <span>Это старая версия страницы.</span>
+                <span>{t('history_old_version')}</span>
                 <button type="button" onClick={() => setShowDiff((prev) => !prev)}>
-                  {showDiff ? 'Скрыть сравнение' : 'Сравнить с текущей'}
+                  {showDiff ? t('history_hide_compare') : t('history_compare')}
                 </button>
               </div>
 

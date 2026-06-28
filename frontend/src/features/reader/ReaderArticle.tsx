@@ -3,6 +3,8 @@ import { type ReactNode, useEffect, useRef } from 'react';
 
 import type { GraphNode, InfoboxItem, PageRead, TranslationLink, WikiLink } from '@/api/client';
 import { SITE } from '@/config';
+import { locales } from '@/i18n';
+import { useT } from '@/i18n/LocaleProvider';
 import { slugify } from '@/lib/slug';
 
 export type ReaderArticleProps = {
@@ -60,10 +62,11 @@ export function ReaderArticle({
   onNavigateLang,
   onProposeMissing,
 }: ReaderArticleProps) {
+  const t = useT();
   const noteBodyRef = useRef<HTMLDivElement>(null);
   const cover = page?.infobox.cover;
   const coverTitle = cover?.title || page?.title || siteTitle;
-  const coverKicker = cover?.kicker || (page ? pageStatus(page) : '');
+  const coverKicker = cover?.kicker || (page ? pageStatus(page, t) : '');
   const coverImage = cover?.image || page?.media_urls[0] || fallbackCoverImage;
   const categories = page?.categories ?? [];
   const firstCategory = categories[0];
@@ -100,7 +103,7 @@ export function ReaderArticle({
       {shouldShowCover ? mapPreviewSlot : null}
 
       <article className="note" data-testid="reader-article" id="note" tabIndex={-1}>
-        {isLoading ? <div className="empty-note">Загрузка страницы.</div> : null}
+        {isLoading ? <div className="empty-note">{t('reader_page_loading')}</div> : null}
         {!isLoading && error ? <div className="empty-note">{error}</div> : null}
         {!isLoading && !error && !page ? (
           <MissingPageState
@@ -113,7 +116,7 @@ export function ReaderArticle({
           <>
             {page.redirected_from ? (
               <div className="redirect-banner" role="note">
-                Перенаправлено с{' '}
+                {t('reader_redirected_from')}{' '}
                 <a
                   href={`/pages/${encodeURIComponent(page.redirected_from)}?redirect=no`}
                   onClick={(event) => {
@@ -128,11 +131,11 @@ export function ReaderArticle({
             ) : null}
             {page.redirect_loop ? (
               <div className="redirect-banner is-loop" role="alert">
-                Эта страница образует цикл перенаправлений.
+                {t('reader_redirect_loop')}
               </div>
             ) : null}
 
-            <nav className="breadcrumbs" aria-label="Хлебные крошки">
+            <nav className="breadcrumbs" aria-label={t('reader_breadcrumbs_label')}>
               <button
                 type="button"
                 onClick={() => {
@@ -141,7 +144,7 @@ export function ReaderArticle({
                   }
                 }}
               >
-                Главная
+                {t('reader_home')}
               </button>
               <span aria-hidden="true">›</span>
               {firstCategory ? (
@@ -158,19 +161,19 @@ export function ReaderArticle({
             <ul className="article-tabs">
               <li>
                 <button className="is-active" type="button" aria-current="page">
-                  Читать
+                  {t('reader_read')}
                 </button>
               </li>
               {onEdit ? (
                 <li>
                   <button type="button" onClick={() => onEdit(page)}>
-                    Править
+                    {t('reader_edit')}
                   </button>
                 </li>
               ) : null}
               <li className="tab-right">
                 <button type="button" onClick={() => onHistory?.(page)}>
-                  История
+                  {t('reader_history')}
                 </button>
               </li>
             </ul>
@@ -195,12 +198,12 @@ export function ReaderArticle({
                 dangerouslySetInnerHTML={{ __html: page.html }}
               />
             ) : (
-              <div className="empty-note">Эта страница пока пуста.</div>
+              <div className="empty-note">{t('reader_page_empty')}</div>
             )}
 
             {categories.length > 0 ? (
               <footer className="page-categories">
-                <span>Категории:</span>
+                <span>{t('reader_categories_label')}</span>
                 {categories.map((category) => (
                   <a
                     href={categoryHref(category)}
@@ -236,7 +239,11 @@ export function ReaderArticle({
             ) : null}
 
             <div className="article-tools">
-              {publishedAt ? <span>Опубликовано {publishedAt}</span> : null}
+              {publishedAt ? (
+                <span>
+                  {t('reader_published_prefix')} {publishedAt}
+                </span>
+              ) : null}
               {page.author ? (
                 <span title={page.author.email ?? undefined}>{page.author.name}</span>
               ) : null}
@@ -261,6 +268,8 @@ function RelevantLinksTable({
   relevant,
   onNavigate,
 }: RelevantLinksTableProps) {
+  const t = useT();
+
   if (relevant.length === 0) {
     return null;
   }
@@ -269,13 +278,13 @@ function RelevantLinksTable({
   const outboundSet = new Set(outboundIds);
 
   return (
-    <section className="rel-links-section" aria-label="Связанные страницы">
-      <h2>Связанные страницы</h2>
+    <section className="rel-links-section" aria-label={t('reader_relevant_label')}>
+      <h2>{t('reader_relevant_label')}</h2>
       <table className="rel-links">
         <thead>
           <tr>
-            <th>Страница</th>
-            <th>Связь</th>
+            <th>{t('reader_relevant_page')}</th>
+            <th>{t('reader_relevant_link')}</th>
           </tr>
         </thead>
         <tbody>
@@ -283,7 +292,11 @@ function RelevantLinksTable({
             const isMutual = inboundSet.has(node.id) && outboundSet.has(node.id);
             const isInbound = inboundSet.has(node.id);
             const marker = isMutual ? '↔' : isInbound ? '←' : '→';
-            const markerLabel = isMutual ? 'взаимная' : isInbound ? 'ссылается сюда' : 'ссылка';
+            const markerLabel = isMutual
+              ? t('reader_relevant_mutual')
+              : isInbound
+                ? t('reader_relevant_inbound')
+                : t('reader_relevant_outbound');
             const slug = node.slug;
 
             return (
@@ -578,9 +591,12 @@ function sameOriginPath(href: string): string | null {
   }
 }
 
-function pageStatus(page: PageRead): string {
+function pageStatus(
+  page: PageRead,
+  t: (key: Parameters<ReturnType<typeof useT>>[0]) => string,
+): string {
   if (page.is_stub) {
-    return 'Заготовка';
+    return t('reader_page_stub');
   }
 
   return '';
@@ -593,20 +609,22 @@ type MissingPageStateProps = {
 };
 
 function MissingPageState({ currentLang, activeSlug, onProposeMissing }: MissingPageStateProps) {
+  const t = useT();
+
   if (currentLang && onProposeMissing) {
     const defaults: MissingProposalDefaults = { slug: activeSlug, language: currentLang };
 
     return (
       <div className="empty-note">
-        <p>Страница не найдена на {langLabel(currentLang)}.</p>
+        <p>{t('reader_missing_lang', { lang: langLabel(currentLang) })}</p>
         <button type="button" onClick={() => onProposeMissing(defaults)}>
-          Предложить перевод
+          {t('reader_propose_translation')}
         </button>
       </div>
     );
   }
 
-  return <div className="empty-note">Нет опубликованных страниц.</div>;
+  return <div className="empty-note">{t('reader_no_pages')}</div>;
 }
 
 type TranslationLinksProps = {
@@ -616,25 +634,26 @@ type TranslationLinksProps = {
 };
 
 function TranslationLinks({ currentLang, translations, onNavigateLang }: TranslationLinksProps) {
-  const others = translations.filter((t) => t.language !== currentLang);
+  const t = useT();
+  const others = translations.filter((tr) => tr.language !== currentLang);
 
   if (others.length === 0) {
     return null;
   }
 
   return (
-    <nav className="language-links" aria-label="Другие языки">
-      <span>Другие языки:</span>
-      {others.map((t) => (
+    <nav className="language-links" aria-label={t('reader_other_langs_label')}>
+      <span>{t('reader_other_langs')}</span>
+      {others.map((tr) => (
         <a
-          key={t.language}
-          href={`/${t.language}/pages/${encodeURIComponent(t.slug)}`}
+          key={tr.language}
+          href={`/${tr.language}/pages/${encodeURIComponent(tr.slug)}`}
           onClick={(event) => {
             event.preventDefault();
-            onNavigateLang?.(t.language, t.slug);
+            onNavigateLang?.(tr.language, tr.slug);
           }}
         >
-          {langLabel(t.language)}
+          {langLabel(tr.language)}
         </a>
       ))}
     </nav>
@@ -642,14 +661,5 @@ function TranslationLinks({ currentLang, translations, onNavigateLang }: Transla
 }
 
 function langLabel(lang: string): string {
-  switch (lang) {
-    case 'ru':
-      return 'Русский';
-    case 'uk':
-      return 'Українська';
-    case 'en':
-      return 'English';
-    default:
-      return lang;
-  }
+  return locales.find((l) => l.code === lang)?.label ?? lang;
 }

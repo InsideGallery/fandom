@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { SITE } from '@/config';
+import { useT } from '@/i18n/LocaleProvider';
 
 export type TopBarProps = {
   query: string;
@@ -17,6 +18,8 @@ export function TopBar({
   onNavigateHome,
   personalTools,
 }: TopBarProps) {
+  const t = useT();
+
   return (
     <header className="global-bar">
       <a
@@ -33,7 +36,7 @@ export function TopBar({
       </a>
 
       <label className="search-box">
-        <span>Поиск</span>
+        <span>{t('search_placeholder')}</span>
         <input
           value={query}
           type="search"

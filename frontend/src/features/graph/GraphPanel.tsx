@@ -1,5 +1,6 @@
 import type { GraphNode, PageGraph, WikiGraph } from '@/api/client';
 import { GRAPH } from '@/config';
+import { useT } from '@/i18n/LocaleProvider';
 
 export type GraphPanelProps = {
   error?: string | null;
@@ -25,17 +26,27 @@ export function GraphPanel({
   onClose,
   onNavigate,
 }: GraphPanelProps) {
+  const t = useT();
   const linkCount = pageGraph
     ? `${pageGraph.center.outbound_count} / ${pageGraph.center.inbound_count}`
     : '';
 
   return (
-    <aside className="network-panel" data-testid="network-panel" aria-label="Связи">
+    <aside
+      className="network-panel"
+      data-testid="network-panel"
+      aria-label={t('graph_relations_title')}
+    >
       <div className="panel-header">
-        <h2>Связи</h2>
+        <h2>{t('graph_relations_title')}</h2>
         <span data-testid="link-count">{linkCount}</span>
         {onClose ? (
-          <button aria-label="Скрыть связи" className="panel-close" type="button" onClick={onClose}>
+          <button
+            aria-label={t('graph_hide_btn')}
+            className="panel-close"
+            type="button"
+            onClick={onClose}
+          >
             ×
           </button>
         ) : null}
@@ -45,7 +56,7 @@ export function GraphPanel({
         className="graph"
         viewBox={`0 0 ${GRAPH.size} ${GRAPH.size}`}
         role="img"
-        aria-label="Граф страниц"
+        aria-label={t('graph_svg_label')}
         data-testid="graph-svg"
       >
         {pageGraph ? (
@@ -58,7 +69,7 @@ export function GraphPanel({
       </svg>
 
       <section className="backlinks">
-        <h3>Обратные ссылки</h3>
+        <h3>{t('graph_backlinks')}</h3>
         <Backlinks
           backlinks={pageGraph?.backlinks ?? []}
           error={error}
@@ -190,8 +201,10 @@ type BacklinksProps = {
 };
 
 function Backlinks({ backlinks, error, isLoading, onNavigate }: BacklinksProps) {
+  const t = useT();
+
   if (isLoading) {
-    return <div className="empty-note">Загрузка связей.</div>;
+    return <div className="empty-note">{t('graph_loading')}</div>;
   }
 
   if (error) {
@@ -199,7 +212,7 @@ function Backlinks({ backlinks, error, isLoading, onNavigate }: BacklinksProps) 
   }
 
   if (backlinks.length === 0) {
-    return <div className="empty-note">Пока нет.</div>;
+    return <div className="empty-note">{t('graph_empty')}</div>;
   }
 
   return (

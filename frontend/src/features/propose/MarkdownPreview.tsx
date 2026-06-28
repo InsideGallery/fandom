@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import { useT } from '@/i18n/LocaleProvider';
+
 export type MarkdownPreviewProps = {
   markdown: string;
 };
@@ -25,10 +27,11 @@ const imageLinePattern = /^!\[([^\]]*)\]\(([^)]+)\)$/;
 const inlineTokenPattern = /(!\[[^\]]*\]\([^)]+\)|\[\[[^\]]+\]\]|`[^`]+`|\*\*[^*]+\*\*)/g;
 
 export function MarkdownPreview({ markdown }: MarkdownPreviewProps) {
+  const t = useT();
   const preview = parsePreviewDocument(markdown);
 
   if (preview.facts.length === 0 && preview.blocks.length === 0) {
-    return <div className="markdown-preview-empty">Предпросмотр появится после текста.</div>;
+    return <div className="markdown-preview-empty">{t('preview_empty')}</div>;
   }
 
   return (

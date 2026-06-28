@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import { useT } from '@/i18n/LocaleProvider';
+
 export type SiteNavProps = {
   graphLabel?: string;
   homeSlug?: string;
@@ -23,7 +25,7 @@ type SiteNavLink = {
 };
 
 export function SiteNav({
-  graphLabel = 'Связи',
+  graphLabel,
   onNavigateHome,
   onAllPages,
   onCategories,
@@ -35,38 +37,45 @@ export function SiteNav({
   tocSlot,
   children,
 }: SiteNavProps) {
+  const t = useT();
+  const displayedGraphLabel = graphLabel ?? t('nav_relations');
   const pathname = currentPathname();
   const links: SiteNavLink[] = [
-    { href: '/', label: 'Главная', active: pathname === '/', onClick: onNavigateHome },
-    { href: '/pages', label: 'Все страницы', active: pathname === '/pages', onClick: onAllPages },
+    { href: '/', label: t('nav_home'), active: pathname === '/', onClick: onNavigateHome },
+    {
+      href: '/pages',
+      label: t('nav_all_pages'),
+      active: pathname === '/pages',
+      onClick: onAllPages,
+    },
     {
       href: '/categories',
-      label: 'Категории',
+      label: t('nav_categories'),
       active: pathname === '/categories' || pathname.startsWith('/categories/'),
       onClick: onCategories,
     },
     {
       href: '/map',
-      label: 'Карта мира',
+      label: t('nav_map'),
       active: pathname === '/map',
       onClick: onMap,
     },
     {
       href: '/pages',
-      label: 'Случайная страница',
+      label: t('nav_random'),
       active: false,
       onClick: onRandom,
     },
     {
       href: '/recent',
-      label: 'Свежие правки',
+      label: t('nav_recent_changes'),
       active: pathname === '/recent',
       onClick: onRecentChanges,
     },
   ];
 
   return (
-    <nav className="wiki-rail" aria-label="Навигация">
+    <nav className="wiki-rail" aria-label={t('nav_aria_label')}>
       <div className="wiki-rail-nav">
         {links.map((link) => (
           <a
@@ -84,7 +93,7 @@ export function SiteNav({
         ))}
 
         <button aria-pressed={graphVisible} type="button" onClick={onToggleGraph}>
-          {graphLabel}
+          {displayedGraphLabel}
         </button>
       </div>
 

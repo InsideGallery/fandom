@@ -21,7 +21,8 @@ import { usePendingProposals } from '@/features/propose/pendingProposals';
 import { ReaderArticle } from '@/features/reader/ReaderArticle';
 import { TableOfContents } from '@/features/reader/TableOfContents';
 import { PageListSidebar, sortPagesByTitle } from '@/features/search/PageListSidebar';
-import { LocaleProvider } from '@/i18n/LocaleProvider';
+import type { DictKey } from '@/i18n/en';
+import { useT } from '@/i18n/LocaleProvider';
 
 import { buildPath, defaultLang, matchRoute, type Route } from './routes';
 
@@ -31,6 +32,7 @@ const pageDateFormatter = new Intl.DateTimeFormat('ru', {
 });
 
 function AppShell() {
+  const t = useT();
   const initialRoute = readCurrentRoute();
   const auth = useAuthContext();
   const { proposals: pendingProposals, rememberProposal } = usePendingProposals(auth.account?.id);
@@ -61,9 +63,10 @@ function AppShell() {
   // Suppress account until token validation resolves to avoid a flash of stale auth state.
   const validatedAccount = auth.status !== 'loading' ? auth.account : null;
   const canModerate = hasModeratorScope(validatedAccount);
+  const relationsLabel = t('nav_relations');
   const graphToggleLabel = pageGraph
-    ? `Связи ${pageGraph.center.outbound_count}/${pageGraph.center.inbound_count}`
-    : 'Связи';
+    ? `${relationsLabel} ${pageGraph.center.outbound_count}/${pageGraph.center.inbound_count}`
+    : relationsLabel;
 
   const navigateToRoute = useCallback(
     (nextRoute: Route) => {
@@ -170,7 +173,7 @@ function AppShell() {
         }
       } catch (error) {
         if (!cancelled) {
-          setPageListError(errorMessage(error, 'Не удалось загрузить список страниц.'));
+          setPageListError(errorMessage(error, t('error_load_pages')));
         }
       } finally {
         if (!cancelled) {
@@ -184,7 +187,7 @@ function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, [contentLang]);
+  }, [contentLang, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -275,7 +278,7 @@ function AppShell() {
       } catch (error) {
         if (!cancelled) {
           setActivePage(null);
-          setReaderError(errorMessage(error, 'Не удалось загрузить страницу.'));
+          setReaderError(errorMessage(error, t('error_load_page')));
         }
       } finally {
         if (!cancelled) {
@@ -289,7 +292,7 @@ function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, [activeSlug, contentLang]);
+  }, [activeSlug, contentLang, t]);
 
   useEffect(() => {
     if (!activeSlug) {
@@ -315,7 +318,7 @@ function AppShell() {
       } catch (error) {
         if (!cancelled) {
           setPageGraph(null);
-          setGraphError(errorMessage(error, 'Не удалось загрузить связи.'));
+          setGraphError(errorMessage(error, t('error_load_graph')));
         }
       } finally {
         if (!cancelled) {
@@ -329,7 +332,7 @@ function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, [activeSlug, contentLang]);
+  }, [activeSlug, contentLang, t]);
 
   useEffect(() => {
     const trimmedQuery = query.trim();
@@ -359,7 +362,7 @@ function AppShell() {
       } catch (error) {
         if (!cancelled) {
           setSearchResults(null);
-          setSearchError(errorMessage(error, 'Поиск недоступен.'));
+          setSearchError(errorMessage(error, t('error_search')));
         }
       } finally {
         if (!cancelled) {
@@ -373,10 +376,10 @@ function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, [query, contentLang]);
+  }, [query, contentLang, t]);
 
   return (
-    <LocaleProvider>
+    <>
       <TopBar
         query={query}
         onQueryChange={setQuery}
@@ -396,7 +399,6 @@ function AppShell() {
           />
         }
       />
-
       <div className={`site-shell${showGraph ? ' has-meta' : ''}`} data-testid="site-shell">
         <SiteNav
           graphLabel={graphToggleLabel}
@@ -495,13 +497,12 @@ function AppShell() {
 
           {route.kind === 'allPages' ? (
             <PageIndexView
-              emptyText="Пока нет опубликованных страниц."
               error={pageListError}
               homeSlug={homeSlug}
               isLoading={isLoadingPages}
               lang={contentLang}
               pages={sortedPages}
-              title="Все страницы"
+              variant="default"
               onNavigate={navigateTo}
             />
           ) : null}
@@ -519,13 +520,11 @@ function AppShell() {
 
           {route.kind === 'recentChanges' ? (
             <PageIndexView
-              emptyText="Свежих правок пока нет."
               error={pageListError}
               homeSlug={homeSlug}
               isLoading={isLoadingPages}
               lang={contentLang}
               pages={recentPages}
-              title="Свежие правки"
               variant="recent"
               onNavigate={navigateTo}
             />
@@ -584,43 +583,47 @@ function AppShell() {
           />
         ) : null}
       </div>
-    </LocaleProvider>
+    </>
   );
 }
 
 type PageIndexViewProps = {
-  emptyText: string;
   error?: string | null;
   homeSlug?: string;
   isLoading: boolean;
   lang?: string;
   pages: PageSummary[];
-  title: string;
   variant?: 'default' | 'recent';
   onNavigate: (slug: string) => void;
 };
 
 function PageIndexView({
-  emptyText,
   error,
   homeSlug,
   isLoading,
   lang,
   pages,
-  title,
   variant = 'default',
   onNavigate,
 }: PageIndexViewProps) {
+  const t = useT();
+  const title = variant === 'recent' ? t('page_index_recent') : t('page_index_all');
+  const emptyText = variant === 'recent' ? t('page_index_recent_empty') : t('page_index_empty');
+
   return (
     <article className="note page-index" data-testid="page-index">
       <header className="note-header">
         <div className="note-kicker">
-          <span>{pages.length === 1 ? '1 страница' : `${pages.length} страниц`}</span>
+          <span>
+            {pages.length === 1
+              ? t('page_index_page_count_one')
+              : t('page_index_page_count_many', { count: pages.length })}
+          </span>
         </div>
         <h1>{title}</h1>
       </header>
 
-      {isLoading ? <div className="empty-note">Загрузка страниц.</div> : null}
+      {isLoading ? <div className="empty-note">{t('page_index_loading')}</div> : null}
       {!isLoading && error ? <div className="empty-note">{error}</div> : null}
       {!isLoading && !error && pages.length === 0 ? (
         <div className="empty-note">{emptyText}</div>
@@ -641,7 +644,7 @@ function PageIndexView({
                 }}
               >
                 <strong>{page.title}</strong>
-                <span>{pageMeta(page, variant)}</span>
+                <span>{pageMeta(page, variant, t)}</span>
               </a>
             </li>
           ))}
@@ -676,13 +679,17 @@ function sortPagesByUpdatedDesc(pages: PageSummary[]): PageSummary[] {
   });
 }
 
-function pageMeta(page: PageSummary, variant: PageIndexViewProps['variant']): string {
+function pageMeta(
+  page: PageSummary,
+  variant: PageIndexViewProps['variant'],
+  t: (key: DictKey, vars?: Record<string, string | number>) => string,
+): string {
   if (variant === 'recent') {
-    return `Обновлено ${formatPageDate(page.updated_at)}`;
+    return t('page_index_updated', { date: formatPageDate(page.updated_at) });
   }
 
   if (page.is_stub) {
-    return 'stub';
+    return t('page_index_stub');
   }
 
   return page.slug;

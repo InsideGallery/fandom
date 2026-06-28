@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import type { CategoryPage } from '@/api/client';
 import { wikiApiClient } from '@/api/client';
+import { useT } from '@/i18n/LocaleProvider';
 
 export type CategoryViewProps = {
   lang: string;
@@ -10,6 +11,7 @@ export type CategoryViewProps = {
 };
 
 export function CategoryView({ lang, name, onNavigate }: CategoryViewProps) {
+  const t = useT();
   const [data, setData] = useState<CategoryPage | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -31,7 +33,7 @@ export function CategoryView({ lang, name, onNavigate }: CategoryViewProps) {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Не удалось загрузить категорию.');
+          setError(err instanceof Error ? err.message : t('category_error_load'));
           setIsLoading(false);
         }
       });
@@ -39,7 +41,7 @@ export function CategoryView({ lang, name, onNavigate }: CategoryViewProps) {
     return () => {
       cancelled = true;
     };
-  }, [lang, name]);
+  }, [lang, name, t]);
 
   function loadMore() {
     if (!data?.next_cursor || isLoadingMore) {
@@ -65,15 +67,15 @@ export function CategoryView({ lang, name, onNavigate }: CategoryViewProps) {
     <article className="note page-index" data-testid="category-view">
       <header className="note-header">
         <div className="note-kicker">
-          <span>Категория</span>
+          <span>{t('category_kicker')}</span>
         </div>
         <h1>{name}</h1>
       </header>
 
-      {isLoading ? <div className="empty-note">Загрузка страниц.</div> : null}
+      {isLoading ? <div className="empty-note">{t('category_loading')}</div> : null}
       {!isLoading && error ? <div className="empty-note">{error}</div> : null}
       {!isLoading && !error && pages.length === 0 ? (
-        <div className="empty-note">В этой категории пока нет страниц.</div>
+        <div className="empty-note">{t('category_empty')}</div>
       ) : null}
       {!isLoading && !error && pages.length > 0 ? (
         <ul className="page-index-list">
@@ -95,7 +97,7 @@ export function CategoryView({ lang, name, onNavigate }: CategoryViewProps) {
       ) : null}
       {data?.next_cursor ? (
         <button disabled={isLoadingMore} type="button" onClick={loadMore}>
-          {isLoadingMore ? 'Загрузка...' : 'Ещё'}
+          {isLoadingMore ? t('category_load_more_loading') : t('category_load_more')}
         </button>
       ) : null}
     </article>

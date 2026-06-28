@@ -642,7 +642,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: This is the concrete realization of "base language = English" (ADR-0003): today's strings are hardcoded Russian, so English-base is impossible until they live in dictionaries. Doing it as one mechanical pass after the scaffold keeps it reviewable; splitting from ACK-080 keeps each step small.
 - References: `docs/adr/0003-language-url-scheme-and-english-base.md`, `frontend/src/i18n/*` (ACK-080), `frontend/src/features/graph/GraphPanel.tsx` (example literals: "Связи", "Обратные ссылки", "Загрузка связей."), CLAUDE.md §6.
 - Backward compatibility: Yes (text relocated, not removed; ru/uk preserve all strings).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-082 (NEW): Language switcher in the global bar (UI locale, independent of content)
 

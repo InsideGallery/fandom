@@ -35,20 +35,20 @@ describe('AppShell', () => {
     );
 
     expect(screen.getByTestId('site-shell')).not.toHaveClass('has-meta');
-    expect(screen.getByRole('navigation', { name: 'Навигация' })).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Список страниц' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Navigation' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Page list' })).toBeInTheDocument();
     expect(screen.getByTestId('reader-panel')).toBeInTheDocument();
     expect(screen.queryByTestId('network-panel')).not.toBeInTheDocument();
 
     const globalBar = screen.getByRole('banner');
     expect(within(globalBar).getByRole('link', { name: 'BLACK HORIZON 1908' })).toBeInTheDocument();
-    expect(within(globalBar).getByRole('searchbox', { name: 'Поиск' })).toBeInTheDocument();
+    expect(within(globalBar).getByRole('searchbox', { name: 'Search' })).toBeInTheDocument();
 
     expect(await screen.findAllByRole('heading', { name: 'Аккардион', level: 1 })).toHaveLength(2);
     expect(screen.getByTestId('fact-grid')).toHaveTextContent('Столица');
-    expect(screen.getByRole('navigation', { name: 'Содержание' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Contents' })).toBeInTheDocument();
 
-    fireEvent.change(within(globalBar).getByRole('searchbox', { name: 'Поиск' }), {
+    fireEvent.change(within(globalBar).getByRole('searchbox', { name: 'Search' }), {
       target: { value: 'вир' },
     });
 
@@ -59,15 +59,15 @@ describe('AppShell', () => {
       );
     });
 
-    const nav = screen.getByRole('navigation', { name: 'Список страниц' });
+    const nav = screen.getByRole('navigation', { name: 'Page list' });
     expect(within(nav).queryByRole('searchbox')).not.toBeInTheDocument();
     fireEvent.click(await within(nav).findByRole('link', { name: /Виренор/ }));
 
     expect(await screen.findAllByRole('heading', { name: 'Виренор', level: 1 })).toHaveLength(1);
 
-    const rail = screen.getByRole('navigation', { name: 'Навигация' });
-    const graphToggle = within(rail).getByRole('button', { name: /Связи/ });
-    await waitFor(() => expect(graphToggle).toHaveTextContent('Связи 1/1'));
+    const rail = screen.getByRole('navigation', { name: 'Navigation' });
+    const graphToggle = within(rail).getByRole('button', { name: /Relations/ });
+    await waitFor(() => expect(graphToggle).toHaveTextContent('Relations 1/1'));
     expect(graphToggle).toHaveAttribute('aria-pressed', 'false');
 
     fireEvent.click(graphToggle);
@@ -154,17 +154,17 @@ describe('AppShell', () => {
     });
 
     // Fill in and submit the proposal form.
-    fireEvent.change(screen.getByRole('textbox', { name: 'Название' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), {
       target: { value: 'Test Page' },
     });
     fireEvent.change(screen.getByRole('textbox', { name: 'Markdown' }), {
       target: { value: '# Test' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Отправить предложение' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit proposal' }));
 
     // After the 401, auth should be cleared → session expired error shown, storage cleared.
     await waitFor(() => {
-      expect(screen.getByText('Сессия истекла. Войдите снова.')).toBeInTheDocument();
+      expect(screen.getByText('Session expired. Log in again.')).toBeInTheDocument();
     });
 
     expect(localStorage.getItem(STORAGE_KEYS.authToken)).toBeNull();
@@ -200,9 +200,7 @@ describe('AppShell', () => {
       </AuthProvider>,
     );
 
-    expect(
-      await screen.findByRole('heading', { name: 'Карта мира', level: 1 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'World map', level: 1 })).toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByTestId('site-map-canvas')).toBeInTheDocument();
@@ -218,26 +216,24 @@ describe('AppShell', () => {
       </AuthProvider>,
     );
 
-    expect(
-      await screen.findByRole('heading', { name: 'Все страницы', level: 1 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'All pages', level: 1 })).toBeInTheDocument();
 
     await waitFor(() => {
       const allPageLinks = within(screen.getByTestId('reader-panel')).getAllByRole('link');
       expect(linkTitles(allPageLinks)).toEqual(['Аккардион', 'Виренор']);
     });
 
-    const rail = screen.getByRole('navigation', { name: 'Навигация' });
-    fireEvent.click(within(rail).getByRole('link', { name: 'Категории' }));
+    const rail = screen.getByRole('navigation', { name: 'Navigation' });
+    fireEvent.click(within(rail).getByRole('link', { name: 'Categories' }));
 
-    expect(screen.getByRole('heading', { name: 'Категории', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Categories', level: 1 })).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByRole('link', { name: /Персонажи/ })).toBeInTheDocument();
     });
 
-    fireEvent.click(within(rail).getByRole('link', { name: 'Свежие правки' }));
+    fireEvent.click(within(rail).getByRole('link', { name: 'Recent changes' }));
 
-    expect(screen.getByRole('heading', { name: 'Свежие правки', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Recent changes', level: 1 })).toBeInTheDocument();
 
     await waitFor(() => {
       const recentLinks = within(screen.getByTestId('reader-panel')).getAllByRole('link');

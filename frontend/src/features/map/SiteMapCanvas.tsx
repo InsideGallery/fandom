@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GraphNode, WikiGraph } from '@/api/client';
 import { buildPath, defaultLang } from '@/app/routes';
 import { MAP, MAP_PALETTE } from '@/config';
+import { useT } from '@/i18n/LocaleProvider';
 import { CategoryFilter } from './CategoryFilter';
 import { categoryColor, extractCategories, isNodeActive } from './colors';
 import { hitTest } from './hitTest';
@@ -31,6 +32,7 @@ function nodeRadius(node: GraphNode): number {
 }
 
 export function SiteMapCanvas({ graph, lang = defaultLang, onNavigate }: SiteMapCanvasProps) {
+  const t = useT();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // Keep latest onNavigate without restarting the effect
   const onNavigateRef = useRef(onNavigate);
@@ -320,9 +322,9 @@ export function SiteMapCanvas({ graph, lang = defaultLang, onNavigate }: SiteMap
           ref={canvasRef}
           className="site-map-canvas"
           data-testid="site-map-canvas"
-          aria-label="Карта мира"
+          aria-label={t('map_title')}
         />
-        <ul className="site-map-a11y-links" aria-label="Ссылки на страницы карты мира">
+        <ul className="site-map-a11y-links" aria-label={t('map_canvas_links_label')}>
           {navigableNodes.map((node) => (
             <li key={node.id}>
               <a href={buildPath({ kind: 'reader', slug: node.slug, lang })}>{node.title}</a>

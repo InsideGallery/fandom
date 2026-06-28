@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 
 import type { GraphNode, WikiGraph } from '@/api/client';
 import { MAP, MAP_PALETTE, MAP_PREVIEW } from '@/config';
+import { useT } from '@/i18n/LocaleProvider';
 import { categoryColor } from './colors';
 import { useWikiGraph } from './useWikiGraph';
 
@@ -29,6 +30,8 @@ type PreviewCanvasProps = {
 };
 
 function PreviewCanvas({ graph }: PreviewCanvasProps) {
+  const t = useT();
+  const ariaLabel = t('map_preview_canvas_label');
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -130,7 +133,7 @@ function PreviewCanvas({ graph }: PreviewCanvasProps) {
       ref={canvasRef}
       className="map-preview-canvas"
       data-testid="map-preview-canvas"
-      aria-label="Карта мира — предпросмотр"
+      aria-label={ariaLabel}
       width={MAP_PREVIEW.width}
       height={MAP_PREVIEW.height}
     />
@@ -142,17 +145,18 @@ type MapPreviewProps = {
 };
 
 export function MapPreview({ onNavigate }: MapPreviewProps) {
+  const t = useT();
   const { data, isLoading, error } = useWikiGraph();
 
   if (isLoading || error || !data) return null;
 
   return (
     <section className="map-preview" data-testid="map-preview">
-      <h2 className="map-preview-title">Карта мира</h2>
+      <h2 className="map-preview-title">{t('map_title')}</h2>
       <a
         href="/map"
         className="map-preview-link"
-        aria-label="Перейти к карте мира"
+        aria-label={t('map_preview_link_label')}
         data-testid="map-preview-link"
         onClick={(e) => {
           e.preventDefault();

@@ -1,5 +1,7 @@
 import { type FormEvent, useState } from 'react';
 
+import { useT } from '@/i18n/LocaleProvider';
+
 import { useAuthContext } from './AuthContext';
 
 export type AuthPageProps = {
@@ -14,6 +16,7 @@ export type ChangePasswordPageProps = {
 };
 
 export function LoginPage({ onRegisterLink, onSuccess }: AuthPageProps) {
+  const t = useT();
   const auth = useAuthContext();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -29,7 +32,7 @@ export function LoginPage({ onRegisterLink, onSuccess }: AuthPageProps) {
       await auth.login(email, password);
       onSuccess?.();
     } catch (submitError) {
-      setError(errorMessage(submitError, 'Не удалось войти.'));
+      setError(errorMessage(submitError, t('auth_error_login')));
     } finally {
       setIsSubmitting(false);
     }
@@ -38,13 +41,13 @@ export function LoginPage({ onRegisterLink, onSuccess }: AuthPageProps) {
   return (
     <section className="auth-screen" aria-labelledby="login-title">
       <div className="auth-copy">
-        <p>Contributor access</p>
-        <h1 id="login-title">Вход</h1>
+        <p>{t('auth_contributor_access')}</p>
+        <h1 id="login-title">{t('auth_login')}</h1>
       </div>
 
       <form className="auth-form" onSubmit={handleSubmit}>
         <label>
-          <span>Почта</span>
+          <span>{t('auth_email')}</span>
           <input
             autoComplete="email"
             name="email"
@@ -56,7 +59,7 @@ export function LoginPage({ onRegisterLink, onSuccess }: AuthPageProps) {
         </label>
 
         <label>
-          <span>Пароль</span>
+          <span>{t('auth_password_label')}</span>
           <input
             autoComplete="current-password"
             name="password"
@@ -71,10 +74,10 @@ export function LoginPage({ onRegisterLink, onSuccess }: AuthPageProps) {
 
         <div className="form-actions">
           <button className="primary-action" type="submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Входим' : 'Войти'}
+            {isSubmitting ? t('auth_logging_in') : t('auth_login')}
           </button>
           <button className="text-action" type="button" onClick={onRegisterLink}>
-            Регистрация
+            {t('auth_register')}
           </button>
         </div>
       </form>
@@ -83,6 +86,7 @@ export function LoginPage({ onRegisterLink, onSuccess }: AuthPageProps) {
 }
 
 export function RegisterPage({ onLoginLink, onSuccess }: AuthPageProps) {
+  const t = useT();
   const auth = useAuthContext();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -95,7 +99,7 @@ export function RegisterPage({ onLoginLink, onSuccess }: AuthPageProps) {
     setError(null);
 
     if (password !== confirmPassword) {
-      setError('Пароли не совпадают.');
+      setError(t('auth_passwords_mismatch'));
       return;
     }
 
@@ -105,7 +109,7 @@ export function RegisterPage({ onLoginLink, onSuccess }: AuthPageProps) {
       await auth.register(email, password, confirmPassword);
       onSuccess?.();
     } catch (submitError) {
-      setError(errorMessage(submitError, 'Не удалось зарегистрироваться.'));
+      setError(errorMessage(submitError, t('auth_error_register')));
     } finally {
       setIsSubmitting(false);
     }
@@ -114,13 +118,13 @@ export function RegisterPage({ onLoginLink, onSuccess }: AuthPageProps) {
   return (
     <section className="auth-screen" aria-labelledby="register-title">
       <div className="auth-copy">
-        <p>Contributor access</p>
-        <h1 id="register-title">Регистрация</h1>
+        <p>{t('auth_contributor_access')}</p>
+        <h1 id="register-title">{t('auth_register')}</h1>
       </div>
 
       <form className="auth-form" onSubmit={handleSubmit}>
         <label>
-          <span>Почта</span>
+          <span>{t('auth_email')}</span>
           <input
             autoComplete="email"
             name="email"
@@ -132,7 +136,7 @@ export function RegisterPage({ onLoginLink, onSuccess }: AuthPageProps) {
         </label>
 
         <label>
-          <span>Пароль</span>
+          <span>{t('auth_password_label')}</span>
           <input
             autoComplete="new-password"
             minLength={8}
@@ -145,7 +149,7 @@ export function RegisterPage({ onLoginLink, onSuccess }: AuthPageProps) {
         </label>
 
         <label>
-          <span>Повторите пароль</span>
+          <span>{t('auth_confirm_password')}</span>
           <input
             autoComplete="new-password"
             minLength={8}
@@ -161,10 +165,10 @@ export function RegisterPage({ onLoginLink, onSuccess }: AuthPageProps) {
 
         <div className="form-actions">
           <button className="primary-action" type="submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Создаем' : 'Создать аккаунт'}
+            {isSubmitting ? t('auth_creating_account') : t('auth_create_account')}
           </button>
           <button className="text-action" type="button" onClick={onLoginLink}>
-            Уже есть вход
+            {t('auth_already_have_account')}
           </button>
         </div>
       </form>
@@ -173,6 +177,7 @@ export function RegisterPage({ onLoginLink, onSuccess }: AuthPageProps) {
 }
 
 export function ChangePasswordPage({ onCancel, onLoginLink }: ChangePasswordPageProps) {
+  const t = useT();
   const auth = useAuthContext();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -187,7 +192,7 @@ export function ChangePasswordPage({ onCancel, onLoginLink }: ChangePasswordPage
     setNotice(null);
 
     if (newPassword !== confirmPassword) {
-      setError('Новый пароль и подтверждение не совпадают.');
+      setError(t('auth_new_passwords_mismatch'));
       return;
     }
 
@@ -198,9 +203,9 @@ export function ChangePasswordPage({ onCancel, onLoginLink }: ChangePasswordPage
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setNotice('Пароль изменен.');
+      setNotice(t('auth_password_changed'));
     } catch (submitError) {
-      setError(errorMessage(submitError, 'Не удалось изменить пароль.'));
+      setError(errorMessage(submitError, t('auth_error_change_password')));
     } finally {
       setIsSubmitting(false);
     }
@@ -209,24 +214,24 @@ export function ChangePasswordPage({ onCancel, onLoginLink }: ChangePasswordPage
   return (
     <section className="auth-screen" aria-labelledby="password-title">
       <div className="auth-copy">
-        <p>Account security</p>
-        <h1 id="password-title">Смена пароля</h1>
+        <p>{t('auth_account_security')}</p>
+        <h1 id="password-title">{t('auth_change_password')}</h1>
       </div>
 
       {!auth.isAuthenticated ? (
         <div className="auth-required">
-          <strong>Нужен вход участника.</strong>
-          <span>Пароль можно изменить только для текущего аккаунта.</span>
+          <strong>{t('auth_contributor_required')}</strong>
+          <span>{t('auth_password_account_hint')}</span>
           <div className="form-actions">
             <button className="primary-action" type="button" onClick={onLoginLink}>
-              Войти
+              {t('auth_login')}
             </button>
           </div>
         </div>
       ) : (
         <form className="auth-form" onSubmit={handleSubmit}>
           <label>
-            <span>Текущий пароль</span>
+            <span>{t('auth_current_password')}</span>
             <input
               autoComplete="current-password"
               name="current-password"
@@ -238,7 +243,7 @@ export function ChangePasswordPage({ onCancel, onLoginLink }: ChangePasswordPage
           </label>
 
           <label>
-            <span>Новый пароль</span>
+            <span>{t('auth_new_password')}</span>
             <input
               autoComplete="new-password"
               minLength={8}
@@ -251,7 +256,7 @@ export function ChangePasswordPage({ onCancel, onLoginLink }: ChangePasswordPage
           </label>
 
           <label>
-            <span>Повторите пароль</span>
+            <span>{t('auth_confirm_password')}</span>
             <input
               autoComplete="new-password"
               minLength={8}
@@ -268,10 +273,10 @@ export function ChangePasswordPage({ onCancel, onLoginLink }: ChangePasswordPage
 
           <div className="form-actions">
             <button className="primary-action" type="submit" disabled={isSubmitting}>
-              {isSubmitting ? 'Сохраняем' : 'Сохранить'}
+              {isSubmitting ? t('auth_saving') : t('auth_save')}
             </button>
             <button className="text-action" type="button" onClick={onCancel}>
-              Отмена
+              {t('auth_cancel')}
             </button>
           </div>
         </form>

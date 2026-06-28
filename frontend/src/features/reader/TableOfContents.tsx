@@ -1,6 +1,7 @@
 import { type MouseEvent, useState } from 'react';
 
 import type { Heading } from '@/api/client';
+import { useT } from '@/i18n/LocaleProvider';
 
 export type TocNode = {
   id: string;
@@ -44,23 +45,25 @@ export function buildTocTree(headings: Heading[]): TocNode[] {
   return roots;
 }
 
-export function TableOfContents({ headings, title = 'Содержание' }: TableOfContentsProps) {
+export function TableOfContents({ headings, title }: TableOfContentsProps) {
+  const t = useT();
   const [collapsed, setCollapsed] = useState(false);
+  const displayTitle = title ?? t('toc_title');
 
   if (headings.length < 3) {
     return null;
   }
 
   return (
-    <nav className="toc" aria-label="Содержание">
+    <nav className="toc" aria-label={displayTitle}>
       <div className="toc-header">
-        <span>{title}</span>
+        <span>{displayTitle}</span>
         <button
           type="button"
           aria-expanded={!collapsed}
           onClick={() => setCollapsed((value) => !value)}
         >
-          {collapsed ? '[показать]' : '[скрыть]'}
+          {collapsed ? t('toc_show') : t('toc_hide')}
         </button>
       </div>
 

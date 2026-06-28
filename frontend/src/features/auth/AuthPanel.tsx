@@ -1,3 +1,5 @@
+import { useT } from '@/i18n/LocaleProvider';
+
 import type { AccountResponse } from './api';
 
 export type SidebarPendingProposal = {
@@ -31,23 +33,24 @@ export function AuthPanel({
   onPropose,
   onRegister,
 }: AuthPanelProps) {
+  const t = useT();
   const className = variant === 'bar' ? 'sidebar-auth sidebar-auth--bar' : 'sidebar-auth';
 
   if (!account) {
     return (
-      <section className={className} aria-label="Участник">
+      <section className={className} aria-label={t('auth_panel_label')}>
         {variant === 'sidebar' ? (
           <div className="sidebar-auth-copy">
-            <strong>Участник</strong>
-            <span>Войдите, чтобы предложить правку.</span>
+            <strong>{t('auth_panel_label')}</strong>
+            <span>{t('auth_login_to_propose')}</span>
           </div>
         ) : null}
         <div className="sidebar-auth-actions">
           <button type="button" onClick={onLogin}>
-            Войти
+            {t('auth_login')}
           </button>
           <button type="button" onClick={onRegister}>
-            Регистрация
+            {t('auth_register')}
           </button>
         </div>
       </section>
@@ -55,7 +58,7 @@ export function AuthPanel({
   }
 
   return (
-    <section className={className} aria-label="Участник">
+    <section className={className} aria-label={t('auth_panel_label')}>
       <div className="sidebar-auth-copy">
         <strong>{account.email}</strong>
         {variant === 'sidebar' ? <span>{account.role_id}</span> : null}
@@ -64,25 +67,25 @@ export function AuthPanel({
       <div className="sidebar-auth-actions">
         {canModerate && onModeration ? (
           <button type="button" onClick={onModeration}>
-            Модерация
+            {t('auth_moderation')}
           </button>
         ) : null}
         <button type="button" onClick={onPropose}>
-          Предложить правку
+          {t('auth_propose_edit')}
         </button>
         {onPasswordChange ? (
           <button type="button" onClick={onPasswordChange}>
-            Пароль
+            {t('auth_change_password')}
           </button>
         ) : null}
         <button type="button" onClick={onLogout}>
-          Выйти
+          {t('auth_logout')}
         </button>
       </div>
 
       {variant === 'sidebar' && pendingProposals.length > 0 ? (
         <div className="pending-summary" data-testid="pending-summary">
-          <span>{pendingProposals.length} ожидает модерации</span>
+          <span>{t('auth_pending_count', { count: String(pendingProposals.length) })}</span>
           <ul>
             {pendingProposals.slice(0, 3).map((proposal) => (
               <li key={proposal.id}>{proposal.label}</li>

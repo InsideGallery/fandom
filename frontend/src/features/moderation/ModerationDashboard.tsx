@@ -4,6 +4,8 @@ import { LIMITS } from '@/config';
 import { useAuthContext } from '@/features/auth/AuthContext';
 import { UnifiedDiffView } from '@/features/diff/UnifiedDiffView';
 import type { ProposalResponse } from '@/features/propose/api';
+import type { DictKey } from '@/i18n/en';
+import { useT } from '@/i18n/LocaleProvider';
 
 import {
   createModerationApiClient,
@@ -26,12 +28,15 @@ type DecisionNotice = {
   message: string;
 };
 
+type TFn = (key: DictKey, vars?: Record<string, string>) => string;
+
 export function ModerationDashboard({
   selectedProposalID,
   onLogin,
   onRegister,
   onSelectProposal,
 }: ModerationDashboardProps) {
+  const t = useT();
   const auth = useAuthContext();
   const canModerate = hasModeratorScope(auth.account);
   const api = useMemo(() => createModerationApiClient(() => auth.token), [auth.token]);
@@ -81,7 +86,7 @@ export function ModerationDashboard({
             return;
           }
 
-          setListError(errorMessage(error, 'Не удалось загрузить очередь модерации.'));
+          setListError(errorMessage(error, t('moderation_error_load')));
         }
       } finally {
         if (!cancelled) {
@@ -95,7 +100,7 @@ export function ModerationDashboard({
     return () => {
       cancelled = true;
     };
-  }, [api, canModerate, auth.onUnauthorized]);
+  }, [api, canModerate, auth.onUnauthorized, t]);
 
   useEffect(() => {
     if (!canModerate || !activeProposalID) {
@@ -125,7 +130,7 @@ export function ModerationDashboard({
             return;
           }
 
-          setDiffError(errorMessage(error, 'Не удалось загрузить diff предложения.'));
+          setDiffError(errorMessage(error, t('moderation_error_diff')));
         }
       } finally {
         if (!cancelled) {
@@ -139,7 +144,7 @@ export function ModerationDashboard({
     return () => {
       cancelled = true;
     };
-  }, [activeProposalID, api, canModerate, auth.onUnauthorized]);
+  }, [activeProposalID, api, canModerate, auth.onUnauthorized, t]);
 
   async function loadMore() {
     if (!nextCursor || isLoadingMore) {
@@ -163,7 +168,7 @@ export function ModerationDashboard({
         return;
       }
 
-      setListError(errorMessage(error, 'Не удалось загрузить следующую страницу.'));
+      setListError(errorMessage(error, t('moderation_error_load_more')));
     } finally {
       setIsLoadingMore(false);
     }
@@ -174,10 +179,9 @@ export function ModerationDashboard({
       return;
     }
 
-    const actionLabel = mode === 'approve' ? 'одобрить' : 'отклонить';
-    const confirmed = window.confirm(
-      `Подтвердите: ${actionLabel} предложение "${proposalLabel(activeProposal, activeProposalID)}"?`,
-    );
+    const actionLabel = mode === 'approve' ? t('moderation_approve') : t('moderation_reject');
+    const label = proposalLabel(activeProposal, activeProposalID);
+    const confirmed = window.confirm(t('moderation_confirm', { action: actionLabel, label }));
 
     if (!confirmed) {
       return;
@@ -194,13 +198,13 @@ export function ModerationDashboard({
         const result = await api.approveProposal(activeProposalID);
         setDecisionNotice({
           tone: 'success',
-          message: approvalMessage(result),
+          message: approvalMessage(result, t),
         });
       } else {
         const result = await api.rejectProposal(activeProposalID);
         setDecisionNotice({
           tone: 'success',
-          message: `Отклонено: ${proposalLabel(result, result.id)}.`,
+          message: t('moderation_rejected', { label: proposalLabel(result, result.id) }),
         });
       }
 
@@ -208,12 +212,12 @@ export function ModerationDashboard({
       onSelectProposal?.(nextProposalID);
     } catch (error) {
       if (isUnauthorizedError(error)) {
-        setDecisionError('Сессия истекла. Войдите снова.');
+        setDecisionError(t('error_session_expired'));
         auth.onUnauthorized();
         return;
       }
 
-      setDecisionError(errorMessage(error, 'Не удалось сохранить решение.'));
+      setDecisionError(errorMessage(error, t('moderation_error_decision')));
     } finally {
       setDecisionMode(null);
     }
@@ -224,14 +228,14 @@ export function ModerationDashboard({
       <section className="moderation-workspace" aria-labelledby="moderation-title">
         <ModerationHeader />
         <div className="auth-required">
-          <strong>Нужен вход модератора.</strong>
-          <span>Очередь предложений открыта только редакционной роли.</span>
+          <strong>{t('moderation_moderator_required')}</strong>
+          <span>{t('moderation_moderator_hint')}</span>
           <div className="form-actions">
             <button className="primary-action" type="button" onClick={onLogin}>
-              Войти
+              {t('auth_login')}
             </button>
             <button className="text-action" type="button" onClick={onRegister}>
-              Регистрация
+              {t('auth_register')}
             </button>
           </div>
         </div>
@@ -244,8 +248,8 @@ export function ModerationDashboard({
       <section className="moderation-workspace" aria-labelledby="moderation-title">
         <ModerationHeader />
         <div className="auth-required" data-testid="moderation-forbidden">
-          <strong>Нет доступа к модерации.</strong>
-          <span>Требуется роль moderator, superadmin или scope wiki moderation.</span>
+          <strong>{t('moderation_forbidden')}</strong>
+          <span>{t('moderation_forbidden_hint')}</span>
         </div>
       </section>
     );
@@ -256,7 +260,7 @@ export function ModerationDashboard({
       <ModerationHeader
         action={
           <button type="button" onClick={() => onSelectProposal?.(null)}>
-            Очередь
+            {t('moderation_queue_label')}
           </button>
         }
       />
@@ -268,20 +272,20 @@ export function ModerationDashboard({
       ) : null}
 
       <div className="moderation-layout">
-        <aside className="moderation-queue" aria-label="Очередь предложений">
+        <aside className="moderation-queue" aria-label={t('moderation_queue_label')}>
           <div className="moderation-queue-header">
-            <h2>Pending</h2>
+            <h2>{t('moderation_pending_label')}</h2>
             <span>{proposals.length}</span>
           </div>
 
           {listError ? <div className="form-error">{listError}</div> : null}
 
           {isLoadingList && proposals.length === 0 ? (
-            <div className="empty-note">Загрузка очереди.</div>
+            <div className="empty-note">{t('moderation_queue_loading')}</div>
           ) : null}
 
           {!isLoadingList && proposals.length === 0 ? (
-            <div className="empty-note">Нет предложений на модерацию.</div>
+            <div className="empty-note">{t('moderation_no_proposals')}</div>
           ) : null}
 
           {proposals.length > 0 ? (
@@ -295,7 +299,7 @@ export function ModerationDashboard({
                     type="button"
                     onClick={() => onSelectProposal?.(proposal.id)}
                   >
-                    <span>{proposalKindLabel(proposal)}</span>
+                    <span>{proposalKindLabel(proposal, t)}</span>
                     <strong>{proposalLabel(proposal, proposal.id)}</strong>
                     <small>{proposalMeta(proposal)}</small>
                   </button>
@@ -311,29 +315,35 @@ export function ModerationDashboard({
               disabled={isLoadingMore}
               onClick={() => void loadMore()}
             >
-              {isLoadingMore ? 'Загрузка' : 'Еще'}
+              {isLoadingMore ? t('moderation_load_more_loading') : t('moderation_load_more')}
             </button>
           ) : null}
         </aside>
 
         <section className="moderation-review" aria-labelledby="moderation-review-title">
           {!activeProposalID ? (
-            <div className="empty-note">Выберите предложение из очереди.</div>
+            <div className="empty-note">{t('moderation_select')}</div>
           ) : (
             <>
               <header className="moderation-review-header">
                 <div>
-                  <p>{activeProposal ? proposalKindLabel(activeProposal) : 'Proposal'}</p>
+                  <p>
+                    {activeProposal
+                      ? proposalKindLabel(activeProposal, t)
+                      : t('moderation_proposal_label')}
+                  </p>
                   <h2 id="moderation-review-title">
                     {proposalLabel(activeProposal, activeProposalID)}
                   </h2>
                   <div className="moderation-review-meta">
                     <span>{activeProposalID}</span>
                     {activeProposal?.language ? (
-                      <span title="Язык контента">{activeProposal.language}</span>
+                      <span title={t('moderation_meta_lang')}>{activeProposal.language}</span>
                     ) : null}
                     {activeProposal?.translation_group ? (
-                      <span title="Группа переводов">{activeProposal.translation_group}</span>
+                      <span title={t('moderation_meta_group')}>
+                        {activeProposal.translation_group}
+                      </span>
                     ) : null}
                     {activeProposal?.base_revision ? (
                       <span>{activeProposal.base_revision}</span>
@@ -349,7 +359,9 @@ export function ModerationDashboard({
                     disabled={Boolean(decisionMode)}
                     onClick={() => void decide('approve')}
                   >
-                    {decisionMode === 'approve' ? 'Публикуем' : 'Одобрить'}
+                    {decisionMode === 'approve'
+                      ? t('moderation_approve_loading')
+                      : t('moderation_approve')}
                   </button>
                   <button
                     className="danger-action"
@@ -357,14 +369,18 @@ export function ModerationDashboard({
                     disabled={Boolean(decisionMode)}
                     onClick={() => void decide('reject')}
                   >
-                    {decisionMode === 'reject' ? 'Отклоняем' : 'Отклонить'}
+                    {decisionMode === 'reject'
+                      ? t('moderation_reject_loading')
+                      : t('moderation_reject')}
                   </button>
                 </div>
               </header>
 
               {decisionError ? <div className="form-error">{decisionError}</div> : null}
               {diffError ? <div className="form-error">{diffError}</div> : null}
-              {isLoadingDiff ? <div className="empty-note">Загрузка diff.</div> : null}
+              {isLoadingDiff ? (
+                <div className="empty-note">{t('moderation_diff_loading')}</div>
+              ) : null}
               {diff ? <UnifiedDiffView hunks={diff.hunks} /> : null}
             </>
           )}
@@ -375,11 +391,13 @@ export function ModerationDashboard({
 }
 
 function ModerationHeader({ action }: { action?: ReactNode }) {
+  const t = useT();
+
   return (
     <header className="editor-header moderation-header">
       <div>
-        <p>Moderation</p>
-        <h1 id="moderation-title">Очередь предложений</h1>
+        <p>{t('moderation_title')}</p>
+        <h1 id="moderation-title">{t('moderation_queue_label')}</h1>
       </div>
 
       {action ? <div className="editor-header-actions">{action}</div> : null}
@@ -437,8 +455,8 @@ function proposalLabel(proposal: ProposalResponse | null | undefined, fallback: 
   return proposal.summary || proposal.page_id || fallback;
 }
 
-function proposalKindLabel(proposal: ProposalResponse): string {
-  return proposal.kind === 'new' ? 'New page' : 'Edit';
+function proposalKindLabel(proposal: ProposalResponse, t: TFn): string {
+  return proposal.kind === 'new' ? t('moderation_kind_new') : t('moderation_kind_edit');
 }
 
 function proposalMeta(proposal: ProposalResponse): string {
@@ -449,11 +467,13 @@ function proposalMeta(proposal: ProposalResponse): string {
   return [target, lang, createdAt].filter(Boolean).join(' · ');
 }
 
-function approvalMessage(result: ProposalApprovalResponse): string {
+function approvalMessage(result: ProposalApprovalResponse, t: TFn): string {
   const label = proposalLabel(result.proposal, result.proposal.id);
-  const revision = result.revision.id ? ` Ревизия ${result.revision.id}.` : '';
+  const revisionPart = result.revision.id
+    ? t('moderation_approved_revision', { id: result.revision.id })
+    : '';
 
-  return `Одобрено: ${label}.${revision}`;
+  return `${t('moderation_approved', { label })}${revisionPart}`;
 }
 
 function formatDate(value: string): string {

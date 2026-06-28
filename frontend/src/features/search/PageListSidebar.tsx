@@ -1,4 +1,5 @@
 import type { PageSummary } from '@/api/client';
+import { useT } from '@/i18n/LocaleProvider';
 
 export type PageListSidebarProps = {
   activeSlug?: string;
@@ -28,12 +29,13 @@ export function PageListSidebar({
   totalPages,
   onNavigate,
 }: PageListSidebarProps) {
+  const t = useT();
   const visiblePages = filterPages(sortPagesByTitle(pages), query);
   const pageCount = totalPages ?? pages.length;
 
   return (
-    <aside className="sidebar" aria-label="Страницы">
-      <nav id="page-list" className="page-list" aria-label="Список страниц">
+    <aside className="sidebar" aria-label={t('sidebar_aria_label')}>
+      <nav id="page-list" className="page-list" aria-label={t('sidebar_nav_label')}>
         {visiblePages.map((page) => (
           <a
             aria-current={page.slug === activeSlug ? 'page' : undefined}
@@ -46,19 +48,23 @@ export function PageListSidebar({
             }}
           >
             <strong>{page.title}</strong>
-            <span>{page.is_stub ? 'stub' : page.media_urls.length}</span>
+            <span>{page.is_stub ? t('page_index_stub') : page.media_urls.length}</span>
           </a>
         ))}
       </nav>
 
       {!isLoading && visiblePages.length === 0 ? (
-        <div className="page-list-empty">Ничего не найдено.</div>
+        <div className="page-list-empty">{t('search_empty')}</div>
       ) : null}
 
       <div className="sidebar-meta">
-        <span>{pageCount === 1 ? '1 страница' : `${pageCount} страниц`}</span>
-        {isLoading ? <span>Загрузка</span> : null}
-        {isSearching ? <span>Поиск</span> : null}
+        <span>
+          {pageCount === 1
+            ? t('search_pages_one')
+            : t('search_pages_many', { count: String(pageCount) })}
+        </span>
+        {isLoading ? <span>{t('search_loading')}</span> : null}
+        {isSearching ? <span>{t('search_searching')}</span> : null}
         {searchError ? <span className="sidebar-error">{searchError}</span> : null}
       </div>
     </aside>
