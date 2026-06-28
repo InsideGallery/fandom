@@ -1063,7 +1063,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Docs now contradict the code (CLAUDE.md §9: doc/code conflicts must be resolved). Future agents will otherwise re-introduce transliteration.
 - References: `docs/adr/0003-language-url-scheme-and-english-base.md`, `pkg/markdown/slug.go`, `internal/domain/page/entity.go`.
 - Backward compatibility: Yes (docs only).
-- Status: TODO.
+- Status: DONE.
 
 ---
 

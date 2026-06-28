@@ -45,11 +45,13 @@ Content language and UI language are **independent** (Wikipedia-style).
   picks does **not** change which content language they are reading.
 - **Content language** — the language a Page is written in (BCP-47, e.g. `en`, `uk`, `ru`). Each Page is in exactly one.
 - **Translation group** — the shared key linking the per-language Pages that document the **same concept** (e.g. the
-  English, Ukrainian, and Russian articles about Ackordion). Members are distinct Pages, not copies.
+  English, Ukrainian, and Russian articles about Ackordion). Members are distinct Pages, not copies. The key is a
+  **typed, validated lowercase ASCII slug** (e.g. `ackordion`, `main-page`) — a Wikidata-sitelink analog — stored in
+  `Page.TranslationGroup` and validated by `domain/page.ValidateTranslationKey`. It is NOT used in the URL.
 - **Missing translation** — a translation-group concept that has no published Page in the requested content language. It is
   **never** silently substituted with another language; the reader is shown which languages it exists in and invited to
-  propose the translation. URL scheme is `/{lang}/pages/{slug}` (see
-  [ADR-0003](docs/adr/0003-language-url-scheme-and-english-base.md)).
+  propose the translation. URL scheme is `/{lang}/pages/{native-title}` where `{native-title}` preserves the original
+  script (no transliteration) — see [ADR-0003](docs/adr/0003-language-url-scheme-and-english-base.md).
 
 ## Editorial workflow
 
