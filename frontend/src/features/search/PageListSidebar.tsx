@@ -13,11 +13,6 @@ export type PageListSidebarProps = {
   onNavigate: (slug: string) => void;
 };
 
-const russianCollator = new Intl.Collator('ru', {
-  numeric: true,
-  sensitivity: 'base',
-});
-
 export function PageListSidebar({
   activeSlug,
   homeSlug,
@@ -79,32 +74,6 @@ export function PageListSidebar({
       </div>
     </aside>
   );
-}
-
-export function sortPagesByTitle(pages: PageSummary[]): PageSummary[] {
-  return [...pages].sort((left, right) => {
-    const byTitle = russianCollator.compare(left.title, right.title);
-
-    if (byTitle !== 0) {
-      return byTitle;
-    }
-
-    return russianCollator.compare(left.slug, right.slug);
-  });
-}
-
-export function filterPages(pages: PageSummary[], query: string): PageSummary[] {
-  const needle = query.trim().toLocaleLowerCase('ru');
-
-  if (!needle) {
-    return pages;
-  }
-
-  return pages.filter((page) => {
-    const haystack = `${page.title} ${page.slug}`.toLocaleLowerCase('ru');
-
-    return haystack.includes(needle);
-  });
 }
 
 function pageHref(slug: string, homeSlug?: string): string {

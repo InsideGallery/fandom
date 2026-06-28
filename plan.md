@@ -1003,7 +1003,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Search must reflect the database query, not a local substring filter. Once ACK-142 indexes page content, the client-side `filterPages` actively hides correct results (a page found by its body text disappears because its title doesn't contain the term) — making the new content search look broken. Removing the re-filter is the frontend complement to the TAKEN backend task.
 - References: `frontend/src/features/search/PageListSidebar.tsx` (`filterPages` ~L86-98, used ~L33), `frontend/src/app/AppShell.tsx` (`searchPages` effect, `sidebarPages`, `searchResults`), ACK-142 (TAKEN; backend content search), ACK-143 (bounded sidebar).
 - Backward compatibility: Yes (frontend-only; search now shows all server matches instead of a narrowed subset).
-- Status: TODO.
+- Status: DONE.
 
 ---
 

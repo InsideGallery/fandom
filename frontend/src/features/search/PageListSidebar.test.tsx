@@ -57,14 +57,22 @@ describe('PageListSidebar', () => {
     expect(screen.queryByRole('link', { name: 'All pages' })).not.toBeInTheDocument();
   });
 
-  it('renders search results without any additional client-side filtering', () => {
-    // Caller passes already-filtered pages (server-side search result)
-    const pages = [pageSummary('page-2', 'Виренор')];
+  it('shows a page whose title does not contain the query (body-only match from server)', () => {
+    // Server matched on page body text; title/slug have nothing to do with the query.
+    // The sidebar must render the server result as-is — no client-side title/slug re-filter.
+    const pages = [pageSummary('page-body', 'Ярмарка')];
 
-    render(<PageListSidebar pages={pages} query="вир" onNavigate={vi.fn()} />);
+    render(<PageListSidebar pages={pages} query="dragon" onNavigate={vi.fn()} />);
 
     const nav = screen.getByRole('navigation', { name: 'Page list' });
-    expect(linkTitles(nav)).toEqual(['Виренор']);
+    expect(linkTitles(nav)).toEqual(['Ярмарка']);
+  });
+
+  it('shows no-results state when the server returns an empty list', () => {
+    render(<PageListSidebar pages={[]} query="dragon" onNavigate={vi.fn()} />);
+
+    expect(screen.getByText('Nothing found.')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Page list' })).toBeInTheDocument();
   });
 });
 
