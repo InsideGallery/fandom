@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { PageGraph, PageRead, PageSummary } from '@/api/client';
-import { wikiApiClient } from '@/api/client';
+import { WikiApiError, wikiApiClient } from '@/api/client';
 import { ASSETS, LIMITS, SITE } from '@/config';
 import { RecentChanges } from '@/features/activity/RecentChanges';
 import { Stats } from '@/features/activity/Stats';
@@ -52,6 +52,7 @@ function AppShell() {
   const [pageListError, setPageListError] = useState<string | null>(null);
   const [activePage, setActivePage] = useState<PageRead | null>(null);
   const [readerError, setReaderError] = useState<string | null>(null);
+  const [pageMissing, setPageMissing] = useState<{ slug: string; lang: string } | null>(null);
   const [query, setQuery] = useState('');
   const [searchResults, setSearchResults] = useState<PageSummary[] | null>(null);
   const [pageGraph, setPageGraph] = useState<PageGraph | null>(null);
@@ -255,6 +256,7 @@ function AppShell() {
     if (!activeSlug) {
       setActivePage(null);
       setPageGraph(null);
+      setPageMissing(null);
       return;
     }
 
@@ -265,6 +267,7 @@ function AppShell() {
     async function loadPage(slug: string) {
       setIsLoadingPage(true);
       setReaderError(null);
+      setPageMissing(null);
 
       try {
         const page = await wikiApiClient.getPage(contentLang, slug, { redirectNo });
@@ -286,7 +289,11 @@ function AppShell() {
       } catch (error) {
         if (!cancelled) {
           setActivePage(null);
-          setReaderError(errorMessage(error, t('error_load_page')));
+          if (error instanceof WikiApiError && error.status === 404) {
+            setPageMissing({ slug, lang: contentLang });
+          } else {
+            setReaderError(errorMessage(error, t('error_load_page')));
+          }
         }
       } finally {
         if (!cancelled) {
@@ -582,7 +589,23 @@ function AppShell() {
               watchSlot={activePage?.id ? <WatchToggle pageID={activePage.id} /> : undefined}
               outboundIds={pageGraph?.graph.adjacency[pageGraph.center.id] ?? []}
               page={activePage}
+              pageMissingSlug={pageMissing?.slug}
               relevant={pageGraph?.relevant ?? []}
+              onCreateMissingPage={
+                pageMissing
+                  ? () => {
+                      if (validatedAccount) {
+                        navigateToRoute({
+                          kind: 'newProposal',
+                          slug: pageMissing.slug,
+                          title: humanizeSlug(pageMissing.slug),
+                        });
+                      } else {
+                        navigateToRoute({ kind: 'login' });
+                      }
+                    }
+                  : undefined
+              }
               onEdit={(page) =>
                 navigateToRoute({ kind: 'editProposal', slug: page.slug, lang: contentLang })
               }
@@ -793,6 +816,10 @@ function errorMessage(error: unknown, fallback: string): string {
   }
 
   return fallback;
+}
+
+function humanizeSlug(slug: string): string {
+  return slug.replace(/[-_]/g, ' ');
 }
 
 export default AppShell;

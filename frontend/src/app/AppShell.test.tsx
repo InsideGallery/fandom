@@ -208,6 +208,98 @@ describe('AppShell', () => {
     });
   });
 
+  it('shows create-page CTA when page returns 404, not a generic error', async () => {
+    window.history.replaceState(null, '', '/ru/pages/belaur');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: Parameters<typeof fetch>[0]) => {
+        return mock404ForSlug('belaur')(input);
+      }),
+    );
+
+    render(
+      <AuthProvider>
+        <AppShell />
+      </AuthProvider>,
+    );
+
+    expect(await screen.findByTestId('missing-page-cta')).toBeInTheDocument();
+    expect(screen.queryByText(/Could not load page/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Propose this page' })).toBeInTheDocument();
+  });
+
+  it('routes anonymous user to login when clicking the create-page CTA', async () => {
+    window.history.replaceState(null, '', '/ru/pages/belaur');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: Parameters<typeof fetch>[0]) => {
+        return mock404ForSlug('belaur')(input);
+      }),
+    );
+
+    render(
+      <AuthProvider>
+        <AppShell />
+      </AuthProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Propose this page' }));
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/login');
+    });
+    expect(screen.queryByTestId('missing-page-cta')).not.toBeInTheDocument();
+  });
+
+  it('routes authenticated user to newProposal with slug when clicking the create-page CTA', async () => {
+    localStorage.setItem(STORAGE_KEYS.authToken, 'valid-jwt');
+    localStorage.setItem(
+      STORAGE_KEYS.authAccount,
+      JSON.stringify({ id: 'u1', email: 'user@example.com', role_id: 'contributor' }),
+    );
+    window.history.replaceState(null, '', '/ru/pages/belaur');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: Parameters<typeof fetch>[0]) => {
+        const url = requestURL(input);
+
+        if (url === '/api/v1/auth/me') {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                ok: true,
+                data: { id: 'u1', email: 'user@example.com', role_id: 'contributor', scopes: [] },
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            ),
+          );
+        }
+
+        return mock404ForSlug('belaur')(input);
+      }),
+    );
+
+    render(
+      <AuthProvider>
+        <AppShell />
+      </AuthProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('user@example.com')).toBeInTheDocument();
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Propose this page' }));
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/propose');
+      expect(window.location.search).toContain('slug=belaur');
+    });
+  });
+
   it('renders the all pages, categories, and recent changes routes', async () => {
     window.history.replaceState(null, '', '/pages');
 
@@ -440,6 +532,25 @@ function graphNode(
     stub: false,
     outbound_count: overrides.outbound_count ?? 0,
     inbound_count: overrides.inbound_count ?? 0,
+  };
+}
+
+function mock404ForSlug(slug: string): (input: Parameters<typeof fetch>[0]) => Promise<Response> {
+  const pattern = new RegExp(`/api/v1/wiki/[a-z]{2}/pages/${encodeURIComponent(slug)}(\\?.*)?$`);
+
+  return (input) => {
+    const url = requestURL(input);
+
+    if (pattern.test(url)) {
+      return Promise.resolve(
+        new Response(JSON.stringify({ ok: false, error: { message: 'not found', code: 404 } }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    }
+
+    return mockWikiFetch(input);
   };
 }
 

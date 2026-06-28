@@ -87,6 +87,7 @@ export const ru: DictShape = {
   reader_missing_lang: 'Страница не найдена на {{lang}}.',
   reader_propose_translation: 'Предложить перевод',
   reader_no_pages: 'Нет опубликованных страниц.',
+  reader_page_missing: 'Страницы «{{slug}}» пока нет.',
   reader_relevant_label: 'Связанные страницы',
   reader_relevant_page: 'Страница',
   reader_relevant_link: 'Связь',

@@ -87,6 +87,7 @@ export const uk: DictShape = {
   reader_missing_lang: 'Сторінку не знайдено на {{lang}}.',
   reader_propose_translation: 'Запропонувати переклад',
   reader_no_pages: 'Немає опублікованих сторінок.',
+  reader_page_missing: 'Сторінки «{{slug}}» ще немає.',
   reader_relevant_label: "Пов'язані сторінки",
   reader_relevant_page: 'Сторінка',
   reader_relevant_link: "Зв'язок",

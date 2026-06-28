@@ -85,6 +85,7 @@ export const en = {
   reader_missing_lang: 'Page not found in {{lang}}.',
   reader_propose_translation: 'Propose translation',
   reader_no_pages: 'No published pages.',
+  reader_page_missing: 'Page "{{slug}}" does not exist yet.',
   reader_relevant_label: 'Related pages',
   reader_relevant_page: 'Page',
   reader_relevant_link: 'Link',

@@ -17,11 +17,13 @@ export type ReaderArticleProps = {
   watchSlot?: ReactNode;
   outboundIds?: string[];
   page?: PageRead | null;
+  pageMissingSlug?: string;
   relevant?: GraphNode[];
   showCover?: boolean;
   siteTitle?: string;
   currentLang?: string;
   activeSlug?: string;
+  onCreateMissingPage?: () => void;
   onEdit?: (page: PageRead) => void;
   onHistory?: (page: PageRead) => void;
   onInfo?: (page: PageRead) => void;
@@ -52,11 +54,13 @@ export function ReaderArticle({
   watchSlot,
   outboundIds = [],
   page,
+  pageMissingSlug,
   relevant = [],
   showCover,
   siteTitle = SITE.title,
   currentLang,
   activeSlug,
+  onCreateMissingPage,
   onEdit,
   onHistory,
   onInfo,
@@ -113,7 +117,9 @@ export function ReaderArticle({
           <MissingPageState
             activeSlug={activeSlug}
             currentLang={currentLang}
+            pageMissingSlug={pageMissingSlug}
             onProposeMissing={onProposeMissing}
+            onCreateMissingPage={onCreateMissingPage}
           />
         ) : null}
         {!isLoading && !error && page ? (
@@ -615,11 +621,30 @@ function pageStatus(
 type MissingPageStateProps = {
   currentLang?: string;
   activeSlug?: string;
+  pageMissingSlug?: string;
   onProposeMissing?: (defaults: MissingProposalDefaults) => void;
+  onCreateMissingPage?: () => void;
 };
 
-function MissingPageState({ currentLang, activeSlug, onProposeMissing }: MissingPageStateProps) {
+function MissingPageState({
+  currentLang,
+  activeSlug,
+  pageMissingSlug,
+  onProposeMissing,
+  onCreateMissingPage,
+}: MissingPageStateProps) {
   const t = useT();
+
+  if (pageMissingSlug) {
+    return (
+      <div className="empty-note" data-testid="missing-page-cta">
+        <p>{t('reader_page_missing', { slug: pageMissingSlug })}</p>
+        <button type="button" onClick={onCreateMissingPage}>
+          {t('reader_propose_missing')}
+        </button>
+      </div>
+    );
+  }
 
   if (currentLang && onProposeMissing) {
     const defaults: MissingProposalDefaults = { slug: activeSlug, language: currentLang };

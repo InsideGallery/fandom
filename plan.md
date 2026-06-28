@@ -953,7 +953,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: The owner's example (`/pages/belaur`) must invite creation, the core wiki affordance, instead of looking broken. The backend already 404s correctly and the propose flow already exists — this is the missing front-door.
 - References: `frontend/src/app/AppShell.tsx` (page fetch `catch`, `readerError`), `frontend/src/features/reader/ReaderArticle.tsx` (`MissingPageState`, `missingDefaults`, `is_stub`), `frontend/src/api/client.ts` (`WikiApiError.status`), ACK-065 (401/status handling), `CONTEXT.md` (Stub/missing).
 - Backward compatibility: Yes (additive UX state; existing pages unaffected).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-141 (NEW): Explicit "Create page" button for logged-in users + confirm red-link propose
 
