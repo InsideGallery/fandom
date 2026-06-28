@@ -580,7 +580,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Pan/zoom/drag + click-through is what makes it feel like Obsidian rather than a static chart (ADR-0002); isolating the math in pure helpers keeps it testable and within a weaker model's reach. The hidden link list keeps the feature accessible and gives Playwright a stable navigation target.
 - References: `docs/adr/0002-full-site-map-graph-d3-force.md`, `frontend/src/features/map/SiteMapCanvas.tsx` (ACK-072), `frontend/src/app/routes.ts` (`buildPath` for page links, ACK-070), CLAUDE.md §6.
 - Backward compatibility: Yes (additive interaction on a not-yet-routed component).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-074 (NEW): Colour map nodes by category + category filter (backend + frontend)
 

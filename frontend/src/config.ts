@@ -46,6 +46,8 @@ export const MAP = {
   charge: -120,
   collideGap: 4,
   alphaDecay: 0.028,
+  zoomMin: 0.1,
+  zoomMax: 8,
 };
 
 export const ROLES = {
