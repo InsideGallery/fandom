@@ -167,6 +167,27 @@ export type RevisionListResponse = {
   next_cursor?: string;
 };
 
+export type RecentChange = {
+  page_id: string;
+  revision_id: string;
+  slug: string;
+  title: string;
+  language: string;
+  published_at: string;
+  published_by: string;
+  author?: AuthorRef;
+};
+
+export type RecentChangesResponse = {
+  changes: RecentChange[];
+  next_before?: string;
+};
+
+export type RecentChangesQuery = {
+  limit?: number;
+  before?: string;
+};
+
 export type PageQuery = {
   limit?: number;
   cursor?: string;
@@ -199,6 +220,7 @@ export type WikiApiClient = {
   getCategory(lang: string, name: string, query?: PageQuery): Promise<CategoryPage>;
   listRevisions(lang: string, slug: string, query?: PageQuery): Promise<RevisionListResponse>;
   getRevision(id: string): Promise<RevisionRead>;
+  getRecentChanges(query?: RecentChangesQuery): Promise<RecentChangesResponse>;
 };
 
 export function createWikiApiClient(baseURL = API.wikiBase): WikiApiClient {
@@ -247,6 +269,11 @@ export function createWikiApiClient(baseURL = API.wikiBase): WikiApiClient {
     },
     getRevision(id) {
       return request<RevisionRead>(`${normalizedBaseURL}/revisions/${encodeURIComponent(id)}`);
+    },
+    getRecentChanges(query) {
+      return request<RecentChangesResponse>(
+        `${normalizedBaseURL}/recent-changes${queryString(query)}`,
+      );
     },
   };
 }

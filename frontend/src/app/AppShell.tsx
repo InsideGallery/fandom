@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PageGraph, PageRead, PageSummary } from '@/api/client';
 import { wikiApiClient } from '@/api/client';
 import { ASSETS, LIMITS, SITE } from '@/config';
+import { RecentChanges } from '@/features/activity/RecentChanges';
 import { useAuthContext } from '@/features/auth/AuthContext';
 import { ChangePasswordPage, LoginPage, RegisterPage } from '@/features/auth/AuthPages';
 import { AuthPanel } from '@/features/auth/AuthPanel';
@@ -57,7 +58,6 @@ function AppShell() {
   const redirectNoRef = useRef(false);
 
   const sortedPages = useMemo(() => sortPagesByTitle(pageList), [pageList]);
-  const recentPages = useMemo(() => sortPagesByUpdatedDesc(pageList), [pageList]);
   const homeSlug = mainPageSlug || sortedPages[0]?.slug;
   const sidebarPages = query.trim() && searchResults ? searchResults : sortedPages;
   // Suppress account until token validation resolves to avoid a flash of stale auth state.
@@ -518,17 +518,7 @@ function AppShell() {
             <CategoryView lang={contentLang} name={route.name} onNavigate={navigateTo} />
           ) : null}
 
-          {route.kind === 'recentChanges' ? (
-            <PageIndexView
-              error={pageListError}
-              homeSlug={homeSlug}
-              isLoading={isLoadingPages}
-              lang={contentLang}
-              pages={recentPages}
-              variant="recent"
-              onNavigate={navigateTo}
-            />
-          ) : null}
+          {route.kind === 'recentChanges' ? <RecentChanges onNavigate={navigateTo} /> : null}
 
           {route.kind === 'reader' ? (
             <ReaderArticle
@@ -667,18 +657,6 @@ function readCurrentRoute(): Route {
   return route;
 }
 
-function sortPagesByUpdatedDesc(pages: PageSummary[]): PageSummary[] {
-  return sortPagesByTitle(pages).sort((left, right) => {
-    const byUpdated = timestamp(right.updated_at) - timestamp(left.updated_at);
-
-    if (byUpdated !== 0) {
-      return byUpdated;
-    }
-
-    return 0;
-  });
-}
-
 function pageMeta(
   page: PageSummary,
   variant: PageIndexViewProps['variant'],
@@ -703,12 +681,6 @@ function formatPageDate(value: string): string {
   }
 
   return pageDateFormatter.format(date);
-}
-
-function timestamp(value: string): number {
-  const parsed = Date.parse(value);
-
-  return Number.isNaN(parsed) ? 0 : parsed;
 }
 
 function routeSlug(route: Route): string | null {

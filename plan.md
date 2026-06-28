@@ -752,7 +752,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: A maintainer pulse over approved changes; you already store immutable revisions, so this is one indexed query + a list. Foundation for the Atom feed (ACK-104) and notifications (ACK-111).
 - References: `docs/mediawiki-gap.md` (RecentChanges), `internal/repository/revisions.go`, ACK-063 (author resolution), AGENTS.md §5 (indexes, envelope, root routes), `CONTEXT.md` (Recent changes).
 - Backward compatibility: Yes (additive read endpoint + route).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-104 (NEW): Atom feed of recent changes
 

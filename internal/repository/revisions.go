@@ -16,10 +16,11 @@ import (
 )
 
 const (
-	collectionPageRevisions     = "page_revisions"
-	indexPageRevisionsPageIDID  = "page_id_1__id_1"
-	indexPageRevisionsPublished = "page_id_1_published_at_-1"
-	revisionMediaURLsKey        = "media_urls"
+	collectionPageRevisions             = "page_revisions"
+	indexPageRevisionsPageIDID          = "page_id_1__id_1"
+	indexPageRevisionsPublished         = "page_id_1_published_at_-1"
+	indexPageRevisionsPublishedAtGlobal = "published_at_-1"
+	revisionMediaURLsKey                = "media_urls"
 )
 
 type Revisions struct {
@@ -196,6 +197,44 @@ func (s *Revisions) PublishRevision(
 	return nil
 }
 
+func (s *Revisions) ListRecent(ctx context.Context, cursor domainpage.RecentCursor) ([]*domainpage.PageRevision, error) {
+	if cursor.Limit <= 0 {
+		return nil, fmt.Errorf("%w: limit must be positive", domainpage.ErrInvalidInput)
+	}
+
+	db, err := s.requireDB()
+	if err != nil {
+		return nil, err
+	}
+
+	filter := bson.D{}
+	if !cursor.Before.IsZero() {
+		filter = bson.D{{Key: "published_at", Value: bson.D{{Key: "$lt", Value: cursor.Before}}}}
+	}
+
+	findOptions := options.Find().
+		SetLimit(int64(cursor.Limit)).
+		SetSort(bson.D{{Key: "published_at", Value: -1}})
+
+	results, err := db.Find(ctx, collectionPageRevisions, new(domainpage.PageRevision), filter, findOptions)
+	if err != nil {
+		return nil, fmt.Errorf("list recent revisions: %w", err)
+	}
+
+	revisions := make([]*domainpage.PageRevision, 0, len(results))
+	for _, item := range results {
+		revision, ok := item.(domainpage.PageRevision)
+		if !ok {
+			continue
+		}
+
+		revisionCopy := revision
+		revisions = append(revisions, &revisionCopy)
+	}
+
+	return revisions, nil
+}
+
 func (s *Revisions) AddMediaURL(ctx context.Context, revisionID, mediaURL string) error {
 	normalizedRevisionID, err := validateRevisionID(revisionID)
 	if err != nil {
@@ -266,6 +305,10 @@ func revisionIndexModels() []mongo.IndexModel {
 				{Key: "published_at", Value: -1},
 			},
 			Options: options.Index().SetName(indexPageRevisionsPublished),
+		},
+		{
+			Keys:    bson.D{{Key: "published_at", Value: -1}},
+			Options: options.Index().SetName(indexPageRevisionsPublishedAtGlobal),
 		},
 	}
 }

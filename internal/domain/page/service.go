@@ -67,6 +67,11 @@ type RevisionListResult struct {
 	NextCursor string
 }
 
+type RecentRevisionListResult struct {
+	Revisions  []*PageRevision
+	NextBefore string // ISO-8601 published_at of the last item when more exist; empty when this is the final page
+}
+
 func NewService(pages PageRepository, revisions RevisionRepository) *Service {
 	return &Service{
 		pages:     pages,
@@ -733,6 +738,42 @@ func (s *Service) ListCategories(ctx context.Context, lang string) ([]CategoryCo
 	}
 
 	return catRepo.ListCategories(ctx, normalizedLang)
+}
+
+func (s *Service) RecentRevisions(ctx context.Context, cursor RecentCursor) (RecentRevisionListResult, error) {
+	if s == nil || s.revisions == nil {
+		return RecentRevisionListResult{}, fmt.Errorf("%w: revision repository is required", ErrInvalidInput)
+	}
+
+	limit := cursor.Limit
+	if limit <= 0 {
+		limit = DefaultListLimit
+	}
+
+	if limit > MaxListLimit {
+		limit = MaxListLimit
+	}
+
+	recentRepo, ok := s.revisions.(RecentRevisionRepository)
+	if !ok {
+		return RecentRevisionListResult{}, fmt.Errorf("%w: recent revision repository is required", ErrInvalidInput)
+	}
+
+	revisions, err := recentRepo.ListRecent(ctx, RecentCursor{Before: cursor.Before, Limit: limit})
+	if err != nil {
+		return RecentRevisionListResult{}, err
+	}
+
+	var nextBefore string
+
+	if len(revisions) == limit {
+		last := revisions[len(revisions)-1]
+		if last != nil && !last.PublishedAt.IsZero() {
+			nextBefore = last.PublishedAt.UTC().Format(time.RFC3339Nano)
+		}
+	}
+
+	return RecentRevisionListResult{Revisions: revisions, NextBefore: nextBefore}, nil
 }
 
 func normalizeCursor(cursor Cursor) (Cursor, error) {

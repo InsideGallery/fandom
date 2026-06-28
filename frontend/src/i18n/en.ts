@@ -211,6 +211,13 @@ export const en = {
   category_load_more_loading: 'Loading…',
   category_load_more: 'More',
   category_error_load: 'Could not load category.',
+  // recent changes feed
+  recent_changes_title: 'Recent changes',
+  recent_changes_loading: 'Loading recent changes.',
+  recent_changes_empty: 'No changes yet.',
+  recent_changes_load_more: 'More',
+  recent_changes_load_more_loading: 'Loading…',
+  recent_changes_error_load: 'Could not load recent changes.',
   // errors
   error_load_pages: 'Could not load page list.',
   error_load_page: 'Could not load page.',

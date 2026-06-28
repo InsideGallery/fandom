@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/InsideGallery/fandom/pkg/markdown"
 )
@@ -194,6 +195,24 @@ func (r *fakeRevisionRepository) PublishRevision(_ context.Context, revision *Pa
 	r.revisions[revision.ID] = revision
 
 	return nil
+}
+
+func (r *fakeRevisionRepository) ListRecent(_ context.Context, cursor RecentCursor) ([]*PageRevision, error) {
+	result := make([]*PageRevision, 0, len(r.revisions))
+
+	for _, rev := range r.revisions {
+		if !cursor.Before.IsZero() && !rev.PublishedAt.Before(cursor.Before) {
+			continue
+		}
+
+		result = append(result, rev)
+	}
+
+	if cursor.Limit > 0 && len(result) > cursor.Limit {
+		return result[:cursor.Limit], nil
+	}
+
+	return result, nil
 }
 
 func TestPublishRevisionRendersSanitizedHTMLAndStoresMarkdown(t *testing.T) {
@@ -801,5 +820,97 @@ func TestPublishRevisionWithoutTemplateFrontmatterIsUnchanged(t *testing.T) {
 
 	if published.Markdown != rawMarkdown {
 		t.Fatalf("Markdown = %q; want raw source unchanged", published.Markdown)
+	}
+}
+
+func TestRecentRevisionsReturnsCappedResult(t *testing.T) {
+	t.Parallel()
+
+	revisions := newFakeRevisionRepository()
+	service := NewService(newFakePageRepository(), revisions)
+
+	base := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	for i := range MaxListLimit + 10 {
+		id := "rev-cap-" + string(rune('A'+i%26))
+		revisions.revisions[id] = &PageRevision{
+			ID:          id,
+			PageID:      "page-1",
+			Slug:        "akkardion",
+			Title:       "Аккардион",
+			Language:    DefaultLanguage,
+			PublishedBy: "mod-1",
+			PublishedAt: base.Add(time.Duration(i) * time.Minute),
+		}
+	}
+
+	result, err := service.RecentRevisions(context.Background(), RecentCursor{Limit: MaxListLimit + 10})
+	if err != nil {
+		t.Fatalf("RecentRevisions() error = %v", err)
+	}
+
+	if len(result.Revisions) > MaxListLimit {
+		t.Fatalf("len(Revisions) = %d, must be ≤ MaxListLimit (%d)", len(result.Revisions), MaxListLimit)
+	}
+}
+
+func TestRecentRevisionsCursorBeforePagination(t *testing.T) {
+	t.Parallel()
+
+	revisions := newFakeRevisionRepository()
+	service := NewService(newFakePageRepository(), revisions)
+
+	base := time.Date(2026, 6, 20, 12, 0, 0, 0, time.UTC)
+	revisions.revisions["rev-new"] = &PageRevision{
+		ID: "rev-new", PageID: "p1", Slug: "s", Title: "T", Language: DefaultLanguage,
+		PublishedBy: "m", PublishedAt: base.Add(time.Hour),
+	}
+	revisions.revisions["rev-old"] = &PageRevision{
+		ID: "rev-old", PageID: "p1", Slug: "s", Title: "T", Language: DefaultLanguage,
+		PublishedBy: "m", PublishedAt: base,
+	}
+
+	result, err := service.RecentRevisions(context.Background(), RecentCursor{
+		Before: base.Add(time.Hour),
+		Limit:  10,
+	})
+	if err != nil {
+		t.Fatalf("RecentRevisions() error = %v", err)
+	}
+
+	if len(result.Revisions) != 1 {
+		t.Fatalf("len(Revisions) = %d, want 1 (only entries before cursor)", len(result.Revisions))
+	}
+
+	if result.Revisions[0].ID != "rev-old" {
+		t.Fatalf("Revisions[0].ID = %q, want rev-old", result.Revisions[0].ID)
+	}
+}
+
+func TestRecentRevisionsNextBeforeSetWhenPageFull(t *testing.T) {
+	t.Parallel()
+
+	revisions := newFakeRevisionRepository()
+	service := NewService(newFakePageRepository(), revisions)
+
+	base := time.Date(2026, 6, 20, 12, 0, 0, 0, time.UTC)
+	for i := range 3 {
+		id := "rev-nb-" + string(rune('a'+i))
+		revisions.revisions[id] = &PageRevision{
+			ID: id, PageID: "p1", Slug: "s", Title: "T", Language: DefaultLanguage,
+			PublishedBy: "m", PublishedAt: base.Add(time.Duration(i) * time.Minute),
+		}
+	}
+
+	result, err := service.RecentRevisions(context.Background(), RecentCursor{Limit: 2})
+	if err != nil {
+		t.Fatalf("RecentRevisions() error = %v", err)
+	}
+
+	if len(result.Revisions) != 2 {
+		t.Fatalf("len(Revisions) = %d, want 2 with limit=2", len(result.Revisions))
+	}
+
+	if result.NextBefore == "" {
+		t.Fatal("NextBefore must be non-empty when the page is full")
 	}
 }

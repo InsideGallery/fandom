@@ -14,8 +14,8 @@ func TestRevisionIndexModels(t *testing.T) {
 	t.Parallel()
 
 	models := revisionIndexModels()
-	if len(models) != 2 {
-		t.Fatalf("len(models) = %d, want 2", len(models))
+	if len(models) != 3 {
+		t.Fatalf("len(models) = %d, want 3", len(models))
 	}
 
 	if *models[0].Options.Name != indexPageRevisionsPageIDID {
@@ -24,6 +24,34 @@ func TestRevisionIndexModels(t *testing.T) {
 
 	if *models[1].Options.Name != indexPageRevisionsPublished {
 		t.Fatalf("second index name = %q, want %q", *models[1].Options.Name, indexPageRevisionsPublished)
+	}
+
+	if *models[2].Options.Name != indexPageRevisionsPublishedAtGlobal {
+		t.Fatalf("third index name = %q, want %q", *models[2].Options.Name, indexPageRevisionsPublishedAtGlobal)
+	}
+}
+
+func TestListRecentRejectsZeroLimit(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	store := NewRevisions(nil)
+
+	_, err := store.ListRecent(ctx, domainpage.RecentCursor{Limit: 0})
+	if !errors.Is(err, domainpage.ErrInvalidInput) {
+		t.Fatalf("error = %v, want %v", err, domainpage.ErrInvalidInput)
+	}
+}
+
+func TestListRecentRejectsNilDB(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	store := NewRevisions(nil)
+
+	_, err := store.ListRecent(ctx, domainpage.RecentCursor{Limit: 10})
+	if err == nil {
+		t.Fatal("expected error when db is nil")
 	}
 }
 

@@ -213,6 +213,13 @@ export const uk: DictShape = {
   category_load_more_loading: 'Завантаження…',
   category_load_more: 'Ще',
   category_error_load: 'Не вдалося завантажити категорію.',
+  // recent changes feed
+  recent_changes_title: 'Свіжі правки',
+  recent_changes_loading: 'Завантаження свіжих правок.',
+  recent_changes_empty: 'Правок поки немає.',
+  recent_changes_load_more: 'Ще',
+  recent_changes_load_more_loading: 'Завантаження…',
+  recent_changes_error_load: 'Не вдалося завантажити свіжі правки.',
   // errors
   error_load_pages: 'Не вдалося завантажити список сторінок.',
   error_load_page: 'Не вдалося завантажити сторінку.',

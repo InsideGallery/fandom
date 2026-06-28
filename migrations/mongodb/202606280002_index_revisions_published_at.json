@@ -1,0 +1,17 @@
+{
+  "id": "202606280002",
+  "description": "add page_revisions global published_at descending index for recent-changes feed",
+  "operations": [
+    {
+      "type": "create_index",
+      "collection": "page_revisions",
+      "name": "published_at_-1",
+      "keys": [
+        {
+          "field": "published_at",
+          "order": -1
+        }
+      ]
+    }
+  ]
+}

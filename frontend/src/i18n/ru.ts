@@ -213,6 +213,13 @@ export const ru: DictShape = {
   category_load_more_loading: 'Загрузка…',
   category_load_more: 'Ещё',
   category_error_load: 'Не удалось загрузить категорию.',
+  // recent changes feed
+  recent_changes_title: 'Свежие правки',
+  recent_changes_loading: 'Загрузка свежих правок.',
+  recent_changes_empty: 'Правок пока нет.',
+  recent_changes_load_more: 'Ещё',
+  recent_changes_load_more_loading: 'Загрузка…',
+  recent_changes_error_load: 'Не удалось загрузить свежие правки.',
   // errors
   error_load_pages: 'Не удалось загрузить список страниц.',
   error_load_page: 'Не удалось загрузить страницу.',

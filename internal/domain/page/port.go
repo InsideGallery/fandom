@@ -1,6 +1,9 @@
 package page
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 type Cursor struct {
 	LastID   string
@@ -49,4 +52,18 @@ type MediaRevisionRepository interface {
 type CategoryPageRepository interface {
 	ListByCategory(ctx context.Context, name string, cursor Cursor) ([]*Page, error)
 	ListCategories(ctx context.Context, lang string) ([]CategoryCount, error)
+}
+
+// RecentCursor is the pagination input for the recent-changes feed.
+// Before is exclusive: return revisions with published_at strictly before this time.
+// Zero Before means "start from the newest".
+type RecentCursor struct {
+	Before time.Time
+	Limit  int
+}
+
+// RecentRevisionRepository is the optional capability for listing all published
+// revisions across pages in reverse-chronological order (recent-changes feed).
+type RecentRevisionRepository interface {
+	ListRecent(ctx context.Context, cursor RecentCursor) ([]*PageRevision, error)
 }
