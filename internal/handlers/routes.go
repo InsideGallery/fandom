@@ -11,6 +11,7 @@ import (
 	domaingraph "github.com/InsideGallery/fandom/internal/domain/graph"
 	domainpage "github.com/InsideGallery/fandom/internal/domain/page"
 	domainproposal "github.com/InsideGallery/fandom/internal/domain/proposal"
+	domainwatch "github.com/InsideGallery/fandom/internal/domain/watch"
 	"github.com/InsideGallery/fandom/internal/email"
 	"github.com/InsideGallery/fandom/pkg/middlewares"
 	"github.com/gofiber/fiber/v3"
@@ -23,6 +24,7 @@ type Handler struct {
 	graphService       *domaingraph.Service
 	proposalService    *domainproposal.Service
 	auditService       *domainaudit.Service
+	watchService       *domainwatch.Service
 	objectStore        mediaObjectStore
 	emailSender        email.Sender
 	jwtSecret          string
@@ -74,6 +76,14 @@ func (h *Handler) SetAuditService(auditService *domainaudit.Service) {
 	}
 
 	h.auditService = auditService
+}
+
+func (h *Handler) SetWatchService(watchService *domainwatch.Service) {
+	if h == nil {
+		return
+	}
+
+	h.watchService = watchService
 }
 
 func (h *Handler) SetGraphService(graphService *domaingraph.Service) {
@@ -273,6 +283,13 @@ func (h *Handler) InitRoutes() error {
 
 	if h.auditService != nil {
 		wikiRoutes.Moderation.Get("/audit", h.GetAuditLog)
+	}
+
+	if h.watchService != nil {
+		watchesGroup := wikiRoutes.Public.Group("/watches", append([]any{noStore}, newWikiWriteScopeChain(h.jwtSecret, h.jwtIssuer, h.jwtAudience)...)...)
+		watchesGroup.Post("/", h.FollowPage)
+		watchesGroup.Delete("/:page_id", h.UnfollowPage)
+		watchesGroup.Get("/", h.ListWatches)
 	}
 
 	wikiRoutes.Moderation.Post("/media", h.UploadMedia)

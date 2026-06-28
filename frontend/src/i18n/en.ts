@@ -265,6 +265,18 @@ export const en = {
   audit_action_proposal_reject: 'Rejected proposal',
   audit_action_user_role_change: 'Changed user role',
   audit_action_user_scope_change: 'Changed user scopes',
+  // watchlist
+  nav_watchlist: 'Watchlist',
+  watch_follow: 'Follow',
+  watch_unfollow: 'Unfollow',
+  watch_loading: 'Updating…',
+  watch_login_required: 'Log in to follow pages.',
+  watchlist_title: 'Watchlist',
+  watchlist_empty: 'You are not following any pages yet.',
+  watchlist_loading: 'Loading watchlist.',
+  watchlist_error_load: 'Could not load watchlist.',
+  watch_error_follow: 'Could not follow page.',
+  watch_error_unfollow: 'Could not unfollow page.',
   // errors
   error_load_pages: 'Could not load page list.',
   error_load_page: 'Could not load page.',

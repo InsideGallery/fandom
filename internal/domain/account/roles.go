@@ -18,6 +18,8 @@ const (
 
 	ScopeWikiProposalsWriteOwn          = "write:own:" + wiki.WikiAPIPrefix + "/proposals"
 	ScopeWikiProposalsWriteOwnNested    = "write:own:" + wiki.WikiAPIPrefix + "/proposals/*"
+	ScopeWikiWatchesWriteOwn            = "write:own:" + wiki.WikiAPIPrefix + "/watches"
+	ScopeWikiWatchesWriteOwnNested      = "write:own:" + wiki.WikiAPIPrefix + "/watches/*"
 	ScopeWikiModerationWriteAdmin       = "write:admin:" + wiki.WikiAPIPrefix + "/moderation"
 	ScopeWikiModerationWriteAdminNested = "write:admin:" + wiki.WikiAPIPrefix + "/moderation/*"
 	ScopeWikiAdminWriteAdmin            = "write:admin:" + wiki.WikiAPIPrefix + "/admin"
@@ -41,6 +43,8 @@ func PredefinedRoles() []models.Role {
 			Scopes: []string{
 				ScopeWikiProposalsWriteOwn,
 				ScopeWikiProposalsWriteOwnNested,
+				ScopeWikiWatchesWriteOwn,
+				ScopeWikiWatchesWriteOwnNested,
 			},
 			IsSystem:  true,
 			CreatedAt: now,

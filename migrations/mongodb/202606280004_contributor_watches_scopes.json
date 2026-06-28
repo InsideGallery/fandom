@@ -1,0 +1,24 @@
+{
+  "id": "202606280004",
+  "description": "add watchlist scopes to contributor role so authenticated contributors can follow/unfollow pages",
+  "operations": [
+    {
+      "type": "update_one",
+      "collection": "roles",
+      "upsert": false,
+      "filter": {
+        "_id": "contributor"
+      },
+      "update": {
+        "$set": {
+          "scopes": [
+            "write:own:/api/v1/wiki/proposals",
+            "write:own:/api/v1/wiki/proposals/*",
+            "write:own:/api/v1/wiki/watches",
+            "write:own:/api/v1/wiki/watches/*"
+          ]
+        }
+      }
+    }
+  ]
+}

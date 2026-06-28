@@ -851,7 +851,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: "Follow a page" is the prerequisite data for notifications (ACK-111) and useful on its own; a unique compound index makes follow idempotent with no read-modify-write.
 - References: `docs/mediawiki-gap.md` (watchlists), AGENTS.md §5 (service wiring, indexes, scopes), `CONTEXT.md` (Watchlist).
 - Backward compatibility: Yes (additive module + endpoints).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-111 (NEW): Notifications — in-app inbox + optional synchronous email
 

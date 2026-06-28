@@ -14,6 +14,7 @@ export type ReaderArticleProps = {
   homeSlug?: string;
   isLoading?: boolean;
   mapPreviewSlot?: ReactNode;
+  watchSlot?: ReactNode;
   outboundIds?: string[];
   page?: PageRead | null;
   relevant?: GraphNode[];
@@ -48,6 +49,7 @@ export function ReaderArticle({
   homeSlug,
   isLoading = false,
   mapPreviewSlot,
+  watchSlot,
   outboundIds = [],
   page,
   relevant = [],
@@ -183,6 +185,7 @@ export function ReaderArticle({
                   {t('reader_info')}
                 </button>
               </li>
+              {watchSlot ? <li className="tab-right">{watchSlot}</li> : null}
             </ul>
 
             <header className="note-header">

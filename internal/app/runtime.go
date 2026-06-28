@@ -13,6 +13,7 @@ import (
 	domaingraph "github.com/InsideGallery/fandom/internal/domain/graph"
 	domainpage "github.com/InsideGallery/fandom/internal/domain/page"
 	domainproposal "github.com/InsideGallery/fandom/internal/domain/proposal"
+	domainwatch "github.com/InsideGallery/fandom/internal/domain/watch"
 	"github.com/InsideGallery/fandom/internal/email"
 	"github.com/InsideGallery/fandom/internal/handlers"
 	"github.com/InsideGallery/fandom/internal/repository"
@@ -76,12 +77,13 @@ func RunInstance(fiberApp *fiber.App, cfg *Config) error {
 	pages := repository.NewPages(mongoClient)
 	proposals := repository.NewProposals(mongoClient)
 	auditRepo := repository.NewAudit(mongoClient)
+	watchesRepo := repository.NewWatches(mongoClient)
 
 	revisions := repository.NewRevisions(mongoClient)
 	if err := mongomigrate.ApplyCompatibilityEnsureIndexes(
 		ctx,
 		startupPolicy,
-		ensureBaselineIndexes(accounts, roles, pages, revisions, proposals, auditRepo),
+		ensureBaselineIndexes(accounts, roles, pages, revisions, proposals, auditRepo, watchesRepo),
 	); err != nil {
 		return fmt.Errorf("baseline indexes: %w", err)
 	}
@@ -95,6 +97,7 @@ func RunInstance(fiberApp *fiber.App, cfg *Config) error {
 	graphService := domaingraph.NewService(pages)
 	proposalService := domainproposal.NewService(proposals, pageService)
 	auditService := domainaudit.NewService(auditRepo)
+	watchService := domainwatch.NewService(watchesRepo)
 
 	objectStoreConfig, err := objectstore.GetConfigFromEnv("S3")
 	if err != nil {
@@ -110,6 +113,7 @@ func RunInstance(fiberApp *fiber.App, cfg *Config) error {
 	authHandler.SetGraphService(graphService)
 	authHandler.SetProposalService(proposalService)
 	authHandler.SetAuditService(auditService)
+	authHandler.SetWatchService(watchService)
 	authHandler.SetObjectStore(mediaStore)
 	authHandler.SetPublicBaseURL(cfg.PublicBaseURL)
 	authHandler.SetMainPageSlug(cfg.MainPageSlug)

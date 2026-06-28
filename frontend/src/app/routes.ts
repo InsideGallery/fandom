@@ -22,7 +22,8 @@ export type Route =
   | { kind: 'pageInfo'; slug: string; lang: string }
   | { kind: 'moderation'; proposalID: string | null }
   | { kind: 'auditLog' }
-  | { kind: 'stats' };
+  | { kind: 'stats' }
+  | { kind: 'watchedPages' };
 
 export const defaultLang = 'ru';
 
@@ -92,6 +93,11 @@ export const routeTable: RouteTableEntry[] = [
     kind: 'stats',
     match: (p) => (p === '/stats' ? { kind: 'stats' } : null),
     build: (r) => (r.kind === 'stats' ? '/stats' : null),
+  },
+  {
+    kind: 'watchedPages',
+    match: (p) => (p === '/watchlist' ? { kind: 'watchedPages' } : null),
+    build: (r) => (r.kind === 'watchedPages' ? '/watchlist' : null),
   },
   {
     kind: 'auditLog',

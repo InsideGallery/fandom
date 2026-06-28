@@ -267,6 +267,18 @@ export const ru: DictShape = {
   audit_action_proposal_reject: 'Отклонил предложение',
   audit_action_user_role_change: 'Изменил роль пользователя',
   audit_action_user_scope_change: 'Изменил права пользователя',
+  // watchlist
+  nav_watchlist: 'Отслеживаемое',
+  watch_follow: 'Следить',
+  watch_unfollow: 'Не следить',
+  watch_loading: 'Обновление…',
+  watch_login_required: 'Войдите, чтобы следить за страницами.',
+  watchlist_title: 'Отслеживаемые страницы',
+  watchlist_empty: 'Вы ещё не следите ни за одной страницей.',
+  watchlist_loading: 'Загрузка списка.',
+  watchlist_error_load: 'Не удалось загрузить список отслеживаемых страниц.',
+  watch_error_follow: 'Не удалось подписаться на страницу.',
+  watch_error_unfollow: 'Не удалось отписаться от страницы.',
   // errors
   error_load_pages: 'Не удалось загрузить список страниц.',
   error_load_page: 'Не удалось загрузить страницу.',

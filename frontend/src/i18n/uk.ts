@@ -267,6 +267,18 @@ export const uk: DictShape = {
   audit_action_proposal_reject: 'Відхилив пропозицію',
   audit_action_user_role_change: 'Змінив роль користувача',
   audit_action_user_scope_change: 'Змінив права користувача',
+  // watchlist
+  nav_watchlist: 'Відстежуване',
+  watch_follow: 'Стежити',
+  watch_unfollow: 'Не стежити',
+  watch_loading: 'Оновлення…',
+  watch_login_required: 'Увійдіть, щоб стежити за сторінками.',
+  watchlist_title: 'Відстежувані сторінки',
+  watchlist_empty: 'Ви ще не стежите за жодною сторінкою.',
+  watchlist_loading: 'Завантаження списку.',
+  watchlist_error_load: 'Не вдалося завантажити список відстежуваних сторінок.',
+  watch_error_follow: 'Не вдалося підписатися на сторінку.',
+  watch_error_unfollow: 'Не вдалося відписатися від сторінки.',
   // errors
   error_load_pages: 'Не вдалося завантажити список сторінок.',
   error_load_page: 'Не вдалося завантажити сторінку.',

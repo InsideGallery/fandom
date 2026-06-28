@@ -27,6 +27,8 @@ import { ReaderArticle } from '@/features/reader/ReaderArticle';
 import { TableOfContents } from '@/features/reader/TableOfContents';
 import { Reports } from '@/features/reports/Reports';
 import { PageListSidebar, sortPagesByTitle } from '@/features/search/PageListSidebar';
+import { WatchedPages } from '@/features/watch/WatchedPages';
+import { WatchToggle } from '@/features/watch/WatchToggle';
 import type { DictKey } from '@/i18n/en';
 import { useT } from '@/i18n/LocaleProvider';
 
@@ -418,6 +420,9 @@ function AppShell() {
           onRecentChanges={() => navigateToRoute({ kind: 'recentChanges' })}
           onReports={() => navigateToRoute({ kind: 'reports' })}
           onStats={() => navigateToRoute({ kind: 'stats' })}
+          onWatchlist={
+            validatedAccount ? () => navigateToRoute({ kind: 'watchedPages' }) : undefined
+          }
           onToggleGraph={() => setShowGraph((visible) => !visible)}
         >
           <PageListSidebar
@@ -551,6 +556,15 @@ function AppShell() {
 
           {route.kind === 'stats' ? <Stats /> : null}
 
+          {route.kind === 'watchedPages' ? (
+            <WatchedPages
+              onNavigate={(slug, lang) => {
+                setContentLang(lang);
+                navigateTo(slug);
+              }}
+            />
+          ) : null}
+
           {route.kind === 'reader' ? (
             <ReaderArticle
               activeSlug={activeSlug ?? undefined}
@@ -561,6 +575,7 @@ function AppShell() {
               homeSlug={homeSlug}
               isLoading={isLoadingPages || isLoadingPage}
               mapPreviewSlot={<MapPreview onNavigate={() => navigateToRoute({ kind: 'map' })} />}
+              watchSlot={activePage?.id ? <WatchToggle pageID={activePage.id} /> : undefined}
               outboundIds={pageGraph?.graph.adjacency[pageGraph.center.id] ?? []}
               page={activePage}
               relevant={pageGraph?.relevant ?? []}
