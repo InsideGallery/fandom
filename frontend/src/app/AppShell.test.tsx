@@ -300,6 +300,37 @@ describe('AppShell', () => {
     });
   });
 
+  it('sidebar loads recent items via getRecentChanges and does not bulk-fetch all pages on init', async () => {
+    render(
+      <AuthProvider>
+        <AppShell />
+      </AuthProvider>,
+    );
+
+    const sidebarNav = screen.getByRole('navigation', { name: 'Page list' });
+
+    // Recent items from getRecentChanges appear in the sidebar nav
+    expect(await within(sidebarNav).findByRole('link', { name: /Виренор/ })).toBeInTheDocument();
+    expect(within(sidebarNav).getByRole('link', { name: /Аккардион/ })).toBeInTheDocument();
+
+    // Item count is bounded (mock returns 2, well within the N limit)
+    expect(within(sidebarNav).getAllByRole('link').length).toBeLessThanOrEqual(10);
+
+    // "All pages" link is present in the sidebar meta, NOT inside the page-list nav
+    expect(within(sidebarNav).queryByRole('link', { name: 'All pages' })).not.toBeInTheDocument();
+    // Both the nav-rail and the sidebar-meta carry an "All pages" link
+    expect(screen.getAllByRole('link', { name: 'All pages' })).toHaveLength(2);
+
+    // No bulk listPages call was made for the sidebar
+    const fetchCalls = (fetch as ReturnType<typeof vi.fn>).mock.calls.map((call: unknown[]) =>
+      requestURL(call[0] as Parameters<typeof fetch>[0]),
+    );
+    const pageListCalls = fetchCalls.filter((url) =>
+      /^\/api\/v1\/wiki\/[a-z]{2}\/pages\?/.test(url),
+    );
+    expect(pageListCalls).toHaveLength(0);
+  });
+
   it('renders the all pages, categories, and recent changes routes', async () => {
     window.history.replaceState(null, '', '/pages');
 

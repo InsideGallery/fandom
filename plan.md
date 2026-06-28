@@ -991,7 +991,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: Loading and listing every page does not scale to hundreds and makes the sidebar a wall of links; a bounded recent list + search + AllPages is the standard wiki navigation model and removes a full-collection fetch on every load. Depends on ACK-103 (recent changes) and ACK-106 (AllPages + `/random`).
 - References: `frontend/src/app/AppShell.tsx` (`pageLimit`, `sortedPages`, `sidebarPages`, `homeSlug`, random), `frontend/src/features/search/PageListSidebar.tsx`, ACK-103, ACK-106, ACK-037/site endpoint.
 - Backward compatibility: Yes (navigation reshaped; all pages still reachable via search + AllPages).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-144 (NEW): Header search must show server query results — drop the client-side re-filter
 

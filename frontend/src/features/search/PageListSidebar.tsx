@@ -9,7 +9,7 @@ export type PageListSidebarProps = {
   pages: PageSummary[];
   query: string;
   searchError?: string | null;
-  totalPages?: number;
+  onAllPages?: () => void;
   onNavigate: (slug: string) => void;
 };
 
@@ -26,17 +26,16 @@ export function PageListSidebar({
   pages,
   query,
   searchError,
-  totalPages,
+  onAllPages,
   onNavigate,
 }: PageListSidebarProps) {
   const t = useT();
-  const visiblePages = filterPages(sortPagesByTitle(pages), query);
-  const pageCount = totalPages ?? pages.length;
+  const isSearchMode = Boolean(query.trim());
 
   return (
     <aside className="sidebar" aria-label={t('sidebar_aria_label')}>
       <nav id="page-list" className="page-list" aria-label={t('sidebar_nav_label')}>
-        {visiblePages.map((page) => (
+        {pages.map((page) => (
           <a
             aria-current={page.slug === activeSlug ? 'page' : undefined}
             className={`page-link${page.slug === activeSlug ? ' is-active' : ''}`}
@@ -53,16 +52,27 @@ export function PageListSidebar({
         ))}
       </nav>
 
-      {!isLoading && visiblePages.length === 0 ? (
+      {!isLoading && pages.length === 0 ? (
         <div className="page-list-empty">{t('search_empty')}</div>
       ) : null}
 
       <div className="sidebar-meta">
         <span>
-          {pageCount === 1
+          {pages.length === 1
             ? t('search_pages_one')
-            : t('search_pages_many', { count: String(pageCount) })}
+            : t('search_pages_many', { count: String(pages.length) })}
         </span>
+        {onAllPages && !isSearchMode ? (
+          <a
+            href="/pages"
+            onClick={(event) => {
+              event.preventDefault();
+              onAllPages();
+            }}
+          >
+            {t('nav_all_pages')}
+          </a>
+        ) : null}
         {isLoading ? <span>{t('search_loading')}</span> : null}
         {isSearching ? <span>{t('search_searching')}</span> : null}
         {searchError ? <span className="sidebar-error">{searchError}</span> : null}

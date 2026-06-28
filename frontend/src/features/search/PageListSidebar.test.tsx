@@ -6,39 +6,64 @@ import type { PageSummary } from '@/api/client';
 import { PageListSidebar } from './PageListSidebar';
 
 describe('PageListSidebar', () => {
-  it('sorts pages with Russian collation and filters by the search query', () => {
-    const onNavigate = vi.fn();
+  it('renders pages as provided — no client-side sort or filter', () => {
     const pages = [
       pageSummary('page-3', 'Ярмарка'),
       pageSummary('page-1', 'Аккардион'),
       pageSummary('page-2', 'Виренор'),
     ];
 
-    const { rerender } = render(
+    render(
       <PageListSidebar
         activeSlug="Аккардион"
         homeSlug="Аккардион"
         pages={pages}
         query=""
-        onNavigate={onNavigate}
+        onNavigate={vi.fn()}
       />,
     );
 
-    const nav = screen.getByRole('navigation', { name: 'Список страниц' });
-    expect(linkTitles(nav)).toEqual(['Аккардион', 'Виренор', 'Ярмарка']);
-    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'BLACK HORIZON 1908' })).not.toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Page list' });
+    expect(linkTitles(nav)).toEqual(['Ярмарка', 'Аккардион', 'Виренор']);
+  });
 
-    rerender(
+  it('shows All-pages link outside the page nav when query is empty', () => {
+    render(
       <PageListSidebar
-        activeSlug="Аккардион"
-        homeSlug="Аккардион"
-        pages={pages}
-        query="вир"
-        onNavigate={onNavigate}
+        pages={[pageSummary('p1', 'Аккардион')]}
+        query=""
+        onAllPages={vi.fn()}
+        onNavigate={vi.fn()}
       />,
     );
 
+    const nav = screen.getByRole('navigation', { name: 'Page list' });
+    // All-pages link must NOT be inside the page-list nav
+    expect(within(nav).queryByRole('link', { name: 'All pages' })).not.toBeInTheDocument();
+    // But it must exist somewhere in the sidebar
+    expect(screen.getByRole('link', { name: 'All pages' })).toBeInTheDocument();
+  });
+
+  it('hides All-pages link while searching', () => {
+    render(
+      <PageListSidebar
+        pages={[pageSummary('p1', 'Виренор')]}
+        query="вир"
+        onAllPages={vi.fn()}
+        onNavigate={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('link', { name: 'All pages' })).not.toBeInTheDocument();
+  });
+
+  it('renders search results without any additional client-side filtering', () => {
+    // Caller passes already-filtered pages (server-side search result)
+    const pages = [pageSummary('page-2', 'Виренор')];
+
+    render(<PageListSidebar pages={pages} query="вир" onNavigate={vi.fn()} />);
+
+    const nav = screen.getByRole('navigation', { name: 'Page list' });
     expect(linkTitles(nav)).toEqual(['Виренор']);
   });
 });

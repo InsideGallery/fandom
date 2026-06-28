@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { PageGraph, PageRead, PageSummary } from '@/api/client';
+import type { PageGraph, PageRead, PageSummary, RecentChange } from '@/api/client';
 import { WikiApiError, wikiApiClient } from '@/api/client';
 import { ASSETS, LIMITS, SITE } from '@/config';
 import { RecentChanges } from '@/features/activity/RecentChanges';
@@ -27,18 +27,12 @@ import { PageInfoView } from '@/features/reader/PageInfo';
 import { ReaderArticle } from '@/features/reader/ReaderArticle';
 import { TableOfContents } from '@/features/reader/TableOfContents';
 import { Reports } from '@/features/reports/Reports';
-import { PageListSidebar, sortPagesByTitle } from '@/features/search/PageListSidebar';
+import { PageListSidebar } from '@/features/search/PageListSidebar';
 import { WatchedPages } from '@/features/watch/WatchedPages';
 import { WatchToggle } from '@/features/watch/WatchToggle';
-import type { DictKey } from '@/i18n/en';
 import { useT } from '@/i18n/LocaleProvider';
 
 import { buildPath, defaultLang, matchRoute, type Route } from './routes';
-
-const pageDateFormatter = new Intl.DateTimeFormat('ru', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-});
 
 function AppShell() {
   const t = useT();
@@ -48,8 +42,7 @@ function AppShell() {
   const [route, setRoute] = useState<Route>(() => initialRoute);
   const [activeSlug, setActiveSlug] = useState<string | null>(() => routeSlug(initialRoute));
   const [contentLang, setContentLang] = useState<string>(() => routeLang(initialRoute));
-  const [pageList, setPageList] = useState<PageSummary[]>([]);
-  const [pageListError, setPageListError] = useState<string | null>(null);
+  const [recentPages, setRecentPages] = useState<PageSummary[]>([]);
   const [activePage, setActivePage] = useState<PageRead | null>(null);
   const [readerError, setReaderError] = useState<string | null>(null);
   const [pageMissing, setPageMissing] = useState<{ slug: string; lang: string } | null>(null);
@@ -58,7 +51,7 @@ function AppShell() {
   const [pageGraph, setPageGraph] = useState<PageGraph | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [graphError, setGraphError] = useState<string | null>(null);
-  const [isLoadingPages, setIsLoadingPages] = useState(true);
+  const [isLoadingRecent, setIsLoadingRecent] = useState(true);
   const [isLoadingPage, setIsLoadingPage] = useState(false);
   const [isLoadingGraph, setIsLoadingGraph] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
@@ -66,9 +59,8 @@ function AppShell() {
   const [mainPageSlug, setMainPageSlug] = useState<string>('');
   const redirectNoRef = useRef(false);
 
-  const sortedPages = useMemo(() => sortPagesByTitle(pageList), [pageList]);
-  const homeSlug = mainPageSlug || sortedPages[0]?.slug;
-  const sidebarPages = query.trim() && searchResults ? searchResults : sortedPages;
+  const homeSlug = mainPageSlug;
+  const sidebarPages = query.trim() && searchResults ? searchResults : recentPages;
   // Suppress account until token validation resolves to avoid a flash of stale auth state.
   const validatedAccount = auth.status !== 'loading' ? auth.account : null;
   const canModerate = hasModeratorScope(validatedAccount);
@@ -125,16 +117,8 @@ function AppShell() {
   }, [homeSlug, contentLang, navigateTo, navigateToRoute]);
 
   const navigateRandomPage = useCallback(() => {
-    wikiApiClient.randomPage(contentLang).then(
-      (page) => navigateTo(page.slug),
-      () => {
-        if (sortedPages.length > 0) {
-          const page = sortedPages[Math.floor(Math.random() * sortedPages.length)];
-          if (page) navigateTo(page.slug);
-        }
-      },
-    );
-  }, [navigateTo, contentLang, sortedPages]);
+    wikiApiClient.randomPage(contentLang).then((page) => navigateTo(page.slug));
+  }, [navigateTo, contentLang]);
 
   const navigateLang = useCallback(
     (lang: string, slug: string) => {
@@ -163,40 +147,34 @@ function AppShell() {
   useEffect(() => {
     let cancelled = false;
 
-    async function loadPages() {
-      setIsLoadingPages(true);
-      setPageListError(null);
+    async function loadRecentPages() {
+      setIsLoadingRecent(true);
 
       try {
-        const result = await wikiApiClient.listPages(contentLang, { limit: LIMITS.pageLimit });
+        const result = await wikiApiClient.getRecentChanges({
+          limit: LIMITS.sidebarRecentLimit,
+        });
 
         if (cancelled) {
           return;
         }
 
-        const pages = sortPagesByTitle(result.pages);
-        setPageList(pages);
-
-        if (!routeSlug(matchRoute(window.location.pathname)) && pages[0]) {
-          setActiveSlug((prev) => prev || pages[0].slug);
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setPageListError(errorMessage(error, t('error_load_pages')));
-        }
+        setRecentPages(result.changes.map(recentChangeToPageSummary));
+      } catch {
+        // sidebar recent list is best-effort; fail silently
       } finally {
         if (!cancelled) {
-          setIsLoadingPages(false);
+          setIsLoadingRecent(false);
         }
       }
     }
 
-    loadPages();
+    loadRecentPages();
 
     return () => {
       cancelled = true;
     };
-  }, [contentLang, t]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -219,7 +197,7 @@ function AppShell() {
           }
         }
       } catch {
-        /* fall back to sortedPages[0] */
+        /* homeSlug stays empty; navigateHome falls back to null-slug reader */
       }
     }
 
@@ -372,7 +350,7 @@ function AppShell() {
         });
 
         if (!cancelled) {
-          setSearchResults(sortPagesByTitle(result.pages));
+          setSearchResults(result.pages);
         }
       } catch (error) {
         if (!cancelled) {
@@ -440,12 +418,12 @@ function AppShell() {
           <PageListSidebar
             activeSlug={activePage?.slug ?? activeSlug ?? undefined}
             homeSlug={homeSlug}
-            isLoading={isLoadingPages}
+            isLoading={isLoadingRecent}
             isSearching={isSearching}
             pages={sidebarPages}
             query={query}
-            searchError={searchError ?? pageListError}
-            totalPages={sortedPages.length}
+            searchError={searchError}
+            onAllPages={() => navigateToRoute({ kind: 'all', lang: contentLang })}
             onNavigate={navigateTo}
           />
         </SiteNav>
@@ -496,7 +474,7 @@ function AppShell() {
 
           {route.kind === 'editProposal' ? (
             <ProposeEditor
-              isPageLoading={isLoadingPages || isLoadingPage}
+              isPageLoading={isLoadingPage}
               mode="edit"
               page={activePage}
               onCancel={() =>
@@ -528,14 +506,13 @@ function AppShell() {
           ) : null}
 
           {route.kind === 'allPages' ? (
-            <PageIndexView
-              error={pageListError}
+            <AllPages
               homeSlug={homeSlug}
-              isLoading={isLoadingPages}
               lang={contentLang}
-              pages={sortedPages}
-              variant="default"
               onNavigate={navigateTo}
+              onSelectPrefix={(prefix) =>
+                navigateToRoute({ kind: 'all', lang: contentLang, prefix })
+              }
             />
           ) : null}
 
@@ -585,7 +562,7 @@ function AppShell() {
               error={readerError}
               fallbackCoverImage={ASSETS.storyCover}
               homeSlug={homeSlug}
-              isLoading={isLoadingPages || isLoadingPage}
+              isLoading={isLoadingPage}
               mapPreviewSlot={<MapPreview onNavigate={() => navigateToRoute({ kind: 'map' })} />}
               watchSlot={activePage?.id ? <WatchToggle pageID={activePage.id} /> : undefined}
               outboundIds={pageGraph?.graph.adjacency[pageGraph.center.id] ?? []}
@@ -662,71 +639,18 @@ function AppShell() {
   );
 }
 
-type PageIndexViewProps = {
-  error?: string | null;
-  homeSlug?: string;
-  isLoading: boolean;
-  lang?: string;
-  pages: PageSummary[];
-  variant?: 'default' | 'recent';
-  onNavigate: (slug: string) => void;
-};
-
-function PageIndexView({
-  error,
-  homeSlug,
-  isLoading,
-  lang,
-  pages,
-  variant = 'default',
-  onNavigate,
-}: PageIndexViewProps) {
-  const t = useT();
-  const title = variant === 'recent' ? t('page_index_recent') : t('page_index_all');
-  const emptyText = variant === 'recent' ? t('page_index_recent_empty') : t('page_index_empty');
-
-  return (
-    <article className="note page-index" data-testid="page-index">
-      <header className="note-header">
-        <div className="note-kicker">
-          <span>
-            {pages.length === 1
-              ? t('page_index_page_count_one')
-              : t('page_index_page_count_many', { count: pages.length })}
-          </span>
-        </div>
-        <h1>{title}</h1>
-      </header>
-
-      {isLoading ? <div className="empty-note">{t('page_index_loading')}</div> : null}
-      {!isLoading && error ? <div className="empty-note">{error}</div> : null}
-      {!isLoading && !error && pages.length === 0 ? (
-        <div className="empty-note">{emptyText}</div>
-      ) : null}
-      {!isLoading && !error && pages.length > 0 ? (
-        <ul className="page-index-list">
-          {pages.map((page) => (
-            <li key={page.id || page.slug}>
-              <a
-                href={buildPath(
-                  { kind: 'reader', slug: page.slug, lang: lang ?? defaultLang },
-                  homeSlug,
-                  lang,
-                )}
-                onClick={(event) => {
-                  event.preventDefault();
-                  onNavigate(page.slug);
-                }}
-              >
-                <strong>{page.title}</strong>
-                <span>{pageMeta(page, variant, t)}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </article>
-  );
+function recentChangeToPageSummary(change: RecentChange): PageSummary {
+  return {
+    id: change.page_id,
+    slug: change.slug,
+    title: change.title,
+    language: change.language,
+    current_revision: change.revision_id,
+    media_urls: [],
+    is_stub: false,
+    created_at: change.published_at,
+    updated_at: change.published_at,
+  };
 }
 
 function readCurrentRoute(): Route {
@@ -745,32 +669,6 @@ function readCurrentRoute(): Route {
     return { ...route, prefix };
   }
   return route;
-}
-
-function pageMeta(
-  page: PageSummary,
-  variant: PageIndexViewProps['variant'],
-  t: (key: DictKey, vars?: Record<string, string | number>) => string,
-): string {
-  if (variant === 'recent') {
-    return t('page_index_updated', { date: formatPageDate(page.updated_at) });
-  }
-
-  if (page.is_stub) {
-    return t('page_index_stub');
-  }
-
-  return page.slug;
-}
-
-function formatPageDate(value: string): string {
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return pageDateFormatter.format(date);
 }
 
 function routeSlug(route: Route): string | null {

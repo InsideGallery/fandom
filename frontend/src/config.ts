@@ -28,6 +28,7 @@ export const ASSETS = {
 
 export const LIMITS = {
   pageLimit: 100,
+  sidebarRecentLimit: 10,
   proposalLimit: 50,
   maxStoredProposals: 12,
   titleMaxLength: 512,
