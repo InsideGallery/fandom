@@ -3,6 +3,7 @@ package main
 import (
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -78,6 +79,45 @@ func TestWriteDriftReportSmoke(t *testing.T) {
 			t.Fatalf("writeDriftReport output %q does not contain %q", output, want)
 		}
 	}
+}
+
+func TestSeedMainPageEn_BothMainPagesShareTranslationGroupAndHaveDistinctSlugs(t *testing.T) {
+	t.Parallel()
+
+	raw := readTestMigrationFile(t, "202606280001_seed_main_page_en.json")
+
+	for _, want := range []string{
+		`"language": "en"`,
+		`"language": "ru"`,
+		`"translation_group": "main-page"`,
+		`"slug": "main-page"`,
+		`"published_by": "system-author"`,
+		`"6a3f128000000000000000a1"`,
+		`"6a3f128000000000000000a3"`,
+	} {
+		if !strings.Contains(raw, want) {
+			t.Fatalf("migration 202606280001_seed_main_page_en.json does not contain %q", want)
+		}
+	}
+
+	// English page slug must be distinct from the Russian slug so each language
+	// resolves to its own document (independent resolution per ADR-0003).
+	if strings.Contains(raw, `"slug": "glavnaya"`) {
+		t.Fatal("English main page migration must not set slug 'glavnaya' on the English document")
+	}
+}
+
+func readTestMigrationFile(t *testing.T, name string) string {
+	t.Helper()
+
+	path := filepath.Join("..", "..", "migrations", "mongodb", name)
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read migration file %s: %v", name, err)
+	}
+
+	return string(raw)
 }
 
 func captureFileOutput(t *testing.T, write func(*os.File)) string {

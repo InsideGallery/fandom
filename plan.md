@@ -667,7 +667,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: With English as the base language and `/{lang}/` URLs (ADR-0003), `/en/...` is the default entry, so a fresh install must have an English home; relying on the Russian page would violate the no-fallback rule. Depends on ACK-027 (translation groups) and ACK-060 (`system-author`).
 - References: `docs/adr/0003-language-url-scheme-and-english-base.md`, `plan.md` ACK-027 (translation groups, revised), ACK-037 (main page), ACK-060 (`system-author`), `migrations/mongodb/202606210001_seed_ackordion_articles.json` (seed pattern).
 - Backward compatibility: Yes (additive seed; Russian main page unchanged).
-- Status: TODO.
+- Status: DONE.
 
 ---
 

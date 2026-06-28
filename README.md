@@ -132,7 +132,7 @@ and no usable secret defaults ship; `.env` is gitignored.
 | `internal/repository/` | Mongo implementations. |
 | `pkg/markdown/` · `pkg/diff/` | Render+sanitize pipeline; moderator diff. |
 | `pkg/{scope,middlewares,objectstore,mongomigrate,validate,storage/models}/` | Copied `backend-ig` packages ([`PROVENANCE.md`](pkg/PROVENANCE.md)). |
-| `migrations/mongodb/` | Forward-only JSON migrations (indexes + seed). |
+| `migrations/mongodb/` | Forward-only JSON migrations (indexes + seed). Includes an English main page (`slug: main-page`, `language: en`) and a Russian main page (`slug: glavnaya`, `language: ru`), both linked by the `main-page` translation group. |
 | `frontend/` | React 19 + Vite SPA. |
 | `deploy/helm/` · `compose.yaml` | Kubernetes chart; local Compose. |
 
