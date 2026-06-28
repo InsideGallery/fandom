@@ -10,6 +10,7 @@ import {
 } from 'react';
 
 import { STORAGE_KEYS } from '@/config';
+import { useT } from '@/i18n/LocaleProvider';
 
 import type { AccountResponse } from './api';
 import { createAuthApiClient } from './api';
@@ -35,6 +36,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 const authClient = createAuthApiClient();
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const t = useT();
   const [auth, setAuth] = useState<AuthState>(() => {
     const stored = loadStoredAuth();
     return { ...stored, status: stored.token ? 'loading' : 'anonymous' };
@@ -105,7 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const changePassword = useCallback(
     async (currentPassword: string, newPassword: string) => {
       if (!auth.token) {
-        throw new Error('Требуется вход.');
+        throw new Error(t('error_login_required'));
       }
 
       const account = await authClient.changePassword(auth.token, {
@@ -117,7 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       return account;
     },
-    [auth.token, persistAuth],
+    [auth.token, persistAuth, t],
   );
 
   const logout = useCallback(() => {

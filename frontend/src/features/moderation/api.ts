@@ -156,7 +156,7 @@ export function createModerationApiClient(
 
 function requireToken(token: string | null): string {
   if (!token) {
-    throw new AuthApiError('Требуется вход модератора.', 401);
+    throw new AuthApiError('error_moderator_required', 401);
   }
 
   return token;

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import type { WikiGraph } from '@/api/client';
 import { wikiApiClient } from '@/api/client';
+import { useT } from '@/i18n/LocaleProvider';
 
 type WikiGraphState = {
   data: WikiGraph | null;
@@ -10,6 +11,7 @@ type WikiGraphState = {
 };
 
 export function useWikiGraph(): WikiGraphState {
+  const t = useT();
   const [data, setData] = useState<WikiGraph | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +31,7 @@ export function useWikiGraph(): WikiGraphState {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Не удалось загрузить граф.');
+          setError(err instanceof Error ? err.message : t('error_load_graph'));
           setIsLoading(false);
         }
       });
@@ -37,7 +39,7 @@ export function useWikiGraph(): WikiGraphState {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [t]);
 
   return { data, isLoading, error };
 }

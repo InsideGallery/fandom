@@ -290,10 +290,14 @@ export const ru: DictShape = {
   notification_kind_proposal_approved: 'Предложение одобрено',
   notification_kind_proposal_rejected: 'Предложение отклонено',
   notification_kind_page_published: 'Страница обновлена',
+  // diff
+  diff_no_changes: 'Нет отличий от базовой ревизии.',
   // errors
   error_load_pages: 'Не удалось загрузить список страниц.',
   error_load_page: 'Не удалось загрузить страницу.',
   error_load_graph: 'Не удалось загрузить связи.',
   error_search: 'Поиск недоступен.',
   error_session_expired: 'Сессия истекла. Войдите снова.',
+  error_login_required: 'Требуется вход.',
+  error_moderator_required: 'Требуется вход модератора.',
 };

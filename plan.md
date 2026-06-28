@@ -1114,7 +1114,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: English-base UI is impossible while these literals are hardcoded; they render to the user.
 - References: ACK-081, ADR-0003.
 - Backward compatibility: Yes (text relocated).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-154 (REVIEW, MED): Fix Playwright e2e locale assertions (English default)
 

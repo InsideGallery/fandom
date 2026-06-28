@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { LIMITS, STORAGE_KEYS } from '@/config';
+import type { DictKey } from '@/i18n/en';
+import { useT } from '@/i18n/LocaleProvider';
 
 import type { ProposalResponse } from './api';
+
+type TFn = (key: DictKey) => string;
 
 export type PendingProposal = {
   id: string;
@@ -15,6 +19,7 @@ export type PendingProposal = {
 type PendingProposalMap = Record<string, PendingProposal[]>;
 
 export function usePendingProposals(accountID?: string) {
+  const t = useT();
   const [proposals, setProposals] = useState<PendingProposal[]>(() =>
     accountID ? readPendingProposals(accountID) : [],
   );
@@ -29,10 +34,10 @@ export function usePendingProposals(accountID?: string) {
         return;
       }
 
-      const next = rememberPendingProposal(accountID, proposal);
+      const next = rememberPendingProposal(accountID, proposal, t);
       setProposals(next);
     },
-    [accountID],
+    [accountID, t],
   );
 
   return { proposals, rememberProposal };
@@ -42,13 +47,17 @@ function readPendingProposals(accountID: string): PendingProposal[] {
   return readPendingProposalMap()[accountID] ?? [];
 }
 
-function rememberPendingProposal(accountID: string, proposal: ProposalResponse): PendingProposal[] {
+function rememberPendingProposal(
+  accountID: string,
+  proposal: ProposalResponse,
+  t: TFn,
+): PendingProposal[] {
   const stored = readPendingProposalMap();
   const nextProposal: PendingProposal = {
     id: proposal.id,
     kind: proposal.kind,
     status: proposal.status,
-    label: proposalLabel(proposal),
+    label: proposalLabel(proposal, t),
     submittedAt: proposal.created_at,
   };
   const withoutDuplicate = (stored[accountID] ?? []).filter((item) => item.id !== proposal.id);
@@ -88,10 +97,10 @@ function writePendingProposalMap(value: PendingProposalMap) {
   localStorage.setItem(STORAGE_KEYS.pendingProposals, JSON.stringify(value));
 }
 
-function proposalLabel(proposal: ProposalResponse): string {
+function proposalLabel(proposal: ProposalResponse, t: TFn): string {
   if (proposal.kind === 'new') {
-    return proposal.title || proposal.slug || 'Новая страница';
+    return proposal.title || proposal.slug || t('moderation_kind_new');
   }
 
-  return proposal.summary || proposal.page_id || 'Правка страницы';
+  return proposal.summary || proposal.page_id || t('moderation_kind_edit');
 }

@@ -1,4 +1,5 @@
 import type { DiffHunk, DiffLine, DiffLineType } from '@/features/moderation/api';
+import { useT } from '@/i18n/LocaleProvider';
 
 export type { DiffHunk, DiffLine, DiffLineType };
 
@@ -7,10 +8,12 @@ type UnifiedDiffViewProps = {
 };
 
 export function UnifiedDiffView({ hunks }: UnifiedDiffViewProps) {
+  const t = useT();
+
   if (hunks.length === 0) {
     return (
       <div className="unified-diff" data-testid="proposal-diff">
-        <div className="empty-note">Нет отличий от базовой ревизии.</div>
+        <div className="empty-note">{t('diff_no_changes')}</div>
       </div>
     );
   }

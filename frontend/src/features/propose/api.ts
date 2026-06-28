@@ -95,7 +95,7 @@ export function createProposeApiClient(
 
 function requireToken(token: string | null): string {
   if (!token) {
-    throw new AuthApiError('Требуется вход.', 401);
+    throw new AuthApiError('error_login_required', 401);
   }
 
   return token;

@@ -290,10 +290,14 @@ export const uk: DictShape = {
   notification_kind_proposal_approved: 'Пропозицію схвалено',
   notification_kind_proposal_rejected: 'Пропозицію відхилено',
   notification_kind_page_published: 'Сторінку оновлено',
+  // diff
+  diff_no_changes: 'Немає відмінностей від базової ревізії.',
   // errors
   error_load_pages: 'Не вдалося завантажити список сторінок.',
   error_load_page: 'Не вдалося завантажити сторінку.',
   error_load_graph: "Не вдалося завантажити зв'язки.",
   error_search: 'Пошук недоступний.',
   error_session_expired: 'Сесія закінчилася. Увійдіть знову.',
+  error_login_required: 'Потрібен вхід.',
+  error_moderator_required: 'Потрібен вхід модератора.',
 };

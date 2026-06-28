@@ -288,12 +288,16 @@ export const en = {
   notification_kind_proposal_approved: 'Proposal approved',
   notification_kind_proposal_rejected: 'Proposal rejected',
   notification_kind_page_published: 'Page updated',
+  // diff
+  diff_no_changes: 'No changes from the base revision.',
   // errors
   error_load_pages: 'Could not load page list.',
   error_load_page: 'Could not load page.',
   error_load_graph: 'Could not load relations.',
   error_search: 'Search unavailable.',
   error_session_expired: 'Session expired. Log in again.',
+  error_login_required: 'Login required.',
+  error_moderator_required: 'Moderator login required.',
 } as const;
 
 export type DictKey = keyof typeof en;
