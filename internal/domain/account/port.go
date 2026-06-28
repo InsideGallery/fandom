@@ -27,3 +27,8 @@ type AccountRepository interface {
 type RoleRepository interface {
 	GetByID(ctx context.Context, id string) (*models.Role, error)
 }
+
+// StatsAccountRepository is the optional capability for per-role account counts.
+type StatsAccountRepository interface {
+	CountByRole(ctx context.Context) (map[string]int64, error)
+}

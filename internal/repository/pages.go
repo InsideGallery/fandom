@@ -761,6 +761,83 @@ func (s *Pages) requireDB() (*mongodb.MongoClient, error) {
 	return s.db, nil
 }
 
+// CountPublished returns the number of pages that have a published revision (current_revision non-empty).
+func (s *Pages) CountPublished(ctx context.Context) (int64, error) {
+	db, err := s.requireDB()
+	if err != nil {
+		return 0, err
+	}
+
+	count, err := db.CountDocuments(ctx, collectionPages, bson.D{
+		{Key: "current_revision", Value: bson.D{{Key: "$exists", Value: true}}},
+		{Key: "current_revision", Value: bson.D{{Key: "$ne", Value: ""}}},
+	})
+	if err != nil {
+		return 0, fmt.Errorf("count published pages: %w", err)
+	}
+
+	return count, nil
+}
+
+// CountStubs returns the number of pages that have no published revision.
+func (s *Pages) CountStubs(ctx context.Context) (int64, error) {
+	db, err := s.requireDB()
+	if err != nil {
+		return 0, err
+	}
+
+	count, err := db.CountDocuments(ctx, collectionPages, bson.D{
+		{Key: "$or", Value: bson.A{
+			bson.D{{Key: "current_revision", Value: bson.D{{Key: "$exists", Value: false}}}},
+			bson.D{{Key: "current_revision", Value: ""}},
+		}},
+	})
+	if err != nil {
+		return 0, fmt.Errorf("count stub pages: %w", err)
+	}
+
+	return count, nil
+}
+
+// imagesCountProjection is used internally to decode the total image count aggregation.
+type imagesCountProjection struct {
+	Total int64 `bson:"total"`
+}
+
+// CountImages returns the total number of image URLs stored across all pages.
+func (s *Pages) CountImages(ctx context.Context) (int64, error) {
+	db, err := s.requireDB()
+	if err != nil {
+		return 0, err
+	}
+
+	pipeline := mongo.Pipeline{
+		{{Key: "$project", Value: bson.D{
+			{Key: "size", Value: bson.D{{Key: "$size", Value: bson.D{{Key: "$ifNull", Value: bson.A{"$media_urls", bson.A{}}}}}}},
+		}}},
+		{{Key: "$group", Value: bson.D{
+			{Key: "_id", Value: nil},
+			{Key: "total", Value: bson.D{{Key: "$sum", Value: "$size"}}},
+		}}},
+	}
+
+	results, err := db.Aggregate(ctx, collectionPages, new(imagesCountProjection), pipeline)
+	if err != nil {
+		return 0, fmt.Errorf("count images: %w", err)
+	}
+
+	if len(results) == 0 {
+		return 0, nil
+	}
+
+	proj, ok := results[0].(imagesCountProjection)
+	if !ok {
+		return 0, nil
+	}
+
+	return proj.Total, nil
+}
+
 func (s *Pages) updateMediaURL(ctx context.Context, pageID, mediaURL, operator string) error {
 	normalizedPageID, normalizedMediaURL, err := validateMediaReference(pageID, mediaURL)
 	if err != nil {

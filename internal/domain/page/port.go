@@ -74,3 +74,15 @@ type RecentRevisionRepository interface {
 type RandomPageRepository interface {
 	RandomPage(ctx context.Context, lang, category string) (*Page, error)
 }
+
+// StatsPageRepository is the optional capability for read-only site statistics counts.
+type StatsPageRepository interface {
+	CountPublished(ctx context.Context) (int64, error)
+	CountStubs(ctx context.Context) (int64, error)
+	CountImages(ctx context.Context) (int64, error)
+}
+
+// StatsRevisionRepository is the optional capability for counting all revisions.
+type StatsRevisionRepository interface {
+	CountRevisions(ctx context.Context) (int64, error)
+}

@@ -297,6 +297,21 @@ func (s *AccountService) ListAccounts(ctx context.Context, input ListAccountsInp
 	}, nil
 }
 
+// CountByRole returns a map of role ID → account count.
+// Repositories that do not implement StatsAccountRepository return an empty map.
+func (s *AccountService) CountByRole(ctx context.Context) (map[string]int64, error) {
+	if s == nil || s.repo == nil {
+		return map[string]int64{}, fmt.Errorf("%w: repository is required", ErrInvalidInput)
+	}
+
+	statsRepo, ok := s.repo.(StatsAccountRepository)
+	if !ok {
+		return map[string]int64{}, nil
+	}
+
+	return statsRepo.CountByRole(ctx)
+}
+
 func (s *AccountService) UpdateRole(ctx context.Context, id, roleID string) (*Account, error) {
 	if s == nil || s.repo == nil {
 		return nil, fmt.Errorf("%w: repository is required", ErrInvalidInput)

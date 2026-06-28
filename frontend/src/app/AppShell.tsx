@@ -4,6 +4,7 @@ import type { PageGraph, PageRead, PageSummary } from '@/api/client';
 import { wikiApiClient } from '@/api/client';
 import { ASSETS, LIMITS, SITE } from '@/config';
 import { RecentChanges } from '@/features/activity/RecentChanges';
+import { Stats } from '@/features/activity/Stats';
 import { useAuthContext } from '@/features/auth/AuthContext';
 import { ChangePasswordPage, LoginPage, RegisterPage } from '@/features/auth/AuthPages';
 import { AuthPanel } from '@/features/auth/AuthPanel';
@@ -415,6 +416,7 @@ function AppShell() {
           onRandom={navigateRandomPage}
           onRecentChanges={() => navigateToRoute({ kind: 'recentChanges' })}
           onReports={() => navigateToRoute({ kind: 'reports' })}
+          onStats={() => navigateToRoute({ kind: 'stats' })}
           onToggleGraph={() => setShowGraph((visible) => !visible)}
         >
           <PageListSidebar
@@ -537,6 +539,8 @@ function AppShell() {
           {route.kind === 'recentChanges' ? <RecentChanges onNavigate={navigateTo} /> : null}
 
           {route.kind === 'reports' ? <Reports onNavigate={navigateTo} /> : null}
+
+          {route.kind === 'stats' ? <Stats /> : null}
 
           {route.kind === 'reader' ? (
             <ReaderArticle

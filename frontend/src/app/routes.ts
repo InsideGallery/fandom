@@ -20,7 +20,8 @@ export type Route =
   | { kind: 'editProposal'; slug: string; lang: string }
   | { kind: 'history'; slug: string; lang: string; revisionID?: string }
   | { kind: 'pageInfo'; slug: string; lang: string }
-  | { kind: 'moderation'; proposalID: string | null };
+  | { kind: 'moderation'; proposalID: string | null }
+  | { kind: 'stats' };
 
 export const defaultLang = 'ru';
 
@@ -85,6 +86,11 @@ export const routeTable: RouteTableEntry[] = [
     kind: 'reports',
     match: (p) => (p === '/reports' ? { kind: 'reports' } : null),
     build: (r) => (r.kind === 'reports' ? '/reports' : null),
+  },
+  {
+    kind: 'stats',
+    match: (p) => (p === '/stats' ? { kind: 'stats' } : null),
+    build: (r) => (r.kind === 'stats' ? '/stats' : null),
   },
   {
     kind: 'map',

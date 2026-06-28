@@ -72,6 +72,15 @@ type RecentRevisionListResult struct {
 	NextBefore string // ISO-8601 published_at of the last item when more exist; empty when this is the final page
 }
 
+// SiteStats contains read-only aggregate counts for the public stats endpoint.
+type SiteStats struct {
+	PublishedPages int64
+	StubPages      int64
+	TotalRevisions int64
+	Images         int64
+	Categories     int64
+}
+
 func NewService(pages PageRepository, revisions RevisionRepository) *Service {
 	return &Service{
 		pages:     pages,
@@ -796,6 +805,53 @@ func (s *Service) RandomPage(ctx context.Context, lang, category string) (*Page,
 	}
 
 	return randRepo.RandomPage(ctx, normalizedLang, strings.TrimSpace(category))
+}
+
+// Stats returns aggregate read-only counts for the site stats endpoint.
+// Repositories that do not implement the optional stats interfaces contribute zero values.
+func (s *Service) Stats(ctx context.Context) (SiteStats, error) {
+	var stats SiteStats
+
+	if statsPages, ok := s.pages.(StatsPageRepository); ok {
+		published, err := statsPages.CountPublished(ctx)
+		if err != nil {
+			return SiteStats{}, fmt.Errorf("count published pages: %w", err)
+		}
+
+		stubs, err := statsPages.CountStubs(ctx)
+		if err != nil {
+			return SiteStats{}, fmt.Errorf("count stub pages: %w", err)
+		}
+
+		images, err := statsPages.CountImages(ctx)
+		if err != nil {
+			return SiteStats{}, fmt.Errorf("count images: %w", err)
+		}
+
+		stats.PublishedPages = published
+		stats.StubPages = stubs
+		stats.Images = images
+	}
+
+	if statsRevisions, ok := s.revisions.(StatsRevisionRepository); ok {
+		revisions, err := statsRevisions.CountRevisions(ctx)
+		if err != nil {
+			return SiteStats{}, fmt.Errorf("count revisions: %w", err)
+		}
+
+		stats.TotalRevisions = revisions
+	}
+
+	if catRepo, ok := s.pages.(CategoryPageRepository); ok {
+		cats, err := catRepo.ListCategories(ctx, "")
+		if err != nil {
+			return SiteStats{}, fmt.Errorf("list categories: %w", err)
+		}
+
+		stats.Categories = int64(len(cats))
+	}
+
+	return stats, nil
 }
 
 func normalizeCursor(cursor Cursor) (Cursor, error) {

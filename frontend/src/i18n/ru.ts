@@ -247,6 +247,17 @@ export const ru: DictShape = {
   reports_error_load: 'Не удалось загрузить отчёт.',
   reports_count_one: '1 страница',
   reports_count_many: '{{count}} страниц',
+  // site statistics
+  nav_stats: 'Статистика',
+  stats_title: 'Статистика сайта',
+  stats_published_pages: 'Опубликованных страниц',
+  stats_stub_pages: 'Заготовок',
+  stats_total_revisions: 'Правок всего',
+  stats_images: 'Загруженных изображений',
+  stats_categories: 'Категорий',
+  stats_accounts_by_role: 'Аккаунты по ролям',
+  stats_loading: 'Загрузка статистики.',
+  stats_error_load: 'Не удалось загрузить статистику.',
   // errors
   error_load_pages: 'Не удалось загрузить список страниц.',
   error_load_page: 'Не удалось загрузить страницу.',

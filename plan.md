@@ -821,7 +821,7 @@ page in a translation group, and missing translations stay missing so contributo
 - WHY: A cheap, motivating overview of the wiki's growth; pure read counts.
 - References: `docs/mediawiki-gap.md` (SpecialStatistics), `internal/repository/*`, AGENTS.md §5.10.
 - Backward compatibility: Yes (additive read endpoint + view).
-- Status: TODO.
+- Status: DONE.
 
 ### TODO ACK-109 (NEW): Moderation audit log (append-only) + admin view
 

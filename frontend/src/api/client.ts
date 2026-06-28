@@ -229,6 +229,15 @@ export class WikiApiError extends Error {
   }
 }
 
+export type SiteStats = {
+  published_pages: number;
+  stub_pages: number;
+  total_revisions: number;
+  images: number;
+  categories: number;
+  accounts_by_role: Record<string, number>;
+};
+
 export type PageInfo = {
   id: string;
   slug: string;
@@ -261,6 +270,7 @@ export type WikiApiClient = {
   getReport(kind: ReportKind, lang?: string): Promise<ReportResponse>;
   randomPage(lang: string, query?: { category?: string }): Promise<PageSummary>;
   getPageInfo(lang: string, slug: string): Promise<PageInfo>;
+  getStats(): Promise<SiteStats>;
 };
 
 export function createWikiApiClient(baseURL = API.wikiBase): WikiApiClient {
@@ -329,6 +339,9 @@ export function createWikiApiClient(baseURL = API.wikiBase): WikiApiClient {
       return request<PageInfo>(
         `${normalizedBaseURL}/${lang}/pages/${encodeURIComponent(slug)}/info`,
       );
+    },
+    getStats() {
+      return request<SiteStats>(`${normalizedBaseURL}/stats`);
     },
   };
 }

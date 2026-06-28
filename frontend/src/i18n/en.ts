@@ -245,6 +245,17 @@ export const en = {
   reports_error_load: 'Could not load report.',
   reports_count_one: '1 page',
   reports_count_many: '{{count}} pages',
+  // site statistics
+  nav_stats: 'Statistics',
+  stats_title: 'Site statistics',
+  stats_published_pages: 'Published pages',
+  stats_stub_pages: 'Stub pages',
+  stats_total_revisions: 'Total revisions',
+  stats_images: 'Uploaded images',
+  stats_categories: 'Categories',
+  stats_accounts_by_role: 'Accounts by role',
+  stats_loading: 'Loading statistics.',
+  stats_error_load: 'Could not load statistics.',
   // errors
   error_load_pages: 'Could not load page list.',
   error_load_page: 'Could not load page.',

@@ -247,6 +247,17 @@ export const uk: DictShape = {
   reports_error_load: 'Не вдалося завантажити звіт.',
   reports_count_one: '1 сторінка',
   reports_count_many: '{{count}} сторінок',
+  // site statistics
+  nav_stats: 'Статистика',
+  stats_title: 'Статистика сайту',
+  stats_published_pages: 'Опублікованих сторінок',
+  stats_stub_pages: 'Заготовок',
+  stats_total_revisions: 'Правок усього',
+  stats_images: 'Завантажених зображень',
+  stats_categories: 'Категорій',
+  stats_accounts_by_role: 'Акаунти за роллю',
+  stats_loading: 'Завантаження статистики.',
+  stats_error_load: 'Не вдалося завантажити статистику.',
   // errors
   error_load_pages: 'Не вдалося завантажити список сторінок.',
   error_load_page: 'Не вдалося завантажити сторінку.',

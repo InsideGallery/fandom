@@ -367,6 +367,7 @@ func (s *Accounts) ConfirmEmail(ctx context.Context, id string, confirmedAt time
 	}
 
 	now := time.Now().UTC()
+
 	db, err := s.requireDB()
 	if err != nil {
 		return err
@@ -395,6 +396,50 @@ func (s *Accounts) ConfirmEmail(ctx context.Context, id string, confirmedAt time
 	}
 
 	return nil
+}
+
+// roleCountProjection is used internally to decode the per-role count aggregation.
+type roleCountProjection struct {
+	RoleID string `bson:"_id"`
+	Count  int64  `bson:"count"`
+}
+
+// CountByRole returns a map of role ID → account count for all roles with at least one account.
+func (s *Accounts) CountByRole(ctx context.Context) (map[string]int64, error) {
+	db, err := s.requireDB()
+	if err != nil {
+		return nil, err
+	}
+
+	pipeline := bson.A{
+		bson.D{{Key: "$group", Value: bson.D{
+			{Key: "_id", Value: "$role_id"},
+			{Key: "count", Value: bson.D{{Key: "$sum", Value: 1}}},
+		}}},
+	}
+
+	cursor, err := db.Collection(collectionAccounts).Aggregate(ctx, pipeline)
+	if err != nil {
+		return nil, fmt.Errorf("count accounts by role: %w", err)
+	}
+	defer cursor.Close(ctx)
+
+	result := make(map[string]int64)
+
+	for cursor.Next(ctx) {
+		var proj roleCountProjection
+		if decodeErr := cursor.Decode(&proj); decodeErr != nil {
+			continue
+		}
+
+		result[proj.RoleID] = proj.Count
+	}
+
+	if err = cursor.Err(); err != nil {
+		return nil, fmt.Errorf("count accounts by role cursor: %w", err)
+	}
+
+	return result, nil
 }
 
 func (s *Accounts) NamesByIDs(ctx context.Context, ids []string) (map[string]account.AuthorRef, error) {

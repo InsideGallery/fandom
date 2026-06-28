@@ -235,6 +235,21 @@ func (s *Revisions) ListRecent(ctx context.Context, cursor domainpage.RecentCurs
 	return revisions, nil
 }
 
+// CountRevisions returns the total number of page revisions.
+func (s *Revisions) CountRevisions(ctx context.Context) (int64, error) {
+	db, err := s.requireDB()
+	if err != nil {
+		return 0, err
+	}
+
+	count, err := db.CountDocuments(ctx, collectionPageRevisions, bson.D{})
+	if err != nil {
+		return 0, fmt.Errorf("count revisions: %w", err)
+	}
+
+	return count, nil
+}
+
 func (s *Revisions) AddMediaURL(ctx context.Context, revisionID, mediaURL string) error {
 	normalizedRevisionID, err := validateRevisionID(revisionID)
 	if err != nil {
